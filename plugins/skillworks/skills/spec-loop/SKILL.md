@@ -47,7 +47,7 @@ Name each Departure first, then each Choice and each Hand check, from the list a
 
 Unrequested work never stops the loop, and the driver writes a `NOTE  Unrequested:` line for each item. Name each of those items to the user, one by one, before any close offer, so they read them at the moment they decide. Then:
 
-- **With the files Tracker**, make no offer. The driver closed the spec itself after the full run, by a commit in the Sidecar, and its `CLOSE` line in the log says so. Say that. With `pr`, its `PR` line names the spec's branch. Tell the user to open the pull request from that branch, and that a person reviews and merges it.
+- **With the files Tracker**, make no offer. The driver closed the spec itself after the full run, in its `spec.md` in the Sidecar, and its `CLOSE` line in the log says so. Say that. With `pr`, its `PR` line names the spec's branch. Tell the user to open the pull request from that branch, and that a person reviews and merges it.
 - **With the GitHub Tracker and a branch name**, make one offer, and only this one: close the spec. Close it on a yes. The decision is the user's, because closing the spec is where a feature is declared done.
 - **With the GitHub Tracker and `pr`**, make no offer. The driver closed the spec issue itself after the full run, with a comment, and its `CLOSE` line in the log says so. Say that. Its `PR` line names the spec's branch. Tell the user to open the pull request from that branch, and that a person reviews and merges it. Never open, mark or merge the pull request yourself: the developer opens it, by the team's own rules.
 

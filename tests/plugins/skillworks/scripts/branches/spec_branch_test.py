@@ -65,7 +65,7 @@ def open_spec_in_the_sidecar(repo, branch, status="open"):
     def write(folder):
         (folder / spec).parent.mkdir(parents=True)
         (folder / spec).write_text(text, encoding="utf-8", newline="\n")
-    Sidecar.of(Subprocess(), repo.work, HeldClock()).write("Tracker state", write)
+    Sidecar.of(Subprocess(), repo.work, HeldClock()).write(write)
 
 
 class Issues:

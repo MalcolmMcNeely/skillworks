@@ -112,7 +112,7 @@ def test_a_call_with_no_note_file_is_told_the_usage(repo, runner, issues):
 @pytest.fixture
 def in_files(repo):
     write_loop(repo.work, "main")
-    Sidecar.of(Subprocess(), repo.work, HeldClock()).write("Tracker state", lambda folder: write_files(
+    Sidecar.of(Subprocess(), repo.work, HeldClock()).write(lambda folder: write_files(
         folder, {FOLDER + "/spec.md": spec_file(),
                  ticket_path("01-read-loop-json"): ticket_file("TICKET: Read loop.json")}))
     return repo

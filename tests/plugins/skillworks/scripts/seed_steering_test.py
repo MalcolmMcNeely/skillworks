@@ -1207,7 +1207,8 @@ def test_the_issue_tracker_seed_says_how_a_ticket_closes_with_the_files_tracker(
 def test_the_issue_tracker_seed_says_the_files_tracker_lives_in_the_sidecar_and_is_read_with_tracker_show():
     files = files_tracker(seeded("issue-tracker.md"))
 
-    assert "a local git repo with no remote" in files
+    assert "a plain file write under a lock held in the Sidecar, and each read takes the same lock" in files
+    assert "Nothing is committed" in files
     assert "`tracker-show <spec>/<ticket>`" in files
     assert "never opens its files by hand" in files
 

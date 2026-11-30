@@ -149,7 +149,7 @@ def publish_report(tracker, spec, report_file, report, heading, what, out):
     if isinstance(tracker, GitHub):
         out.write(tracker.post_report(spec, report_file, what) + "\n")
         return
-    out.write(tracker.record_report(spec, heading, report, what) + "\n")
+    out.write(tracker.record_report(spec, heading, report) + "\n")
 
 
 def main(argv, runner, out, err, clock=None, where=None):

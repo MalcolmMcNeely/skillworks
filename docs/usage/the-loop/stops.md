@@ -164,8 +164,8 @@ STOP  feature/PROJ-12/slug on origin no longer holds commit 4c1d9e2f7a0b3c5d8e6f
 ```
 
 Push the commit back to the branch, or take its line out of the list by hand. Each line is the
-branch, the commit and the ticket, with a tab between them. The Sidecar keeps the list in its git
-history, so `git -C <sidecar> log -p landed-commits.tsv` shows each change to it.
+branch, the commit and the ticket, with a tab between them. The list is a plain file, and the
+Sidecar never commits it, so it has no history to read.
 
 **A rule with no import.** Before any ticket, and before a dry run prints its plan, the script checks
 that `CLAUDE.md` imports each rule in `docs/skillworks/rules/`. It reads both from the repo's top level.

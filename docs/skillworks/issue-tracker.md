@@ -4,7 +4,7 @@ Issues and specs for this repo live as GitHub issues. The skills write both Trac
 
 Infer the repo from `git remote -v` — `gh` does this by itself inside a clone.
 
-`tracker` in `docs/skillworks/loop.json` names the Tracker. With `github`, read on. With `files`, specs and tickets are files in the Sidecar, a local git repo beside the repo, and nothing calls `gh`: "The files Tracker", below, takes the place of every GitHub call and convention in this file. "The ticket shape" holds for both.
+`tracker` in `docs/skillworks/loop.json` names the Tracker. With `github`, read on. With `files`, specs and tickets are files in the Sidecar, a folder beside the repo, and nothing calls `gh`: "The files Tracker", below, takes the place of every GitHub call and convention in this file. "The ticket shape" holds for both.
 
 ## Conventions
 
@@ -93,7 +93,7 @@ A commit also names the Session that made it, though the loop leans on none of i
 
 ## The files Tracker
 
-Used when `tracker` in `docs/skillworks/loop.json` says `files`. The specs and tickets sit in the Sidecar: a folder beside the repo's main checkout, with the same name and `-skillworks` on the end, such as `shop-skillworks` beside `shop`. The Sidecar is a local git repo with no remote. Each change to it is one commit, made under a lock held in the Sidecar, so its history shows what changed and a mistake can be undone. Nothing about a spec or a ticket is pushed, so the files Tracker serves one machine. Every worktree of the repo finds the same Sidecar.
+Used when `tracker` in `docs/skillworks/loop.json` says `files`. The specs and tickets sit in the Sidecar: a folder beside the repo's main checkout, with the same name and `-skillworks` on the end, such as `shop-skillworks` beside `shop`. Each change to it is a plain file write under a lock held in the Sidecar, and each read takes the same lock, so a read never sees half of a write. Nothing is committed, so a spec or a ticket has no history. Nothing about a spec or a ticket is pushed, so the files Tracker serves one machine. Every worktree of the repo finds the same Sidecar.
 
 Each spec is a folder under `.specs/` in the Sidecar, and each ticket a Markdown file of its own in that folder's `tickets/`:
 

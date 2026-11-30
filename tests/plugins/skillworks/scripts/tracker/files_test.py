@@ -128,10 +128,9 @@ class Driver:
             release.set()
             first.join()
 
-    # Written as the Tracker writes, one commit under the lock, so the loop reads it as it would its own.
+    # Written as the Tracker writes, under the lock, so the loop reads it as it would its own.
     def put(self, files):
-        Sidecar.of(Subprocess(), self.repo.work, HeldClock()).write(
-            "Tracker state", lambda folder: write_files(folder, files))
+        Sidecar.of(Subprocess(), self.repo.work, HeldClock()).write(lambda folder: write_files(folder, files))
 
     def held(self, path):
         return (self.sidecar / path).read_text(encoding="utf-8")
@@ -888,9 +887,11 @@ def hand_written(driver, files):
     write_files(driver.sidecar, files)
 
 
-# As setup writes it under Sidecar Steering, so no commit of the Sidecar holds a spec.
+# A clone of a Steering repo, holding the .gitignore setup writes under Sidecar Steering.
 def ignoring_the_specs(driver):
-    driver.put({".gitignore": ".specs/\n"})
+    git(driver.repo.root, "init", "--quiet", driver.sidecar.as_posix())
+    driver.repo.configure(driver.sidecar)
+    driver.repo.write_commit(driver.sidecar, ".gitignore", ".specs/\nlanded-commits.tsv", "The team's Steering")
 
 
 def shown_by_command(driver, named):
@@ -1026,7 +1027,7 @@ def test_a_read_while_a_write_holds_the_lock_sees_the_whole_ticket_set_once_the_
         write_files(folder, {ticket_path("0{}-ticket".format(n)): ticket_file("T") for n in (4, 5)})
 
     writer = threading.Thread(target=Sidecar.of(Subprocess(), driver.repo.work, HeldClock()).write,
-                              args=("Five tickets", five_tickets_held_open_after_three))
+                              args=(five_tickets_held_open_after_three,))
     read = threading.Thread(target=lambda: seen.append(reader.tickets(SPEC)))
     writer.start()
     try:
@@ -1040,6 +1041,69 @@ def test_a_read_while_a_write_holds_the_lock_sees_the_whole_ticket_set_once_the_
     read.join()
 
     assert seen == [["1", "2", "3", "4", "5"]]
+
+
+def test_tracker_writes_to_a_sidecar_that_is_a_git_repo_make_no_commit_and_leave_nothing_to_commit(driver):
+    ignoring_the_specs(driver)
+    hand_written(driver, two_free_tickets())
+    tracker = files_tracker(driver)
+
+    tracker.file_ticket(SPEC, "TICKET: Build the Gaps", GAPS)
+    tracker.close("1", NOTE)
+    tracker.record_flakes(SPEC, "## Flakes\n\n- one\n")
+    tracker.close_spec(SPEC)
+
+    assert (git(driver.sidecar, "rev-list", "--count", "HEAD").strip(),
+            git(driver.sidecar, "status", "--porcelain", "--untracked-files=all")) == ("1", "")
+
+
+# Says once both filers wait on the lock, so the test lets the holder go only when both have read.
+class TwoWaiting(HeldClock):
+    def __init__(self):
+        super().__init__()
+        self.both = threading.Event()
+
+    def every(self, seconds, do):
+        stop = super().every(seconds, do)
+        if len(self.repeats) >= 2:
+            self.both.set()
+        return stop
+
+
+def test_two_tickets_filed_at_once_take_two_numbers(driver):
+    driver.put(two_free_tickets())
+    clock = TwoWaiting()
+    holds, let_go, finished = threading.Event(), threading.Event(), threading.Semaphore(0)
+    numbers = []
+
+    def held_open(folder):
+        holds.set()
+        let_go.wait()
+
+    def filing(title):
+        numbers.append(Files(RecordingRunner(), driver.repo.work, "main", SPEC, clock).file_ticket(
+            SPEC, title, GAPS))
+        finished.release()
+
+    holder = threading.Thread(target=Sidecar.of(Subprocess(), driver.repo.work, HeldClock()).write,
+                              args=(held_open,))
+    filers = [threading.Thread(target=filing, args=(title,)) for title in ("TICKET: One", "TICKET: Two")]
+    holder.start()
+    try:
+        holds.wait()
+        for filer in filers:
+            filer.start()
+        assert clock.both.wait(120), "the two filings never both waited for the lock"
+    finally:
+        let_go.set()
+        holder.join()
+    for _ in filers:
+        clock.move(WAIT_SECONDS)
+        finished.acquire()
+    for filer in filers:
+        filer.join()
+
+    assert sorted(numbers) == ["3", "4"]
 
 
 def test_closing_a_spec_reports_the_path_of_its_spec_file(driver):

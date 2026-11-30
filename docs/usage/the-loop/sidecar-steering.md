@@ -7,9 +7,11 @@ must be able to go on without the Plugin, so its repo holds no trace of it: no S
 trailer and no credit for Claude.
 
 The Steering sits in the Sidecar, the folder beside your repo with `-skillworks` on the end of its
-name, such as `shop-skillworks` beside `shop`. The Sidecar is a local git repo. It has no remote
-unless your team shares its Steering through a
-[Steering repo](#share-the-steering-through-a-steering-repo). The Steering being there is what turns the mode on: when the Sidecar
+name, such as `shop-skillworks` beside `shop`. The Sidecar is a folder beside your repo. The Tracker
+keeps specs, tickets and the Landed list there as plain files, and never commits them. When your team
+shares its Steering through a [Steering repo](#share-the-steering-through-a-steering-repo), the
+Sidecar is also a git clone of it. Its git holds Steering only, and a person commits that by hand.
+The Steering being there is what turns the mode on: when the Sidecar
 holds `docs/skillworks/loop.json`, every read of a Steering file goes to the Sidecar, and none to the
 repo. No setting turns it on, so no setting can disagree with where the Steering sits.
 
@@ -68,6 +70,18 @@ The first member already has a Sidecar, with the Steering setup wrote. To share 
 The Sidecar's `.gitignore` keeps `.specs/` and `landed-commits.tsv` out, so the push sends only
 Steering. Setup commits and pushes nothing itself.
 
+A Sidecar set up before its `.gitignore` can still track `.specs/` in git, from the days when the
+Tracker committed. The `.gitignore` does not untrack a file git already tracks, and setup does not
+untrack it for you. Untrack it by hand before you push the Steering:
+
+```
+cd ../shop-skillworks
+git rm -r --cached .specs landed-commits.tsv
+git commit -m "Stop tracking the specs"
+```
+
+The files stay on disk, and the Tracker reads them there.
+
 When the Steering repo already holds a commit, setup stops and writes nothing, because it never
 merges two Steerings by guess. Move your local Sidecar away, and run setup again to clone the team's.
 
@@ -98,7 +112,8 @@ run reads one commit, even when a teammate pushes while the run goes on.
 
 The run writes the Sidecar's commit to `.spec-loop/<spec>/steering.sha` in your repo, so you can trace
 a run's result to the Steering it read. It writes the commit after the pull, and also when the Sidecar
-has no remote or the pull failed.
+has no remote or the pull failed. A Sidecar that is a plain folder, with no git repo in it, has no
+commit, so the run writes none.
 
 ### A failed or slow pull
 

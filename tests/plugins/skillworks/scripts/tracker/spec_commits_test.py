@@ -37,8 +37,7 @@ class History:
 
     # The tickets sit in the Sidecar, and the commit is the base the loop would start from.
     def tickets(self, files):
-        Sidecar.of(Subprocess(), self.repo.work, HeldClock()).write(
-            "Tracker state", lambda folder: write_files(folder, files))
+        Sidecar.of(Subprocess(), self.repo.work, HeldClock()).write(lambda folder: write_files(folder, files))
         return self.commit("The base of spec 7")
 
     def move_to(self, branch):

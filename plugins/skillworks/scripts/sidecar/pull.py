@@ -28,6 +28,8 @@ def is_pull_limit(held):
 
 
 def has_remote(runner, sidecar):
+    if not (Path(sidecar) / ".git").exists():
+        return False
     listed = runner.run(["git", "-C", Path(sidecar).as_posix(), "remote"])
     return listed.status == 0 and listed.out.strip() != ""
 
@@ -56,6 +58,9 @@ def pull_steering(runner, sidecar, loop_file):
     return "the pull of the Steering repo into the Sidecar {}. The Steering files on disk are read.".format(reason)
 
 
+# A plain Sidecar holds no commit, and git run in it would read the repo of the folder above it.
 def sidecar_commit(runner, sidecar):
+    if not (Path(sidecar) / ".git").exists():
+        return None
     found = runner.run(["git", "-C", Path(sidecar).as_posix(), "rev-parse", "HEAD"])
     return found.out.strip() if found.status == 0 else None

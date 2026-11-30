@@ -56,7 +56,7 @@ The command files one issue. Its title is the `# SPEC: ` heading, its body is th
 
 ### With `files`
 
-The spec is a folder in `.specs/` in the Sidecar, a local git repo beside the repo that is never pushed. The command writes its frontmatter: `status: open`, a `hash` of the spec, and in PR mode `branch`, which names the branch the loop Lands each ticket on. It numbers the spec under a lock held in the Sidecar, one above the highest of the Sidecar's specs and of every spec number the loop's state on this machine already uses, so two specs written at once get two numbers. A rerun with the same spec finds the open spec by its `hash`, prints it, and writes nothing. The command never touches the checkout, and it pushes nothing to `origin`.
+The spec is a folder in `.specs/` in the Sidecar, a folder beside the repo whose specs are never pushed. The command writes its frontmatter: `status: open`, a `hash` of the spec, and in PR mode `branch`, which names the branch the loop Lands each ticket on. It numbers the spec under a lock held in the Sidecar, one above the highest of the Sidecar's specs and of every spec number the loop's state on this machine already uses, so two specs written at once get two numbers. A rerun with the same spec finds the open spec by its `hash`, prints it, and writes nothing. The command never touches the checkout, and it pushes nothing to `origin`.
 
 ## The spec's branch
 

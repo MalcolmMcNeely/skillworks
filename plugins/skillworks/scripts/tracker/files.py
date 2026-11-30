@@ -391,12 +391,12 @@ class Files:
         return self.name_report(spec)
 
     # The file is read again inside the lock, so a change builds on the last write and not on a stale read.
-    def changed(self, spec, ticket, message, change):
+    def changed(self, spec, ticket, change):
         path = self.path_of(spec, ticket)
 
         def written(sidecar):
             write_text(sidecar / path, change(text_of(sidecar / path)))
-        self.sidecar().write(message, written)
+        self.sidecar().write(written)
         return path
 
     def claim(self, ticket, wait):
@@ -404,35 +404,31 @@ class Files:
 
     def close(self, ticket, note):
         section = CLOSING_NOTE + "\n\n" + note.replace("\r\n", "\n").strip("\n") + "\n"
-        self.changed(self.spec, ticket, "Close ticket {} of spec {}".format(ticket, self.spec),
-                     lambda text: with_last_section(with_field(text, STATUS, CLOSED),
-                                                    CLOSING_NOTE, section))
+        self.changed(self.spec, ticket, lambda text: with_last_section(with_field(text, STATUS, CLOSED),
+                                                                       CLOSING_NOTE, section))
         return True
 
     # The Closing note stays until a new close replaces it, so a person still reads why it closed.
     def reopen(self, ticket):
-        self.changed(self.spec, ticket, "Reopen ticket {} of spec {}".format(ticket, self.spec),
-                     lambda text: with_field(text, STATUS, OPEN))
+        self.changed(self.spec, ticket, lambda text: with_field(text, STATUS, OPEN))
         return True
 
     def close_spec(self, spec):
-        path = self.changed(spec, None, "Close spec {}".format(spec),
-                            lambda text: with_field(text, STATUS, CLOSED))
+        path = self.changed(spec, None, lambda text: with_field(text, STATUS, CLOSED))
         return "in the Sidecar at {}".format((self.sidecar().folder / path).as_posix())
 
     # One section and not one per run, so spec.md carries the last run's Flakes and never a pile of them.
     def record_flakes(self, spec, note):
-        self.changed(spec, None, "Note the Flakes of spec {}".format(spec),
-                     lambda text: with_section_above(text, FLAKES, note, REPORTS))
+        self.changed(spec, None, lambda text: with_section_above(text, FLAKES, note, REPORTS))
 
     # A drift report replaces its heading to the end of the file, so it takes the Name report after it too.
     # A judge that runs before the drift check keeps its report above, so it takes no later report away.
-    def record_report(self, spec, heading, report, what):
+    def record_report(self, spec, heading, report):
         def recorded(text):
             if heading in JUDGED_LATER:
                 return with_section_above(text, heading, report, JUDGED_LATER[heading])
             return with_last_section(text, heading, report)
-        path = self.changed(spec, None, "Record the {} of spec {}".format(what, spec), recorded)
+        path = self.changed(spec, None, recorded)
         return (self.sidecar().folder / path).as_posix()
 
     # The number is read inside the lock, so two filings at once take two numbers.
@@ -446,7 +442,7 @@ class Files:
             write_text(folder / "{:02d}-{}.md".format(number, slug_of(title)),
                        new_ticket_text(title, body))
             filed.append(str(number))
-        self.sidecar().write("File ticket under spec {}: {}".format(spec, title), file)
+        self.sidecar().write(file)
         return filed[0]
 
     def write_tickets(self, spec, tickets):
@@ -463,7 +459,7 @@ class Files:
             for name, text in tickets:
                 write_text(folder / name, text)
                 written.append((folder / name).as_posix())
-        self.sidecar().write("Write the tickets of spec {}".format(spec), write)
+        self.sidecar().write(write)
         return written
 
     # A new spec never takes a number whose log, journal or kept work the loop already holds.
@@ -495,7 +491,7 @@ class Files:
             named = "{}/{:04d}-{}".format(SPECS, number, slug)
             write_text(Path(sidecar) / named / SPEC_FILE, text)
             found.append((str(number), named, True))
-        self.sidecar().write("Write spec: {}".format(heading(body, slug)), write)
+        self.sidecar().write(write)
         return found[0]
 
 
