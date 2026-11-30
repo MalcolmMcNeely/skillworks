@@ -6,6 +6,7 @@ import re
 import sys
 
 from configuration.checks import check_configuration
+from configuration.installed_plugins import installed_plugins
 from configuration.plugin_pin import check_plugin_pin
 from layers.layers import repo_steering_of
 from output.streams import speaking_any_character
@@ -84,9 +85,10 @@ class Preflight:
         self.check_pull_seconds()
         ok(self.out, "adr-folder " + adr_folder(self.top))
         self.check_claude()
+        plugins = installed_plugins(self.runner, self.top)
         # Setup writes the Marketplace and installs the Plugin after its preflight, so it checks neither.
         if not in_setup:
-            check_plugin_pin(self.runner, self.top, self.out, self.sidecar)
+            check_plugin_pin(self.runner, plugins, self.top, self.out, self.sidecar)
         self.origin = self.check_origin()
 
         # The files Tracker is committed files on any remote, so it needs no gh and no label.
@@ -100,7 +102,7 @@ class Preflight:
             else:
                 self.label(*LABEL)
 
-        check_configuration(self.runner, self.top, self.out, self.sidecar)
+        check_configuration(plugins, self.top, self.out, self.sidecar)
         if not only_checking:
             self.out.write("\nReady. Next: the rest of /skillworks:skillworks-setup.\n")
 

@@ -5,6 +5,7 @@ import sys
 import pytest
 
 from configuration.checks import check_configuration
+from configuration.installed_plugins import installed_plugins
 
 WARNING = "autoMemoryEnabled is not false in .claude/settings.json"
 MEMORY_WARNING = ("warn  " + WARNING + ", so each session loads memory files only this machine holds. "
@@ -53,7 +54,7 @@ class Machine:
 
     def check(self):
         out = io.StringIO()
-        check_configuration(self.runner, str(self.top), out)
+        check_configuration(installed_plugins(self.runner, str(self.top)), str(self.top), out)
         return out.getvalue()
 
 

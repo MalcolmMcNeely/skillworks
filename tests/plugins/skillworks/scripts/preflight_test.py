@@ -914,6 +914,42 @@ def test_an_installed_plugin_at_the_pinned_commit_passes(work):
     assert "ok    skillworks@work-skillworks at 111111111111, the commit its Marketplace pins" in ran.out
 
 
+def test_one_preflight_reads_the_installed_plugins_once_for_the_pin_and_the_output_styles(work):
+    marketplace(work.repo, PINNED)
+    turned_on(work, "skillworks@" + OWN)
+    installed(work, PINNED)
+
+    ran = preflight(work)
+
+    assert ran.status == 0, said(ran)
+    assert len(work.runner.built("claude plugin list --json")) == 1
+
+
+def test_a_pin_installed_for_another_checkout_counts_as_not_installed_for_this_one(work):
+    marketplace(work.repo, PINNED)
+    turned_on(work, "skillworks@" + OWN)
+    installed(work, PINNED)
+    work.plugins[-1]["projectPath"] = str(work.root / "elsewhere")
+
+    ran = preflight(work)
+
+    assert ran.status == 1, said(ran)
+    assert "FAIL  skillworks@work-skillworks is not installed for this checkout" in ran.err
+
+
+@pytest.mark.parametrize("answer", [Ran(1, "", "boom\n"), Ran(0, "not json", ""), Ran(0, '{"id": "x"}', "")])
+def test_a_plugin_list_that_cannot_be_read_stops_the_pin_check(work, answer):
+    marketplace(work.repo, PINNED)
+    turned_on(work, "skillworks@" + OWN)
+    work.runner.reply("plugin list --json", answer.out, answer.status)
+
+    ran = preflight(work)
+
+    assert ran.status == 1, said(ran)
+    assert ("FAIL  could not read which commit of skillworks@work-skillworks is installed, because claude "
+            "plugin list --json gave nothing the preflight could read.") in ran.err
+
+
 def test_an_installed_plugin_at_another_commit_stops_and_gives_the_project_update_command(work):
     marketplace(work.repo, PINNED)
     turned_on(work, "skillworks@" + OWN)
