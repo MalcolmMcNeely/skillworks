@@ -154,6 +154,7 @@ settled. It also asks for the Steering repo's URL, and asks that only under Side
 | Which do you keep for this overlap: yours, the Seed's, or a blend? | On a second run, when your edit and the newer Seed's change touch the same lines, in a Steering file or in the `## Agent skills` block. Setup shows both sides, and a blend of the two that the agent writes to fit your repo. It asks once for each overlap, and the script writes the one you pick. |
 | Which lines of the newer Seed do you want? | When a Steering file, or the `## Agent skills` block, differs from its Seed and has no base copy, because your repo was set up before base copies existed. Setup shows the difference and changes the file only by the lines you pick. |
 | Which Marketplace, or which Plugin setting, do you keep? | When `.claude/settings.json` already names the repo's `<repo name>-skillworks` Marketplace or the Plugin with another value. Setup shows both. |
+| Which Plugin pin do you keep? | When setup moves a repo off the old `skillworks@skillworks` layout, and the main checkout and the Sidecar pin two different commits. Setup shows both and recommends the Sidecar's. [A repo on the old layout](#a-repo-on-the-old-skillworksskillworks-layout) says more. |
 | Keep auto-memory on, or turn it off? | When `.claude/settings.json` says `"autoMemoryEnabled": true`. With memory on, memory files on each machine steer the loop, so it runs differently from one machine to the next. Setup never changes it without asking. |
 
 ## The files setup writes
@@ -419,6 +420,33 @@ lives in `docs/skillworks/`, and setup moves a repo's Steering from `docs/agents
 
 A run that stops for a question moves nothing yet. It lists each move as `would move`, and makes it
 on the run that has every answer.
+
+### A repo on the old `skillworks@skillworks` layout
+
+Setup used to name one Marketplace, `skillworks`, in every repo. Claude Code keeps one source for each
+Marketplace name on a machine, so two repos on one machine took the Plugin from each other.
+
+Run setup again to move a repo that turns on `skillworks@skillworks` over to a Marketplace of its
+own. Setup keeps the commit the repo pinned, so the move changes no Plugin version. You edit no file
+by hand.
+
+- **What it removes.** The old `skillworks` entry in `extraKnownMarketplaces` and the old
+  `skillworks@skillworks` line in `enabledPlugins`, in every settings file setup writes. It writes
+  the new ones in their place.
+- **The pin it keeps.** The old GitHub `ref` becomes the `sha` of the new Marketplace.
+- **Two pins.** Under Sidecar Steering, the main checkout's `.claude/settings.local.json` and the
+  Sidecar's `.claude/settings.json` can hold two different refs. Setup shows you both and asks which
+  to keep. It recommends the Sidecar's, because every loop Session reads it.
+- **No pin.** An old entry that is not a GitHub source counts as no pin, and so does a `ref` that is
+  not a full commit, such as a branch name. Setup then pins the tip of Skillworks main, as on a new
+  repo.
+
+Setup never removes the machine-wide `skillworks` Marketplace, because repos still on the old layout
+read it. When you have moved every repo on your machine, remove it by hand:
+
+```
+claude plugin marketplace remove skillworks
+```
 
 ### The other outputs
 

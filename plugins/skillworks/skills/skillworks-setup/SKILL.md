@@ -218,6 +218,14 @@ git ls-remote https://github.com/MalcolmMcNeely/skillworks.git refs/heads/main
 
 Where the Marketplace file is already there, keep it and its pin.
 
+A repo set up before it had a Marketplace of its own turns on `skillworks@skillworks`, and names a `skillworks` Marketplace under `extraKnownMarketplaces`. Setup run again moves it over and keeps its pin, so the developer edits no file by hand. Read the old entries before you write anything: under Sidecar Steering read both the Sidecar's `.claude/settings.json` and the main checkout's `.claude/settings.local.json`. Remove the old `skillworks` entry from `extraKnownMarketplaces` and the old `skillworks@skillworks` line from `enabledPlugins`, in every settings file setup writes, and write the new ones. The new Marketplace's `sha` is the old GitHub `ref`, so the move changes no Plugin version.
+
+When the old entries hold two different refs, show the user both, with the file each one sits in, and ask which to keep. Recommend the Sidecar's, because every loop Session reads it.
+
+An old entry that is not a GitHub source counts as no pin, and setup pins the tip of Skillworks main, as on a new repo. So does a `ref` that is not all 40 characters of a commit, such as a branch name, because a `sha` holds nothing else.
+
+Never remove the machine-wide `skillworks` Marketplace, because repos still on the old layout read it. The developer removes it by hand once no repo uses it, as the usage docs say.
+
 Without Sidecar Steering, the Marketplace sits at the repo root. The repo's `.claude/settings.json` names it under `extraKnownMarketplaces` with a `directory` source and the path `./`, and turns on `skillworks@<repo name>-skillworks`.
 
 Under Sidecar Steering, the Marketplace sits at the root of the Sidecar, and the team's repo gets no Marketplace file. The Sidecar's `.claude/settings.json` names it with the path `./`. The main checkout's `.claude/settings.local.json` names it with the path `../<repo>-skillworks`, the Sidecar beside the repo. Both turn on `skillworks@<repo name>-skillworks`. The Marketplace is part of the Sidecar's Steering, so the person commits it and pushes it to the Steering repo with the rest. Setup commits and pushes nothing.
