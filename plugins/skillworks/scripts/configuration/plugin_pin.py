@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from configuration.checks import ok, path_key
+from configuration.checks import ok
 from steering.settings.settings_files import settings_files
 from stop import refusal
 
@@ -26,17 +26,11 @@ def pinned_sha(marketplace):
     return None
 
 
-# A project or local install names the checkout it was made in, and a user install names none.
-def installed_sha(runner, top, plugin_id):
-    listed = runner.run(["claude", "plugin", "list", "--json"], top)
-    try:
-        if listed.status != 0:
-            raise ValueError(listed.err)
-        entries = [entry for entry in json.loads(listed.out) if entry.get("id") == plugin_id
-                   and (not entry.get("projectPath") or path_key(entry["projectPath"]) == path_key(top))]
-    except (ValueError, TypeError, AttributeError):
+def installed_sha(plugins, plugin_id):
+    if plugins is None:
         raise refusal("could not read which commit of {} is installed, because claude plugin list --json gave "
                       "nothing the preflight could read.".format(plugin_id))
+    entries = [entry for entry in plugins if entry.get("id") == plugin_id]
     return entries[0].get("gitCommitSha") if entries else None
 
 
@@ -45,16 +39,16 @@ def turned_on(path):
     return {plugin for plugin, on in plugins.items() if on} if isinstance(plugins, dict) else set()
 
 
-def check_plugin_pin(runner, top, out, sidecar=None):
+def check_plugin_pin(runner, plugins, top, out, sidecar=None):
     settings = [(named, turned_on(path)) for path, named in settings_files(runner, top, sidecar)]
-    if any(LOCAL_PLUGIN in plugins for _, plugins in settings):
+    if any(LOCAL_PLUGIN in turned for _, turned in settings):
         ok(out, "{} loads the Plugin from this checkout, so no pin is checked".format(LOCAL_PLUGIN))
         return
     path = (sidecar or Path(top)) / MARKETPLACE_FILE
     marketplace = read_json(path)
     if not marketplace:
-        for named, plugins in settings:
-            if OLD_PLUGIN in plugins:
+        for named, turned in settings:
+            if OLD_PLUGIN in turned:
                 raise refusal("{} turns on {}, and the repo has no Marketplace of its own. Run "
                               "/skillworks:skillworks-setup again to move it over.".format(named, OLD_PLUGIN))
         return
@@ -64,7 +58,7 @@ def check_plugin_pin(runner, top, out, sidecar=None):
         raise refusal("{} pins no commit of {}. Write all 40 characters of one in its sha.".format(
             path.as_posix(), PLUGIN))
     plugin_id = "{}@{}".format(PLUGIN, name)
-    held = installed_sha(runner, top, plugin_id)
+    held = installed_sha(plugins, plugin_id)
     scope = "local" if sidecar else "project"
     if held is None:
         raise refusal("{} is not installed for this checkout, and its Marketplace pins {}. Run: claude plugin "

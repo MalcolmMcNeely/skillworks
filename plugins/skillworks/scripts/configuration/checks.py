@@ -2,9 +2,7 @@
 # A check here warns and never fails: a team may have chosen otherwise on purpose.
 
 import json
-import os
 import re
-import sys
 from pathlib import Path
 
 SETTINGS_FILE = ".claude/settings.json"
@@ -43,12 +41,6 @@ def check_auto_memory(top, out, sidecar):
                   "machine holds. Add \"autoMemoryEnabled\": false to that file.".format(named))
 
 
-# Claude Code names a project by the path it was opened in, and Windows does not tell letter case apart.
-def path_key(path):
-    whole = os.path.abspath(path)
-    return whole.lower() if sys.platform == "win32" else whole
-
-
 def style_files(where):
     if not where.exists():
         return []
@@ -75,13 +67,10 @@ def style_places(home):
     return places
 
 
-def forcing_plugins(plugins, top):
-    here = path_key(top)
+def forcing_plugins(plugins):
     forcing = []
     for plugin in plugins:
         if not plugin.get("enabled") or plugin["id"].startswith(OWN_PLUGIN):
-            continue
-        if plugin.get("projectPath") and path_key(plugin["projectPath"]) != here:
             continue
         home = Path(plugin["installPath"])
         files = [style for place in style_places(home) for style in style_files(home / place)]
@@ -90,13 +79,12 @@ def forcing_plugins(plugins, top):
     return forcing
 
 
-def check_output_styles(runner, top, out):
-    listed = runner.run(["claude", "plugin", "list", "--json"])
+def check_output_styles(plugins, out):
     try:
-        if listed.status != 0:
-            raise ValueError(listed.err)
-        forcing = forcing_plugins(json.loads(listed.out), top)
+        forcing = None if plugins is None else forcing_plugins(plugins)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        forcing = None
+    if forcing is None:
         warn(out, "could not check which plugins force an output style, because claude plugin list --json "
                   "gave nothing the preflight could read.")
         return
@@ -107,6 +95,6 @@ def check_output_styles(runner, top, out):
         ok(out, "no other plugin forces an output style")
 
 
-def check_configuration(runner, top, out, sidecar=None):
+def check_configuration(plugins, top, out, sidecar=None):
     check_auto_memory(top, out, sidecar)
-    check_output_styles(runner, top, out)
+    check_output_styles(plugins, out)
