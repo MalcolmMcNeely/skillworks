@@ -171,41 +171,27 @@ These files stay where a tool or a design places them.
 
 ## Move the Plugin pin
 
-The shared `.claude/settings.json` installs the Plugin from GitHub at one commit, the `ref` of its
-Marketplace. Every member runs the Plugin at that commit. Under Sidecar Steering the shared file is
-the Sidecar's, and otherwise it is the repo's.
+Your repo's own Marketplace, `.claude-plugin/marketplace.json`, pins the Plugin to one commit of
+Skillworks, the `sha` of its one plugin. Every member runs the Plugin at that commit. Under Sidecar
+Steering the Marketplace sits in the Sidecar, and otherwise at the repo root.
 
-`set-plugin-commit` moves the pin:
+A pin moves by one line. To move it, change the `sha` in the Marketplace to all 40 characters of the
+commit that `git ls-remote https://github.com/MalcolmMcNeely/skillworks main` prints. To step back
+from a bad Plugin, give an older commit instead, in full.
 
-```bash
-set-plugin-commit
-set-plugin-commit <sha>
-```
+Then commit it with git, like every other Steering edit, and push it. Under Sidecar Steering, commit
+it in the Sidecar and push it to the Steering repo.
 
-With no sha, it pins the tip of Skillworks `main`. With a sha, it pins that commit, so you can step
-back from a bad Plugin. Give the full sha. The command prints the old and the new commit.
-
-It commits nothing. Review the edit, then commit and push it with git, like every other Steering
-edit.
-
-A member's machine keeps the Marketplace it registered, at the old commit, so a pull alone does not
-move their Plugin. An add of a Marketplace that is already registered changes nothing, and an
-update reads only the registered commit. So after each member pulls the new pin, they run these
-three commands in their repo's main checkout, with the new `ref` from the shared settings:
+A pull alone does not move a member's installed Plugin, and neither does a new Session. So after
+each member pulls the new pin, they run this in their repo's main checkout, with the repo's
+Marketplace name in place of `<name>`:
 
 ```bash
-claude plugin marketplace remove skillworks
-claude plugin marketplace add MalcolmMcNeely/skillworks#<the new ref> --scope project
-claude plugin install skillworks@skillworks --scope project
+claude plugin update skillworks@<name> --scope <project or local>
 ```
 
-Under Sidecar Steering the add and the install take `--scope local`. The remove drops the old
-commit and uninstalls the Plugin, the add registers the new commit, and the install puts the Plugin
-back at it. Then they quit and restart Claude Code, because a running Session keeps the skills it
-loaded when it started.
-
-The command writes nothing when the shared settings name the Plugin by a folder source, or name no
-Marketplace. A folder source pins no commit.
+The scope is `project`, or `local` under Sidecar Steering. Then they quit and restart Claude Code,
+because a running Session keeps the skills it loaded when it started.
 
 ## What is fixed
 

@@ -24,7 +24,6 @@
       "Bash(seed-steering:*)",
       "Bash(seed-agent-skills:*)",
       "Bash(set-co-authored-by:*)",
-      "Bash(set-plugin-commit:*)",
       "Bash(allow-commands:*)",
       "Bash(spec-loop:*)",
       "Bash(land-ticket:*)",
@@ -60,16 +59,15 @@
     ]
   },
   "extraKnownMarketplaces": {
-    "skillworks": {
+    "<repo name>-skillworks": {
       "source": {
-        "source": "github",
-        "repo": "MalcolmMcNeely/skillworks",
-        "ref": "<the commit at the tip of Skillworks main>"
+        "source": "directory",
+        "path": "./"
       }
     }
   },
   "enabledPlugins": {
-    "skillworks@skillworks": true
+    "skillworks@<repo name>-skillworks": true
   },
   "autoMemoryEnabled": false,
   "autoCompactEnabled": false,

@@ -130,11 +130,10 @@ machine:
 git clone https://github.com/MalcolmMcNeely/skillworks.git
 ```
 
-Then open Claude Code in your repo, and run:
+Then, in a terminal in your repo, run:
 
 ```
-/plugin marketplace add <your clone>/plugins
-/plugin install skillworks@skillworks
+claude --plugin-dir <your clone>/plugins/skillworks
 /skillworks:skillworks-setup
 ```
 
