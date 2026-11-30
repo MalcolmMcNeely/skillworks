@@ -88,7 +88,7 @@ class Preflight:
         plugins = installed_plugins(self.runner, self.top)
         # Setup writes the Marketplace and installs the Plugin after its preflight, so it checks neither.
         if not in_setup:
-            check_plugin_pin(self.runner, plugins, self.top, self.out, self.sidecar)
+            check_plugin_pin(self.runner, lambda: plugins, self.top, self.out, self.sidecar)
         self.origin = self.check_origin()
 
         # The files Tracker is committed files on any remote, so it needs no gh and no label.

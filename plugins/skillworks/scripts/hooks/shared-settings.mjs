@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { mainCheckoutOf } from "../sidecar/sidecar.mjs";
 
 const SHARED_SETTINGS_FILE = ".claude/settings.json";
@@ -54,13 +54,31 @@ function localSettings(path) {
   return held;
 }
 
+// A relative Marketplace path resolves from the main checkout, so a path written for the Sidecar names no Marketplace.
+function marketplacesFromMainCheckout(shared, sidecar, mainCheckout) {
+  const marketplaces = shared.extraKnownMarketplaces;
+  if (!isObject(marketplaces)) return shared;
+  const moved = {};
+  for (const [name, entry] of Object.entries(marketplaces)) {
+    const source = isObject(entry) ? entry.source : undefined;
+    if (isObject(source) && source.source === "directory" && typeof source.path === "string" && !isAbsolute(source.path)) {
+      const path = relative(mainCheckout, resolve(sidecar, source.path)).split(sep).join("/");
+      moved[name] = { ...entry, source: { ...source, path } };
+    } else {
+      moved[name] = entry;
+    }
+  }
+  return { ...shared, extraKnownMarketplaces: moved };
+}
+
 // Claude Code reads its settings once when a Session starts, so the Session that merged them runs on the old ones.
 export function mergeSharedSettings(where, sidecar) {
-  const localPath = join(mainCheckoutOf(where), LOCAL_SETTINGS_FILE);
+  const mainCheckout = mainCheckoutOf(where);
+  const localPath = join(mainCheckout, LOCAL_SETTINGS_FILE);
   try {
     const shared = JSON.parse(sharedSettingsText(sidecar));
     if (!isObject(shared)) throw new Error(`the Sidecar's ${SHARED_SETTINGS_FILE} does not hold a JSON object`);
-    const result = merged(localSettings(localPath), shared);
+    const result = merged(localSettings(localPath), marketplacesFromMainCheckout(shared, sidecar, mainCheckout));
     mkdirSync(dirname(localPath), { recursive: true });
     writeFileSync(localPath, `${JSON.stringify(result, null, 2)}\n`);
   } catch (error) {

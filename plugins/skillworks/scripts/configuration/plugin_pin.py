@@ -39,7 +39,8 @@ def turned_on(path):
     return {plugin for plugin, on in plugins.items() if on} if isinstance(plugins, dict) else set()
 
 
-def check_plugin_pin(runner, plugins, top, out, sidecar=None):
+# The list is read only once a pin is found, because asking Claude Code for it is a process of its own.
+def check_plugin_pin(runner, read_plugins, top, out, sidecar=None):
     settings = [(named, turned_on(path)) for path, named in settings_files(runner, top, sidecar)]
     if any(LOCAL_PLUGIN in turned for _, turned in settings):
         ok(out, "{} loads the Plugin from this checkout, so no pin is checked".format(LOCAL_PLUGIN))
@@ -58,7 +59,7 @@ def check_plugin_pin(runner, plugins, top, out, sidecar=None):
         raise refusal("{} pins no commit of {}. Write all 40 characters of one in its sha.".format(
             path.as_posix(), PLUGIN))
     plugin_id = "{}@{}".format(PLUGIN, name)
-    held = installed_sha(plugins, plugin_id)
+    held = installed_sha(read_plugins(), plugin_id)
     scope = "local" if sidecar else "project"
     if held is None:
         raise refusal("{} is not installed for this checkout, and its Marketplace pins {}. Run: claude plugin "
