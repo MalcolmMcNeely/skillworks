@@ -266,7 +266,7 @@ def test_an_unknown_argument_prints_the_usage_and_starts_nothing(work):
     ran = preflight(work, "--no-such-flag")
 
     assert ran.status == 64
-    assert ran.err == "usage: skillworks-preflight [--check-only]\n"
+    assert ran.err == "usage: skillworks-preflight [--check-only] [--setup]\n"
     assert work.runner.calls == []
 
 
@@ -873,6 +873,164 @@ def test_under_sidecar_steering_memory_not_off_in_the_sidecars_settings_warns_na
             "holds. Add \"autoMemoryEnabled\": false to that file.\n".format(settings_path)) in ran.out
 
 
+PINNED = "1" * 40
+MOVED = "2" * 40
+OWN = "work-skillworks"
+
+
+def marketplace(folder, sha, name=OWN):
+    held = folder / ".claude-plugin"
+    held.mkdir(parents=True, exist_ok=True)
+    (held / "marketplace.json").write_text(json.dumps({
+        "name": name,
+        "owner": {"name": "Skillworks"},
+        "plugins": [{"name": "skillworks", "source": {
+            "source": "git-subdir", "url": "https://github.com/MalcolmMcNeely/skillworks.git",
+            "path": "plugins/skillworks", "sha": sha}}],
+    }), encoding="utf-8", newline="\n")
+
+
+def turned_on(work, *plugins, folder=None, file="settings.json"):
+    held = (folder or work.repo) / ".claude"
+    held.mkdir(parents=True, exist_ok=True)
+    (held / file).write_text(json.dumps({"enabledPlugins": {plugin: True for plugin in plugins}}),
+                             encoding="utf-8", newline="\n")
+
+
+def installed(work, sha, scope="project", name=OWN):
+    work.plugins.append({"id": "skillworks@" + name, "scope": scope, "enabled": True,
+                         "projectPath": str(work.repo), "installPath": str(work.root / "cache"),
+                         "gitCommitSha": sha})
+
+
+def test_an_installed_plugin_at_the_pinned_commit_passes(work):
+    marketplace(work.repo, PINNED)
+    turned_on(work, "skillworks@" + OWN)
+    installed(work, PINNED)
+
+    ran = preflight(work)
+
+    assert ran.status == 0, said(ran)
+    assert "ok    skillworks@work-skillworks at 111111111111, the commit its Marketplace pins" in ran.out
+
+
+def test_an_installed_plugin_at_another_commit_stops_and_gives_the_project_update_command(work):
+    marketplace(work.repo, PINNED)
+    turned_on(work, "skillworks@" + OWN)
+    installed(work, MOVED)
+
+    ran = preflight(work)
+
+    assert ran.status == 1, said(ran)
+    assert ("FAIL  skillworks@work-skillworks is installed at 222222222222, and its Marketplace pins "
+            "111111111111. Run: claude plugin update skillworks@work-skillworks --scope project") in ran.err
+
+
+def test_under_sidecar_steering_the_sidecars_marketplace_is_read_and_the_update_is_local(work):
+    under_sidecar_steering(work)
+    sidecar = work.root / "work-skillworks"
+    marketplace(sidecar, PINNED)
+    marketplace(work.repo, MOVED)
+    turned_on(work, "skillworks@" + OWN, folder=sidecar)
+    turned_on(work, "skillworks@" + OWN, file="settings.local.json")
+    installed(work, MOVED, scope="local")
+
+    ran = preflight(work)
+
+    assert ran.status == 1, said(ran)
+    assert ("FAIL  skillworks@work-skillworks is installed at 222222222222, and its Marketplace pins "
+            "111111111111. Run: claude plugin update skillworks@work-skillworks --scope local") in ran.err
+
+
+def test_a_plugin_not_installed_for_this_checkout_stops_and_gives_the_install_command(work):
+    marketplace(work.repo, PINNED)
+    turned_on(work, "skillworks@" + OWN)
+
+    ran = preflight(work)
+
+    assert ran.status == 1, said(ran)
+    assert ("FAIL  skillworks@work-skillworks is not installed for this checkout, and its Marketplace pins "
+            "111111111111. Run: claude plugin install skillworks@work-skillworks --scope project") in ran.err
+
+
+def test_a_marketplace_that_pins_no_commit_stops_naming_the_file(work):
+    marketplace(work.repo, None)
+    installed(work, PINNED)
+
+    ran = preflight(work)
+
+    assert ran.status == 1, said(ran)
+    assert ("FAIL  {} pins no commit of skillworks. Write all 40 characters of one in its sha.".format(
+        (work.repo / ".claude-plugin" / "marketplace.json").as_posix())) in ran.err
+
+
+OLD_LAYOUT = ("turns on skillworks@skillworks, and the repo has no Marketplace of its own. Run "
+               "/skillworks:skillworks-setup again to move it over.")
+
+
+def test_a_repo_on_the_old_layout_stops_and_says_to_run_setup_again(work):
+    turned_on(work, "skillworks@skillworks")
+
+    ran = preflight(work)
+
+    assert ran.status == 1, said(ran)
+    assert "FAIL  .claude/settings.json " + OLD_LAYOUT in ran.err
+
+
+def test_setup_moves_a_repo_on_the_old_layout_so_its_preflight_is_not_stopped_by_it(work):
+    turned_on(work, "skillworks@skillworks")
+
+    ran = preflight(work, "--setup")
+
+    assert ran.status == 0, said(ran)
+
+
+def test_setup_installs_the_plugin_after_its_preflight_so_a_missing_install_does_not_stop_it(work):
+    marketplace(work.repo, PINNED)
+    turned_on(work, "skillworks@" + OWN)
+
+    ran = preflight(work, "--setup")
+
+    assert ran.status == 0, said(ran)
+
+
+def test_under_sidecar_steering_old_layout_settings_in_the_main_checkout_stop(work):
+    under_sidecar_steering(work)
+    turned_on(work, "skillworks@skillworks", file="settings.local.json")
+
+    ran = preflight(work)
+
+    assert ran.status == 1, said(ran)
+    assert "FAIL  .claude/settings.local.json " + OLD_LAYOUT in ran.err
+
+
+def test_the_skillworks_repo_on_the_old_layout_too_is_not_stopped(work):
+    turned_on(work, "skillworks@skillworks-local", "skillworks@skillworks")
+
+    ran = preflight(work)
+
+    assert ran.status == 0, said(ran)
+
+
+def test_the_skillworks_repo_is_not_held_to_a_pin(work):
+    marketplace(work.repo, PINNED)
+    turned_on(work, "skillworks@skillworks-local", "skillworks@" + OWN)
+    installed(work, MOVED)
+
+    ran = preflight(work)
+
+    assert ran.status == 0, said(ran)
+
+
+def test_a_repo_with_no_marketplace_and_no_old_layout_is_not_held_to_a_pin(work):
+    turned_on(work, "some-other@market")
+
+    ran = preflight(work)
+
+    assert ran.status == 0, said(ran)
+    assert "Marketplace" not in said(ran)
+
+
 def test_the_preflight_command_fails_with_the_install_link_when_uv_is_missing(tmp_path):
     env = dict(os.environ)
     env["PATH"] = os.pathsep.join(folder for folder in env["PATH"].split(os.pathsep)
@@ -889,4 +1047,4 @@ def test_the_preflight_command_names_itself_in_its_usage(tmp_path):
     ran = launch("skillworks-preflight", "--no-such-flag", where=tmp_path)
 
     assert ran.status == 64, said(ran)
-    assert ran.err == "usage: skillworks-preflight [--check-only]\n"
+    assert ran.err == "usage: skillworks-preflight [--check-only] [--setup]\n"

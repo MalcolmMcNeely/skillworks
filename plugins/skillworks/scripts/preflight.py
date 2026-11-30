@@ -6,6 +6,7 @@ import re
 import sys
 
 from configuration.checks import check_configuration
+from configuration.plugin_pin import check_plugin_pin
 from layers.layers import repo_steering_of
 from output.streams import speaking_any_character
 from runner import Subprocess
@@ -15,7 +16,9 @@ from steering.rule_imports import RULES_FOLDER, missing_import
 from steering.target_branch import LOOP_FILE, PR_MODE, settings, target_setting, tracker_setting
 from stop import Stop, misuse, refusal
 
-USAGE = "usage: skillworks-preflight [--check-only]\n"
+USAGE = "usage: skillworks-preflight [--check-only] [--setup]\n"
+
+FLAGS = ("--check-only", "--setup")
 
 GH_QUIET = {"GH_PROMPT_DISABLED": "1"}
 
@@ -34,10 +37,10 @@ def warn(out, said):
     out.write("warn  " + said + "\n")
 
 
-def check_only(argv):
-    if any(arg != "--check-only" for arg in argv):
+def flags(argv):
+    if any(arg not in FLAGS for arg in argv):
         raise misuse(USAGE)
-    return bool(argv)
+    return "--check-only" in argv, "--setup" in argv
 
 
 # Compared as numbers, so 2.1.1000 is newer than 2.1.242.
@@ -60,7 +63,7 @@ class Preflight:
             raise refusal("gh {} failed: {}".format(" ".join(args), (ran.err or ran.out).strip()))
         return ran.out.strip()
 
-    def run(self, only_checking):
+    def run(self, only_checking, in_setup):
         if not self.runner.found("git"):
             raise refusal("git is not installed")
         if not self.runner.found("claude"):
@@ -81,6 +84,9 @@ class Preflight:
         self.check_pull_seconds()
         ok(self.out, "adr-folder " + adr_folder(self.top))
         self.check_claude()
+        # Setup writes the Marketplace and installs the Plugin after its preflight, so it checks neither.
+        if not in_setup:
+            check_plugin_pin(self.runner, self.top, self.out, self.sidecar)
         self.origin = self.check_origin()
 
         # The files Tracker is committed files on any remote, so it needs no gh and no label.
@@ -281,8 +287,8 @@ class Preflight:
 
 def main(argv, runner, out, err, where=None):
     try:
-        only_checking = check_only(argv)
-        Preflight(runner, out, where or os.getcwd()).run(only_checking)
+        only_checking, in_setup = flags(argv)
+        Preflight(runner, out, where or os.getcwd()).run(only_checking, in_setup)
         return 0
     except Stop as stop:
         err.write(stop.said)

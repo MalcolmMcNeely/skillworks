@@ -3702,6 +3702,14 @@ def test_setup_puts_each_question_on_the_block_to_the_developer_with_a_blend_and
     assert "Ask every question before you change anything." in step
 
 
+def test_setup_runs_its_preflight_without_the_plugin_checks_because_step_6_writes_the_plugin():
+    step = setup_section("### 5. Preflight and labels")
+
+    assert ("```bash\nskillworks-preflight --setup\n```" in step,
+            "Step 6 writes the Marketplace and installs the Plugin, so `--setup` skips the checks of the "
+            "Plugin's pin and of the old layout." in step) == (True, True)
+
+
 def test_setup_says_a_second_run_merges_the_claude_md_block():
     step = setup_section("### 5. Preflight and labels")
 

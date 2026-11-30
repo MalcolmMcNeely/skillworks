@@ -191,8 +191,10 @@ A choice or a blend that names no overlap, or a `--settled` for a block that has
 ### 5. Preflight and labels
 
 ```bash
-skillworks-preflight
+skillworks-preflight --setup
 ```
+
+Step 6 writes the Marketplace and installs the Plugin, so `--setup` skips the checks of the Plugin's pin and of the old layout. Without it, the preflight stops a repo on the old layout, and a Plugin installed at another commit than the pin.
 
 It reads the Tracker and the Target branch from `docs/skillworks/loop.json`, and checks that `CLAUDE.md` imports each rule in `docs/skillworks/rules/`. It warns, and does not fail, when another enabled plugin also forces an output style. Safe to run again.
 

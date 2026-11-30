@@ -116,7 +116,9 @@ Setup runs these steps on the branch you are on.
    `docs/skillworks/loop.json` names, and that `CLAUDE.md` imports each rule. With `github`, it checks the
    `gh` login too, and then creates the `ready-for-agent` label on GitHub. With `files`, it needs no
    `gh` and creates no label. If a check fails, setup stops there. The `CLAUDE.md` block from step 4
-   is safe to leave: fix the fault and run setup again.
+   is safe to leave: fix the fault and run setup again. Setup runs it as `skillworks-preflight --setup`,
+   which skips the checks of the Plugin's pin, because step 6 writes the Marketplace and installs the
+   Plugin.
 6. **Write the settings.** Setup writes the Marketplace, the Plugin, the allowlist,
    `"autoMemoryEnabled": false` and the prompt cache keys into `.claude/settings.json`. Then
    `set-co-authored-by` writes your answer on the credit for Claude into `co-authored-by` in
@@ -429,6 +431,11 @@ Marketplace name on a machine, so two repos on one machine took the Plugin from 
 Run setup again to move a repo that turns on `skillworks@skillworks` over to a Marketplace of its
 own. Setup keeps the commit the repo pinned, so the move changes no Plugin version. You edit no file
 by hand.
+
+Until you do, `skillworks-preflight` stops the repo. It says the repo turns on
+`skillworks@skillworks` with no Marketplace of its own, and tells you to run
+`/skillworks:skillworks-setup` again. Setup's own preflight skips that check, so setup can make the
+move.
 
 - **What it removes.** The old `skillworks` entry in `extraKnownMarketplaces` and the old
   `skillworks@skillworks` line in `enabledPlugins`, in every settings file setup writes. It writes
