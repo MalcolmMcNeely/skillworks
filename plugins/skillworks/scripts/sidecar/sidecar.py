@@ -40,6 +40,16 @@ class Sidecar:
         finally:
             self.lock.release()
 
+    # Under the write's lock, so a read never sees half of a write. A Sidecar not yet made holds nothing.
+    def read(self, look, otherwise=None):
+        if not self.folder.is_dir():
+            return otherwise
+        self.take()
+        try:
+            return look(self.folder)
+        finally:
+            self.lock.release()
+
     # The wait is on the Clock, so a test holds time still while a second writer waits its turn.
     def take(self):
         try:

@@ -21,9 +21,6 @@ OPEN = "open"
 HASH = "hash"
 BRANCH = "branch"
 
-# The committed state, so a read never sees a write the lock is still holding.
-HEAD = "HEAD"
-
 LOOP_STATE = ".spec-loop"
 LOOP_BRANCHES = "spec-loop/"
 
@@ -39,6 +36,7 @@ class Ticket(NamedTuple):
     blocked_by: list
     title: str
     path: str
+    text: str
 
 
 class Spec(NamedTuple):
@@ -48,6 +46,7 @@ class Spec(NamedTuple):
     body: str
     branch: str
     folder: str
+    text: str
 
 
 def number_of(name):
@@ -191,6 +190,32 @@ def highest_of(names):
     return max([int(number_of(name) or 0) for name in names], default=0)
 
 
+def text_if_any(path):
+    return text_of(path) if path.is_file() else ""
+
+
+def spec_on_disk(sidecar, spec):
+    folder = folder_on_disk(sidecar, spec)
+    if folder is None:
+        return None
+    named = SPECS + "/" + folder.name
+    whole = text_if_any(folder / SPEC_FILE)
+    held, body = frontmatter(whole)
+    tickets = []
+    found = sorted(each for each in (folder / TICKETS).iterdir()) if (folder / TICKETS).is_dir() else []
+    for path in found:
+        number = number_of(path.name)
+        if not number or path.suffix != ".md" or not path.is_file():
+            continue
+        text = text_of(path)
+        ticket, below = frontmatter(text)
+        tickets.append(Ticket(number, ticket.get(STATUS, ""), as_numbers(ticket.get("blocked-by", [])),
+                              heading(below, path.stem), "/".join([named, TICKETS, path.name]), text))
+    tickets.sort(key=lambda ticket: int(ticket.number))
+    return Spec(held.get(STATUS, ""), heading(body, folder.name), tickets, body, held.get(BRANCH, ""),
+                named, whole)
+
+
 class Files:
     # The Closing note is a section of the ticket file, which has no thread to take a later comment.
     close_names_commits = False
@@ -203,16 +228,11 @@ class Files:
         self.spec = spec
         self.clock = clock or Clock()
         self.opened = None
-        # Keyed by the Sidecar's commit, so a Sidecar that has not changed is not read again.
-        self.read_at = {}
 
     def sidecar(self):
         if self.opened is None:
             self.opened = Sidecar.of(self.runner, self.where, self.clock)
         return self.opened
-
-    def git(self, *args):
-        return self.runner.run(["git", "-C", self.sidecar().folder.as_posix()] + [str(a) for a in args])
 
     def connect(self):
         self.sidecar()
@@ -220,21 +240,6 @@ class Files:
 
     def kept_in(self):
         return self.sidecar().folder.as_posix()
-
-    # A Sidecar no write has made yet holds nothing, and git run there would read the folder above it.
-    def commit(self):
-        if not (self.sidecar().folder / ".git").exists():
-            return ""
-        said = self.git("rev-parse", "--verify", "--quiet", HEAD)
-        return said.out.strip() if said.status == 0 else ""
-
-    def shown(self, path):
-        return self.git("show", "{}:{}".format(HEAD, path)).out
-
-    def folder_on(self, spec):
-        held = self.git("ls-tree", "--name-only", HEAD, SPECS + "/").out
-        named = [path for path in listed(held) if number_of(path.rsplit("/", 1)[-1]) == spec]
-        return named[0] if len(named) == 1 else ""
 
     def branch_of(self, spec):
         if self.target is not None:
@@ -253,41 +258,18 @@ class Files:
         if spec is None:
             raise refusal("The files Tracker numbers each ticket inside its spec, and it was given "
                           "no spec.")
-        commit = self.commit()
-        if (commit, spec) not in self.read_at:
-            self.read_at[(commit, spec)] = self.spec_on(spec) if commit else None
-        return self.read_at[(commit, spec)]
+        return self.sidecar().read(lambda sidecar: spec_on_disk(sidecar, spec))
 
     def open_spec_branches(self):
-        if not self.commit():
-            return {}
-        held = {}
-        for path in listed(self.git("ls-tree", "--name-only", HEAD, SPECS + "/").out):
-            spec = number_of(path.rsplit("/", 1)[-1])
-            found = self.read(spec) if spec else None
-            if found and found.status == OPEN and found.branch:
-                held[found.branch] = spec
-        return held
-
-    def spec_on(self, spec):
-        folder = self.folder_on(spec)
-        if not folder:
-            return None
-        held, body = frontmatter(self.shown(folder + "/" + SPEC_FILE))
-        tickets = []
-        paths = listed(self.git("ls-tree", "--name-only", HEAD, folder + "/" + TICKETS + "/").out)
-        for path in paths:
-            name = path.rsplit("/", 1)[-1]
-            number = number_of(name)
-            if not number or not name.endswith(".md"):
-                continue
-            ticket, text = frontmatter(self.shown(path))
-            tickets.append(Ticket(number, ticket.get(STATUS, ""),
-                                  as_numbers(ticket.get("blocked-by", [])),
-                                  heading(text, name[:-3]), path))
-        tickets.sort(key=lambda ticket: int(ticket.number))
-        return Spec(held.get(STATUS, ""), heading(body, folder.rsplit("/", 1)[-1]), tickets, body,
-                    held.get(BRANCH, ""), folder)
+        def branches(sidecar):
+            held = {}
+            for folder in folders_in(sidecar):
+                spec = number_of(folder.name)
+                found = spec_on_disk(sidecar, spec) if spec else None
+                if found and found.status == OPEN and found.branch:
+                    held[found.branch] = spec
+            return held
+        return self.sidecar().read(branches, {})
 
     def ticket(self, number):
         held = self.read(self.spec)
@@ -358,20 +340,24 @@ class Files:
         return ("Ticket {0} is still open. Close it with tracker-close {0} and a note file saying "
                 "what was done and which tests prove it.\n".format(self.reference(ticket)))
 
-    def path_of(self, spec, ticket=None):
+    # From one read, so the path and the text come from the same write.
+    def path_and_text(self, spec, ticket=None):
         held = self.read(spec)
         if held is None:
             raise refusal("The Sidecar at {} holds no spec {}.".format(
                 self.kept_in(), spec))
         if ticket is None:
-            return held.folder + "/" + SPEC_FILE
+            return held.folder + "/" + SPEC_FILE, held.text
         found = [each for each in held.tickets if each.number == ticket]
         if not found:
             raise refusal("Spec {} in the Sidecar holds no ticket {}.".format(spec, ticket))
-        return found[0].path
+        return found[0].path, found[0].text
+
+    def path_of(self, spec, ticket=None):
+        return self.path_and_text(spec, ticket)[0]
 
     def text(self, spec, ticket=None):
-        return self.shown(self.path_of(spec, ticket))
+        return self.path_and_text(spec, ticket)[1]
 
     def closing_note(self, trailer):
         spec, _, ticket = trailer.partition("/")
@@ -382,7 +368,7 @@ class Files:
         found = [each for each in held.tickets if each.number == ticket] if held else []
         if not found:
             return None
-        return closing_note_in(frontmatter(self.shown(found[0].path))[1])
+        return closing_note_in(frontmatter(found[0].text)[1])
 
     # The Name check runs after the drift check, so its report is the one written below.
     def drift_report(self, spec):
@@ -430,9 +416,9 @@ class Files:
         return True
 
     def close_spec(self, spec):
-        self.changed(spec, None, "Close spec {}".format(spec),
-                     lambda text: with_field(text, STATUS, CLOSED))
-        return "in the Sidecar as {}".format(self.git("rev-parse", "--short", HEAD).out.strip())
+        path = self.changed(spec, None, "Close spec {}".format(spec),
+                            lambda text: with_field(text, STATUS, CLOSED))
+        return "in the Sidecar at {}".format((self.sidecar().folder / path).as_posix())
 
     # One section and not one per run, so spec.md carries the last run's Flakes and never a pile of them.
     def record_flakes(self, spec, note):

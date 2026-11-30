@@ -15,11 +15,11 @@ from clock.held_clock import HeldClock
 from conftest import Ran, RecordingRunner, Repo, git, write_steering
 from runner import Subprocess
 from sidecar.locator import sidecar_of
-from sidecar.sidecar import Sidecar
+from sidecar.sidecar import WAIT_SECONDS, Sidecar
 from spec_loop_test import Sessions, given_a_suite_that_passes
 from steering.target_branch import LOOP_FILE
 from stop import REFUSED, Stop
-from tracker import close, publish
+from tracker import close, publish, show
 from tracker.files import Files
 
 SPEC = "7"
@@ -880,6 +880,184 @@ def test_a_spec_in_another_shape_is_turned_down_before_its_first_ticket_starts(d
     assert "## User Stories skips 2: it goes from 1 to 3" in said(ran)
     assert "the spec has no ## Implementation Decisions heading" in said(ran)
     assert "START" not in ran.out
+
+
+# --- the files on disk are the Tracker -----------------------------------------
+
+def hand_written(driver, files):
+    write_files(driver.sidecar, files)
+
+
+# As setup writes it under Sidecar Steering, so no commit of the Sidecar holds a spec.
+def ignoring_the_specs(driver):
+    driver.put({".gitignore": ".specs/\n"})
+
+
+def shown_by_command(driver, named):
+    out, err = io.StringIO(), io.StringIO()
+    status = show.main([named], RecordingRunner(), out, err, driver.repo.work.as_posix())
+    return Ran(status, out.getvalue(), err.getvalue())
+
+
+SPEC_BODY = "# SPEC: A local tracker\n\n" + COUNTED
+
+
+def published(driver, body=SPEC_BODY):
+    held = driver.repo.root / "spec-body.md"
+    held.write_text(body, encoding="utf-8", newline="\n")
+    out, err = io.StringIO(), io.StringIO()
+    status = publish.main(["spec", "local-tracker", held.as_posix()], RecordingRunner(), out, err,
+                          HeldClock(), driver.repo.work.as_posix())
+    return Ran(status, out.getvalue(), err.getvalue())
+
+
+def test_a_spec_written_by_hand_with_no_commit_is_printed_by_tracker_show(driver):
+    hand_written(driver, {FOLDER + "/spec.md": spec_file()})
+
+    ran = shown_by_command(driver, SPEC)
+
+    assert (ran.status, ran.out) == (0, spec_file()), ran.err
+
+
+def test_the_dry_run_starts_on_a_spec_written_by_hand_with_no_commit(driver):
+    hand_written(driver, two_free_tickets())
+
+    ran = driver.dry_run()
+
+    assert next_is(1) in ran.out, said(ran)
+
+
+def test_a_ticket_closed_by_hand_is_read_as_it_is_on_disk(driver):
+    blocker = ticket_path("01-read-loop-json")
+    driver.put({
+        FOLDER + "/spec.md": spec_file(),
+        blocker: ticket_file("Read loop.json"),
+        ticket_path("02-close-in-worktree"): ticket_file("Close in the worktree", blocked_by=[1]),
+    })
+    hand_written(driver, {blocker: ticket_file("Read loop.json", status="closed")})
+
+    ran = driver.dry_run()
+
+    assert next_is(2) in ran.out, said(ran)
+
+
+def test_a_ticket_added_by_hand_is_listed_by_the_dry_run(driver):
+    driver.put(two_free_tickets())
+    hand_written(driver, {ticket_path("03-added-by-hand"): ticket_file("Added by hand")})
+
+    ran = driver.dry_run()
+
+    assert "7/3 [open] Added by hand" in ran.out, said(ran)
+
+
+def test_in_a_sidecar_that_ignores_the_specs_a_published_spec_is_printed_by_tracker_show(driver):
+    ignoring_the_specs(driver)
+    number = published(driver).out.split("\t", 1)[0]
+
+    ran = shown_by_command(driver, number)
+
+    assert (ran.status, ran.out.endswith(SPEC_BODY)) == (0, True), said(ran)
+
+
+def test_in_a_sidecar_that_ignores_the_specs_a_rerun_finds_the_spec_by_its_hash_and_writes_nothing(
+        driver):
+    ignoring_the_specs(driver)
+    first = published(driver)
+
+    again = published(driver)
+
+    assert (again.out, "already holds this spec, so nothing was written" in again.err) == (
+        first.out, True), said(again)
+
+
+def test_in_a_sidecar_that_ignores_the_specs_a_closed_ticket_reads_as_closed_on_the_next_read(
+        driver):
+    ignoring_the_specs(driver)
+    hand_written(driver, two_free_tickets())
+    closed_by_command(driver.repo.work, REFERENCE)
+
+    ran = driver.dry_run()
+
+    assert next_is(2) in ran.out, said(ran)
+
+
+def test_in_a_sidecar_that_ignores_the_specs_a_reopened_ticket_reads_as_open_on_the_next_read(
+        driver):
+    ignoring_the_specs(driver)
+    hand_written(driver, two_free_tickets())
+    closed_by_command(driver.repo.work, REFERENCE)
+    files_tracker(driver).reopen("1")
+
+    ran = driver.dry_run()
+
+    assert next_is(1) in ran.out, said(ran)
+
+
+def test_in_a_sidecar_that_ignores_the_specs_a_recorded_report_is_read_back(driver):
+    ignoring_the_specs(driver)
+    hand_written(driver, {FOLDER + "/spec.md": spec_file()})
+    drifting(driver)()
+
+    assert files_tracker(driver).drift_report(SPEC) == VERDICTS.strip("\n")
+
+
+def test_in_a_sidecar_that_ignores_the_specs_a_flakes_note_is_read_back(driver):
+    ignoring_the_specs(driver)
+    hand_written(driver, {FOLDER + "/spec.md": spec_file()})
+    files_tracker(driver).record_flakes(SPEC, "## Flakes\n\n- the run's Flake\n")
+
+    ran = shown_by_command(driver, SPEC)
+
+    assert "## Flakes\n\n- the run's Flake\n" in ran.out, said(ran)
+
+
+def test_a_read_while_a_write_holds_the_lock_sees_the_whole_ticket_set_once_the_write_lets_go(
+        driver):
+    driver.put({FOLDER + "/spec.md": spec_file()})
+    clock = HeldClock()
+    reader = Files(RecordingRunner(), driver.repo.work, "main", SPEC, clock)
+    holds, let_go = threading.Event(), threading.Event()
+    seen = []
+
+    def five_tickets_held_open_after_three(folder):
+        write_files(folder, {ticket_path("0{}-ticket".format(n)): ticket_file("T") for n in (1, 2, 3)})
+        holds.set()
+        let_go.wait()
+        write_files(folder, {ticket_path("0{}-ticket".format(n)): ticket_file("T") for n in (4, 5)})
+
+    writer = threading.Thread(target=Sidecar.of(Subprocess(), driver.repo.work, HeldClock()).write,
+                              args=("Five tickets", five_tickets_held_open_after_three))
+    read = threading.Thread(target=lambda: seen.append(reader.tickets(SPEC)))
+    writer.start()
+    try:
+        holds.wait()
+        read.start()
+        assert clock.repeating.wait(120), "the read never waited for the lock"
+    finally:
+        let_go.set()
+        writer.join()
+    clock.move(WAIT_SECONDS)
+    read.join()
+
+    assert seen == [["1", "2", "3", "4", "5"]]
+
+
+def test_closing_a_spec_reports_the_path_of_its_spec_file(driver):
+    driver.put(two_free_tickets())
+
+    closed = files_tracker(driver).close_spec(SPEC)
+
+    assert (driver.sidecar / FOLDER / "spec.md").as_posix() in closed
+
+
+def test_reading_a_sidecar_no_write_has_made_finds_no_spec_and_runs_no_git_there(driver):
+    runner = RecordingRunner()
+    tracker = Files(runner, driver.repo.work, "main", SPEC, HeldClock())
+
+    found = tracker.spec_state(SPEC)
+
+    run_there = [call for call in runner.calls if driver.sidecar.as_posix() in call]
+    assert (found, run_there) == (None, [])
 
 
 def test_a_spec_that_cannot_be_read_is_refused_naming_no_github_repo(driver):
