@@ -13,9 +13,10 @@ styles and MCP servers.
 _Avoid_: Catalogue, package, bundle, module, library, registry, pack
 
 **Marketplace**:
-The place a developer adds to Claude Code so the Plugin installs and updates itself: a git
-repository, or a local folder added as a `directory` source. This repo's `plugins/` folder is a
-local Marketplace, and Studio reads the skills of every plugin it holds.
+The file that tells Claude Code where to get the Plugin. Each repo owns one, named for the repo, so
+no two repos share a name on one machine. A client repo's Marketplace pins the Plugin to one commit
+of Skillworks. Skillworks's own Marketplace is its `plugins/` folder, so it always runs the code on
+disk, and Studio reads the skills of every plugin it holds.
 _Avoid_: Feed, source, channel
 
 **Skill**:
