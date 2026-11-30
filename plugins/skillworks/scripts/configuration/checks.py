@@ -8,6 +8,8 @@ from pathlib import Path
 SETTINGS_FILE = ".claude/settings.json"
 OWN_PLUGIN = "skillworks@"
 STYLES_FOLDER = "output-styles"
+UNREADABLE_PLUGINS = ("could not check which plugins force an output style, because claude plugin list --json "
+                      "gave nothing the preflight could read.")
 
 FRONT_MATTER = re.compile(r"---\r?\n(.*?)\r?\n---", re.S)
 FORCES = re.compile(r"^force-for-plugin:\s*true\s*$", re.M)
@@ -80,13 +82,13 @@ def forcing_plugins(plugins):
 
 
 def check_output_styles(plugins, out):
+    if plugins is None:
+        warn(out, UNREADABLE_PLUGINS)
+        return
     try:
-        forcing = None if plugins is None else forcing_plugins(plugins)
+        forcing = forcing_plugins(plugins)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        forcing = None
-    if forcing is None:
-        warn(out, "could not check which plugins force an output style, because claude plugin list --json "
-                  "gave nothing the preflight could read.")
+        warn(out, UNREADABLE_PLUGINS)
         return
     for plugin in forcing:
         warn(out, "{} also forces an output style. When two plugins force one the first loaded wins, so the "
