@@ -2560,6 +2560,48 @@ def test_setup_tells_the_member_to_restart_and_run_the_one_install_command_when_
             "claude plugin install skillworks@<repo name>-skillworks" in part) == (True, True)
 
 
+def old_layout_part():
+    step = " ".join(setup_section("### 6. Write the settings").split())
+    return step.split("A repo set up before it had a Marketplace of its own", 1)[1].split("Without Sidecar Steering", 1)[0]
+
+
+def test_setup_moves_an_old_layout_out_of_every_settings_file_it_writes():
+    assert ("Remove the old `skillworks` entry from `extraKnownMarketplaces` and the old `skillworks@skillworks` "
+            "line from `enabledPlugins`, in every settings file setup writes, and write the new ones.") in old_layout_part()
+
+
+def test_setup_keeps_the_old_github_ref_as_the_new_sha():
+    assert "The new Marketplace's `sha` is the old GitHub `ref`" in old_layout_part()
+
+
+def test_setup_reads_the_old_ref_from_the_sidecar_and_the_main_checkout_under_sidecar_steering():
+    part = old_layout_part()
+
+    assert ("the Sidecar's `.claude/settings.json`" in part,
+            "the main checkout's `.claude/settings.local.json`" in part) == (True, True)
+
+
+def test_setup_asks_which_ref_to_keep_when_two_differ_and_recommends_the_sidecar_s():
+    assert ("When the old entries hold two different refs, show the user both, with the file each one sits in, "
+            "and ask which to keep. Recommend the Sidecar's") in old_layout_part()
+
+
+def test_setup_pins_the_tip_of_main_for_an_old_entry_that_is_not_a_github_source():
+    assert ("An old entry that is not a GitHub source counts as no pin, and setup pins the tip of Skillworks "
+            "main, as on a new repo.") in old_layout_part()
+
+
+def test_setup_pins_the_tip_of_main_for_an_old_ref_that_is_not_a_whole_commit():
+    assert "So does a `ref` that is not all 40 characters of a commit, such as a branch name" in old_layout_part()
+
+
+def test_setup_leaves_the_machine_wide_skillworks_marketplace_alone():
+    text = (SETUP / "SKILL.md").read_text(encoding="utf-8")
+
+    assert ("Never remove the machine-wide `skillworks` Marketplace, because repos still on the old layout read "
+            "it." in old_layout_part(), "claude plugin marketplace remove" in text) == (True, False)
+
+
 def setup_page_part(heading):
     page = " ".join(SETUP_PAGE.read_text(encoding="utf-8").split())
     return page.split(heading, 1)[1].split(" ## ", 1)[0]
@@ -2577,6 +2619,24 @@ def test_the_setup_page_says_each_repo_gets_its_own_marketplace_at_the_root_or_i
 
     assert ("Setup gives each repo its own Marketplace, named `<repo name>-skillworks`. It sits at the repo "
             "root, or in the Sidecar under Sidecar Steering.") in part
+
+
+def setup_page_old_layout_part():
+    return setup_page_part("### A repo on the old `skillworks@skillworks` layout").split(" ### ", 1)[0]
+
+
+def test_the_setup_page_says_setup_run_again_moves_an_old_layout_over_and_keeps_its_pin():
+    assert ("Run setup again to move a repo that turns on `skillworks@skillworks` over to a Marketplace of its "
+            "own. Setup keeps the commit the repo pinned") in setup_page_old_layout_part()
+
+
+def test_the_setup_page_gives_the_hand_step_that_removes_the_old_machine_wide_marketplace():
+    assert "claude plugin marketplace remove skillworks" in setup_page_old_layout_part()
+
+
+def test_the_setup_page_says_a_ref_that_is_not_a_full_commit_counts_as_no_pin():
+    assert ("so does a `ref` that is not a full commit, such as a branch name. Setup then pins the tip of "
+            "Skillworks main") in setup_page_old_layout_part()
 
 
 def test_the_setup_page_bootstraps_the_plugin_for_one_session_with_plugin_dir():
