@@ -83,6 +83,11 @@ class Repo:
         git(where, "add", "-A")
         git(where, "commit", "--quiet", "-m", message)
 
+    def steering_repo_in(self, sidecar, name, text):
+        git(self.root, "init", "--quiet", Path(sidecar).as_posix())
+        self.configure(sidecar)
+        self.write_commit(sidecar, name, text, "The team's Steering")
+
     # Each one is new, because on Windows a read-only object in .git turns a removal down.
     def other_checkout(self):
         self.checkouts += 1
