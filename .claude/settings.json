@@ -71,7 +71,7 @@
     "PYTHON_BASIC_REPL": "1"
   },
   "extraKnownMarketplaces": {
-    "skillworks": {
+    "skillworks-local": {
       "source": {
         "source": "directory",
         "path": "./plugins"
@@ -79,7 +79,7 @@
     }
   },
   "enabledPlugins": {
-    "skillworks@skillworks": true
+    "skillworks@skillworks-local": true
   },
   "autoMemoryEnabled": false,
   "promptCacheTtl": "1h",

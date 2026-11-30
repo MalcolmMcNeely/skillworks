@@ -62,8 +62,11 @@ v3 solution on Microsoft.Testing.Platform and run the Check maker's printed comm
 Claude Code drops a skill whose frontmatter does not parse, so this check goes red on it. A Plugin
 with only warnings, such as no version or no author, leaves it green.
 `claude plugin validate .` judges the Marketplace file at the repo root. An install from GitHub reads
-that file and no other, while this repo's own settings read the one under `plugins/`. A test in
-`suite_test.py` fails when the two name a different Marketplace or Plugin.
+that file and no other, while this repo's own settings read the one under `plugins/`. The one under
+`plugins/` is named `skillworks-local`, and this repo turns on `skillworks@skillworks-local`. Claude
+Code keeps one source for each Marketplace name on a machine, so a shared name would let a repo that
+installs from GitHub take this repo's folder source away. A test in `suite_test.py` fails when the
+two hold a different Plugin, or when the one under `plugins/` takes the GitHub name.
 `claude plugin test` runs the tests of the Plugin's mod, the `*.test.ts` files beside its hooks module
 in `plugins/skillworks/hooks/`. They run against the Claude Code you have installed, on
 the host and not in the Linux image, so a Claude Code release that moves the mod API turns them red.
