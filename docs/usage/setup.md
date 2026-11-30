@@ -36,61 +36,62 @@ Your repo needs these:
 
 ## Install the Plugin
 
-The Plugin comes from a Marketplace in a clone of Skillworks. Clone it once, anywhere on your
-machine:
+Clone Skillworks once, anywhere on your machine:
 
 ```
 git clone https://github.com/MalcolmMcNeely/skillworks.git
 ```
 
-Then open Claude Code in your repo and add the Marketplace. Its folder is `plugins` in that clone:
+Then, in a terminal in your repo, start Claude Code with the Plugin from that clone, and run setup:
 
 ```
-/plugin marketplace add <your clone>/plugins
-/plugin install skillworks@skillworks
-```
-
-Then run setup:
-
-```
+claude --plugin-dir <your clone>/plugins/skillworks
 /skillworks:skillworks-setup
 ```
 
-## Install the Plugin from GitHub
+`--plugin-dir` loads the Plugin for that one Session only, and installs nothing. Setup then installs
+the Plugin from your repo's own Marketplace.
 
-Setup installs the Plugin from GitHub at a pinned commit. It writes the Marketplace and the Plugin
-into the shared settings file: the Sidecar's `.claude/settings.json` under Sidecar Steering, and your
-repo's `.claude/settings.json` otherwise. The Marketplace names the Skillworks repo on GitHub and a
-`ref` that pins one commit. It names no `path`, because the install reads the `marketplace.json` at
-the root of the Skillworks repo and nothing else. The pin starts at the tip of the
-Skillworks main branch when setup runs. Nothing in the file belongs to one machine, so a teammate
-gets the Plugin on trust, at the same commit as you. A commit pin needs Claude Code v2.1.324 or
-later.
+## The repo's own Marketplace
+
+Setup gives each repo its own Marketplace, named `<repo name>-skillworks`. It sits at the repo
+root, or in the Sidecar under Sidecar Steering. The name comes from your repo's GitHub name, so it
+is the same on every machine. Claude Code keeps one source for each Marketplace name on a machine,
+so two repos with two names never take the Plugin from each other.
+
+The Marketplace is one file, `.claude-plugin/marketplace.json`. It lists one plugin, `skillworks`,
+and pins it to one commit of Skillworks by its `sha`. The pin starts at the tip of the Skillworks
+main branch when setup runs. The settings name the Marketplace by a relative path: `./` in the
+shared `.claude/settings.json`, and under Sidecar Steering `../<repo>-skillworks` in
+`.claude/settings.local.json` in your main checkout. Nothing in either file belongs to one machine,
+so a teammate gets the Plugin on trust, at the same commit as you. Under Sidecar Steering the
+Marketplace is part of the Sidecar's Steering: commit it in the Sidecar and push it to the Steering
+repo with the rest.
 
 Setup then installs the Plugin once on your machine, so your own Sessions load the Plugin the
-settings name. Claude Code reads a Marketplace from the settings only when a Session starts, and
-setup wrote the settings after yours started. So setup registers the Marketplace itself, at the
-pinned commit, and then installs:
+Marketplace pins. Claude Code reads a Marketplace from the settings only when a Session starts, and
+setup wrote the settings after yours started. So setup registers the Marketplace itself, from its
+folder, and then installs:
 
 ```
-claude plugin marketplace add MalcolmMcNeely/skillworks#<the pinned commit> --scope project
-claude plugin install skillworks@skillworks --scope project
+claude plugin marketplace add <the Marketplace's folder> --scope project
+claude plugin install skillworks@<repo name>-skillworks --scope project
 ```
 
-Under Sidecar Steering both take `--scope local`. You see each command run, and setup says whether it succeeded.
-When it is your first time, Claude Code may ask you to allow each one.
+Under Sidecar Steering both take `--scope local`. The add writes an absolute path into the
+settings, so setup writes the relative path back afterwards. You see each command run, and setup
+says whether it succeeded. When it is your first time, Claude Code may ask you to allow each one.
 
 If either fails, setup says so and gives you one command. Quit and restart Claude Code in your
 repo, so the new Session registers the Marketplace from the settings. Then run the command setup
 gave you, such as:
 
 ```
-claude plugin install skillworks@skillworks --scope project
+claude plugin install skillworks@<repo name>-skillworks --scope project
 ```
 
-A repo that holds the Plugin's `marketplace.json` itself, which is Skillworks, keeps a folder source,
-so a Skillworks developer tests the Plugin in their own checkout. Setup registers that folder in
-place of the GitHub repo.
+Only the Skillworks repo keeps a folder source, `skillworks-local`, so a Skillworks developer tests
+the Plugin in their own checkout. No other repo points at the Skillworks folder.
 
 ## What setup does
 
@@ -152,7 +153,7 @@ settled. It also asks for the Steering repo's URL, and asks that only under Side
 | Do you agree to the allowlist and to turning auto-memory off? | Always, once, before it writes `.claude/settings.json`. It reads each allowlist entry out, and the memory line and your answer on the credit for Claude with them. The allowlist lets the loop run `git push`, `gh issue close` and `tracker-publish` with no prompt. That is the point, and also the risk. |
 | Which do you keep for this overlap: yours, the Seed's, or a blend? | On a second run, when your edit and the newer Seed's change touch the same lines, in a Steering file or in the `## Agent skills` block. Setup shows both sides, and a blend of the two that the agent writes to fit your repo. It asks once for each overlap, and the script writes the one you pick. |
 | Which lines of the newer Seed do you want? | When a Steering file, or the `## Agent skills` block, differs from its Seed and has no base copy, because your repo was set up before base copies existed. Setup shows the difference and changes the file only by the lines you pick. |
-| Which Marketplace, or which Plugin setting, do you keep? | When `.claude/settings.json` already names the `skillworks` Marketplace or the Plugin with another value. Setup shows both. |
+| Which Marketplace, or which Plugin setting, do you keep? | When `.claude/settings.json` already names the repo's `<repo name>-skillworks` Marketplace or the Plugin with another value. Setup shows both. |
 | Keep auto-memory on, or turn it off? | When `.claude/settings.json` says `"autoMemoryEnabled": true`. With memory on, memory files on each machine steer the loop, so it runs differently from one machine to the next. Setup never changes it without asking. |
 
 ## The files setup writes
@@ -181,7 +182,8 @@ Review these before you commit them.
 | `docs/skillworks/.seeds/` | A base copy of each Seed, exactly as setup last copied it, and a README. `agent-skills.md` is the base copy of the `## Agent skills` block, exactly as setup last wrote it. Setup keeps these, and a second run reads them. Do not edit them. |
 | `.gitignore` | The working folders: `.spec-loop/`, `.handoff/`, `.claude/worktrees/` and `.context-backfill/`. Each machine has its own, and nobody commits them. Setup also creates `.handoff/`, where `handoff` saves. `.context-backfill/` holds the Answer sheet of the [Context backfill](context-backfill.md). |
 | `CLAUDE.md` | The `## Agent skills` block. A second run merges the block with your edits to it. If your repo has `AGENTS.md` and no `CLAUDE.md`, setup edits `AGENTS.md` instead. |
-| `.claude/settings.json` | The Marketplace as a GitHub source pinned to one commit, the Plugin, the allowlist with its read rule for the installed Plugin's folder, `"autoMemoryEnabled": false`, and the prompt cache keys `promptCacheTtl` and `subagentPromptCacheTtl`, each `"1h"`. The four feature defaults below, and the deny list. An `attribution` block, which setup rewrites from `co-authored-by` each time it runs. On a second run, setup adds a cache key that is missing and keeps one your team set. |
+| `.claude-plugin/marketplace.json` | The repo's own Marketplace, named `<repo name>-skillworks`, which pins the Plugin to one commit. [The repo's own Marketplace](#the-repos-own-marketplace) says more. |
+| `.claude/settings.json` | The repo's Marketplace, named by the relative path `./`, the Plugin, the allowlist with its read rule for the installed Plugin's folder, `"autoMemoryEnabled": false`, and the prompt cache keys `promptCacheTtl` and `subagentPromptCacheTtl`, each `"1h"`. The four feature defaults below, and the deny list. An `attribution` block, which setup rewrites from `co-authored-by` each time it runs. On a second run, setup adds a cache key that is missing and keeps one your team set. |
 
 The settings turn off four features Skillworks never uses:
 
@@ -212,7 +214,7 @@ then writes:
 
 | Where | What |
 |---|---|
-| The Sidecar: the folder beside your main checkout with `-skillworks` on the end of its name | Every Steering file above and its base copy, under `docs/skillworks/`. `loop.json` with `target-branch` as `pr` and `tracker` as `files`. `CLAUDE.md` with the `## Agent skills` block and its imports. `.claude/settings.json` with the settings, which the loop hands to every Session. |
+| The Sidecar: the folder beside your main checkout with `-skillworks` on the end of its name | Every Steering file above and its base copy, under `docs/skillworks/`. The repo's own Marketplace, `.claude-plugin/marketplace.json`, so your repo gets no Marketplace file. `loop.json` with `target-branch` as `pr` and `tracker` as `files`. `CLAUDE.md` with the `## Agent skills` block and its imports. `.claude/settings.json` with the settings, which the loop hands to every Session. |
 | `.claude/settings.local.json` in your main checkout | The same settings, for the sessions you start yourself. After each pull that changes the Sidecar's `.claude/settings.json`, the SessionStart hook merges it into this file again and keeps your own entries. [The team's settings](the-loop/sidecar-steering.md#the-teams-settings) says how. |
 | Your repo's git exclude file, `.git/info/exclude` | The working folders and `.claude/settings.local.json`. Git reads it like `.gitignore`, but nobody else sees it. |
 | The Sidecar's `.gitignore` | `.specs/` and `landed-commits.tsv`, so a push of the Sidecar sends only Steering. A Sidecar set up before this file existed gets it the next time setup runs. |

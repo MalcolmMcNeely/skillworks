@@ -30,7 +30,7 @@ The outputs:
 | `docs/skillworks/simplify-check.md` | What the Simplify check looks for: the four angles, reuse, simplification, efficiency and altitude, a team's own checks and a Do not report list, which start empty, and `enabled`, which starts as `true`. `false` turns the check off. |
 | `.gitignore` lines | The working folders: `.spec-loop/`, `.handoff/`, `.claude/worktrees/` and `.context-backfill/`. They are per machine and never committed. `.context-backfill/` holds the Answer sheet of the Context backfill. Setup also creates `.handoff/`, where `handoff` saves. Under Sidecar Steering they go to the repo's git exclude file instead, with `.claude/settings.local.json`. |
 | A `## Agent skills` block in `CLAUDE.md` | The pointer. `CLAUDE.md` loads every session; `docs/skillworks/` does not. The block is a Seed: `seed-agent-skills` builds it, and a second run merges a person's edits. |
-| The Marketplace and `enabledPlugins` in `.claude/settings.json` | A fresh clone gets the Plugin on trust, with no install by hand. The Marketplace is a GitHub source pinned to one commit, so every member runs the Plugin at the commit the Steering pins. A repo that holds the Plugin's `marketplace.json` keeps a folder source. |
+| The repo's own Marketplace, `.claude-plugin/marketplace.json`, and its entry and `enabledPlugins` in `.claude/settings.json` | A fresh clone gets the Plugin on trust, with no install by hand. The Marketplace is named `<repo name>-skillworks`, so no two repos share a name on one machine, and it pins one commit of Skillworks, so every member runs the Plugin at the commit the Steering pins. The settings name it by a relative path. Under Sidecar Steering it sits in the Sidecar. Only the Skillworks repo keeps a folder source. |
 | The allowlist in `.claude/settings.json` | Without it every `gh` and `git push` in the loop stops for a prompt, so the loop is not unattended. It names the Plugin's short commands and the `gh` and `git` calls the loop makes. It lets a skill read its own files from the installed Plugin's folder, with `Read(~/.claude/plugins/**)`, because a Session run by hand would stop to ask on a read outside the repo. The driver gives a loop Session its own read rule. It names no tool the Suite runs: those are the team's to add. |
 | An `attribution` block in `.claude/settings.json`, rewritten from `co-authored-by` every time setup runs | Claude Code credits Claude on each commit and pull request unless `attribution` says otherwise. Its commit credit is always off, because the Plugin's hook adds the credit line when `co-authored-by` says `show`. Its pull request credit is off for `hide` only. The block follows the answer in `loop.json`, so a block someone edited by hand comes back into step. |
 | Three trailer rules in `.git/config`, written by the Plugin's hook and not by setup, on the first commit it rewrites in each clone | `trailer.Skillworks-Session.ifExists=addIfDifferent`, `trailer.Co-Authored-By.ifExists=addIfDifferent` and `trailer.Ticket.ifExists=replace`. They make a typed `Ticket` line give way to the hook's, and keep an amend by the same Session from adding a line twice. They sit in the config and not in the command, so a team's allow rule for `git commit` still matches. Setup writes nothing for them. |
@@ -208,15 +208,21 @@ If it fails, stop and report. Every step below assumes the remote works, and wit
 
 Under Sidecar Steering, write the settings below to two files, and never to the repo's `.claude/settings.json`, which the team owns. Write them to the Sidecar's `.claude/settings.json`, which the driver hands to every loop Session. Write the same to `.claude/settings.local.json` in the main checkout, because the developer's own sessions run there and never read the Sidecar's file. Merge into each file as below. Ask no credit question, and run `set-co-authored-by hide`: the team the work goes to sees no credit for Claude, so the command turns Claude Code's own credit off in both files, whatever the answer. When step 1 cloned a Steering repo that holds Steering, the Sidecar's `.claude/settings.json` is the team's: leave it as it is, and merge it into `.claude/settings.local.json` alone.
 
-Copy [settings.json](./settings.json) to `.claude/settings.json`. It names the Marketplace by a GitHub source: the Skillworks repo and a `ref` that pins one commit, and no `path`, because the install reads the `marketplace.json` at the repo root alone, so nothing in the file belongs to one machine and every member runs the Plugin at the commit the Steering pins. The `ref` in it is a placeholder. Write the full commit at the tip of the Skillworks main branch, the first field of what this prints:
+Copy [settings.json](./settings.json) to `.claude/settings.json`.
+
+Give the repo a Marketplace of its own: copy [.claude-plugin/marketplace.json](./.claude-plugin/marketplace.json) to `.claude-plugin/marketplace.json` in the Marketplace's folder. Its name is `<repo name>-skillworks`, from the repo's GitHub name: the last part of `git remote get-url origin`, without `.git`. The name is the same on every machine, so no member is asked for it. Write that name in place of `<repo name>-skillworks` in the Marketplace and in both keys of the settings. The Marketplace lists one plugin, `skillworks`, with a `git-subdir` source: the Skillworks git URL, the path `plugins/skillworks`, and a `sha`. It holds no `ref`. The `sha` in it is a placeholder. Write all 40 characters of the commit at the tip of the Skillworks main branch, the first field of what this prints:
 
 ```bash
 git ls-remote https://github.com/MalcolmMcNeely/skillworks.git refs/heads/main
 ```
 
-A commit pin as `ref` needs Claude Code v2.1.324 or later.
+Where the Marketplace file is already there, keep it and its pin.
 
-Only in a repo that holds this Plugin's `.claude-plugin/marketplace.json` itself, write the folder source in its place: `"source": "directory"` with `"path"` the folder that holds `.claude-plugin/marketplace.json`, relative to the repo root and starting `./`. That repo is Skillworks, and a Skillworks developer tests the Plugin in their own checkout. Write no `ref` with the folder source.
+Without Sidecar Steering, the Marketplace sits at the repo root. The repo's `.claude/settings.json` names it under `extraKnownMarketplaces` with a `directory` source and the path `./`, and turns on `skillworks@<repo name>-skillworks`.
+
+Under Sidecar Steering, the Marketplace sits at the root of the Sidecar, and the team's repo gets no Marketplace file. The Sidecar's `.claude/settings.json` names it with the path `./`. The main checkout's `.claude/settings.local.json` names it with the path `../<repo>-skillworks`, the Sidecar beside the repo. Both turn on `skillworks@<repo name>-skillworks`. The Marketplace is part of the Sidecar's Steering, so the person commits it and pushes it to the Steering repo with the rest. Setup commits and pushes nothing.
+
+Only the Skillworks repo keeps a folder source, `skillworks-local`. No other repo points at the Skillworks folder. In the Skillworks repo, write no Marketplace: its own, under `plugins/`, is the one the settings name, with a `directory` source and the path `./plugins`, and they turn on `skillworks@skillworks-local`.
 
 `Read(~/.claude/plugins/**)` in the file opens the installed Plugin's folder, so a skill reads its own files with no prompt. Write no other read rule for the Plugin.
 
@@ -225,7 +231,7 @@ If the file exists, merge:
 - Keep `$schema` as the file has it, and add it where missing.
 - Add the missing entries to `permissions.allow`. Remove none.
 - Settle `permissions.deny` in the agreement pass below. Its entries are the tools Skillworks never calls. Never deny `Skill`, `Agent`, `Bash`, `PowerShell`, `Read`, `Edit`, `Write`, `ToolSearch` or `SendMessage`, and never turn hooks off.
-- Add `extraKnownMarketplaces.skillworks` and `enabledPlugins["skillworks@skillworks"]` where missing. If either is there with another value, show the user both and ask which to keep.
+- Add `extraKnownMarketplaces["<repo name>-skillworks"]` and `enabledPlugins["skillworks@<repo name>-skillworks"]` where missing. If either is there with another value, show the user both and ask which to keep.
 - Add `promptCacheTtl` and `subagentPromptCacheTtl` where missing, each as `"1h"`. Where the team set one, keep its value.
 - Settle `autoMemoryEnabled`, `autoCompactEnabled`, `idleCompaction`, `disableWorkflows` and `disableClaudeAiConnectors`, each one by the two tables below.
 - Leave every other key as the user has it.
@@ -259,16 +265,18 @@ Without Sidecar Steering, leave `.claude/settings.local.json` alone. Do not read
 
 Write nothing under `~/.claude` by hand. The Plugin install below writes there through Claude Code, and nothing else does.
 
-After the file is written, install the Plugin once on this machine, from the repo's main checkout, so the developer's own Sessions load the Plugin the settings name. Claude Code registers a Marketplace from the settings only when an interactive Session starts, and this Session started before the file was written, so the install alone finds no Marketplace. Register it first, at the commit the settings pin, then install:
+After the files are written, install the Plugin once on this machine, from the repo's main checkout, so the developer's own Sessions load the Plugin the Marketplace pins. Claude Code registers a Marketplace from the settings only when an interactive Session starts, and this Session started before the file was written, so the install alone finds no Marketplace. Register it first, from its folder, then install:
 
 ```bash
-claude plugin marketplace add MalcolmMcNeely/skillworks#<the ref the settings hold> --scope project
-claude plugin install skillworks@skillworks --scope project
+claude plugin marketplace add <the Marketplace's folder> --scope project
+claude plugin install skillworks@<repo name>-skillworks --scope project
 ```
 
-Under Sidecar Steering give `--scope local` in place of `--scope project` in both, because the developer's own Sessions read `.claude/settings.local.json` and the repo's `.claude/settings.json` stays as the team has it. With the folder source, give the folder the settings hold, such as `./plugins`, in place of `MalcolmMcNeely/skillworks#<the ref the settings hold>`. When the add says the Marketplace is already there, go on to the install. A second run of setup on the same machine installs nothing new, because the Plugin is already there.
+The Marketplace's folder is the repo root without Sidecar Steering, and the Sidecar under Sidecar Steering. Under Sidecar Steering give `--scope local` in place of `--scope project` in both, as `claude plugin install skillworks@<repo name>-skillworks --scope local`, because the developer's own Sessions read `.claude/settings.local.json` and the repo's `.claude/settings.json` stays as the team has it. In the Skillworks repo the folder is `./plugins`, and the name `skillworks-local`. When the add says the Marketplace is already there, go on to the install. A second run of setup on the same machine installs nothing new, because the Plugin is already there.
 
-If the add or the install fails, never leave the developer there. Tell them to quit and restart Claude Code in the repo's main checkout, so the new Session registers the Marketplace from the settings, and then to run the one command `claude plugin install skillworks@skillworks` with the scope above. Put that command in the report, word for word.
+The add writes an absolute path into the settings, so write the relative path back afterwards: `./` in `.claude/settings.json`, or `../<repo>-skillworks` in `.claude/settings.local.json` under Sidecar Steering. An absolute path belongs to one machine, so it must never reach git, and it breaks in a loop worktree.
+
+If the add or the install fails, never leave the developer there. Tell them to quit and restart Claude Code in the repo's main checkout, so the new Session registers the Marketplace from the settings, and then to run the one command `claude plugin install skillworks@<repo name>-skillworks` with the scope above and the repo's name in place of `<repo name>`. Put that command in the report, word for word.
 
 ### 7. Report
 

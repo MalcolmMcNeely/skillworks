@@ -2402,7 +2402,7 @@ def test_the_allowlist_names_the_short_commands_and_no_tool_of_a_suite():
     allowed = json.loads((SETUP / "settings.json").read_text(encoding="utf-8"))["permissions"]["allow"]
     commands = sorted(path.name for path in (PLUGIN / "bin").iterdir())
 
-    assert len(commands) == 21
+    assert len(commands) == 20
     for command in commands:
         assert "Bash({}:*)".format(command) in allowed
     assert "Bash(git commit:*)" in allowed
@@ -2414,18 +2414,38 @@ def test_the_allowlist_names_the_short_commands_and_no_tool_of_a_suite():
         assert tool in ["gh", "git"] + commands, entry
 
 
-def test_the_allowlist_setup_writes_holds_set_plugin_commit():
-    allowed = json.loads((SETUP / "settings.json").read_text(encoding="utf-8"))["permissions"]["allow"]
-
-    assert "Bash(set-plugin-commit:*)" in allowed
+def template_marketplace():
+    return json.loads((SETUP / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
 
 
-def test_the_steering_page_says_what_set_plugin_commit_pins_and_that_the_developer_pushes_after():
-    page = " ".join((USER_DOCS / "steering.md").read_text(encoding="utf-8").split())
-    part = page.split("## Move the Plugin pin", 1)[1].split(" ## ", 1)[0]
+def test_the_template_marketplace_pins_the_plugin_folder_of_skillworks_by_a_sha_and_no_ref():
+    plugins = template_marketplace()["plugins"]
+    source = plugins[0]["source"]
 
-    assert ("set-plugin-commit" in part, "tip of Skillworks `main`" in part, "commit and push" in part) == (
-        True, True, True)
+    assert ([plugin["name"] for plugin in plugins], source["source"], source["path"], "sha" in source,
+            "ref" in source) == (["skillworks"], "git-subdir", "plugins/skillworks", True, False)
+
+
+def test_the_template_marketplace_names_the_skillworks_git_url():
+    assert template_marketplace()["plugins"][0]["source"]["url"] == "https://github.com/MalcolmMcNeely/skillworks.git"
+
+
+def test_the_template_marketplace_is_named_for_the_repo():
+    assert template_marketplace()["name"] == "<repo name>-skillworks"
+
+
+def test_the_template_marketplace_sits_beside_the_settings_template_and_not_among_the_seeds():
+    assert ((SETUP / ".claude-plugin" / "marketplace.json").is_file(),
+            list((SETUP / "seeds").rglob("marketplace.json"))) == (True, [])
+
+
+def test_no_skill_settings_template_or_script_names_the_old_pin_command():
+    read = [path for folder in (PLUGIN / "skills", PLUGIN / "scripts", PLUGIN / "bin", ROOT / "tests" / "plugins")
+            for path in folder.rglob("*") if path.is_file() and path.suffix != ".pyc"]
+    # The name is split so that this file, which the walk reads, does not name it whole.
+    named = [path for path in read if "set-plugin-" + "commit" in path.read_text(encoding="utf-8", errors="ignore")]
+
+    assert (Path(__file__).resolve() in [path.resolve() for path in read], named) == (True, [])
 
 
 def test_the_allowlist_lets_a_skill_read_the_files_of_an_installed_plugin():
@@ -2434,25 +2454,74 @@ def test_the_allowlist_lets_a_skill_read_the_files_of_an_installed_plugin():
     assert "Read(~/.claude/plugins/**)" in allowed
 
 
-def test_the_settings_seed_names_the_plugin_by_a_github_source_pinned_to_a_commit():
-    source = json.loads((SETUP / "settings.json").read_text(encoding="utf-8"))[
-        "extraKnownMarketplaces"]["skillworks"]["source"]
+def test_the_settings_seed_names_the_repo_s_own_marketplace_by_a_directory_source_at_the_root():
+    settings = json.loads((SETUP / "settings.json").read_text(encoding="utf-8"))
 
-    assert source == {"source": "github", "repo": "MalcolmMcNeely/skillworks",
-                      "ref": "<the commit at the tip of Skillworks main>"}
+    assert (settings["extraKnownMarketplaces"], settings["enabledPlugins"]) == (
+        {"<repo name>-skillworks": {"source": {"source": "directory", "path": "./"}}},
+        {"skillworks@<repo name>-skillworks": True})
 
 
-def test_setup_writes_the_folder_source_only_in_a_repo_that_holds_the_marketplace():
+def test_setup_puts_the_marketplace_at_the_repo_root_without_sidecar_steering():
     step = " ".join(setup_section("### 6. Write the settings").split())
 
-    assert ("Only in a repo that holds this Plugin's `.claude-plugin/marketplace.json` itself, "
-            "write the folder source in its place") in step
+    assert ("Without Sidecar Steering, the Marketplace sits at the repo root. The repo's "
+            "`.claude/settings.json` names it under `extraKnownMarketplaces` with a `directory` source and the "
+            "path `./`, and turns on `skillworks@<repo name>-skillworks`.") in step
+
+
+def test_setup_puts_the_marketplace_in_the_sidecar_under_sidecar_steering():
+    step = " ".join(setup_section("### 6. Write the settings").split())
+
+    assert ("Under Sidecar Steering, the Marketplace sits at the root of the Sidecar, and the team's repo gets "
+            "no Marketplace file. The Sidecar's `.claude/settings.json` names it with the path `./`. The main "
+            "checkout's `.claude/settings.local.json` names it with the path `../<repo>-skillworks`, the Sidecar "
+            "beside the repo. Both turn on `skillworks@<repo name>-skillworks`.") in step
+
+
+def test_setup_says_the_sidecar_s_marketplace_is_committed_and_pushed_with_the_steering():
+    step = " ".join(setup_section("### 6. Write the settings").split())
+
+    assert ("The Marketplace is part of the Sidecar's Steering, so the person commits it and pushes it to the "
+            "Steering repo with the rest.") in step
+
+
+def test_setup_names_the_marketplace_for_the_repo_s_github_name():
+    step = " ".join(setup_section("### 6. Write the settings").split())
+
+    assert "Its name is `<repo name>-skillworks`, from the repo's GitHub name" in step
+
+
+def test_setup_copies_the_template_marketplace():
+    step = setup_section("### 6. Write the settings")
+
+    assert "[.claude-plugin/marketplace.json](./.claude-plugin/marketplace.json)" in step
+
+
+def test_setup_keeps_the_folder_source_for_the_skillworks_repo_alone():
+    step = " ".join(setup_section("### 6. Write the settings").split())
+
+    assert ("Only the Skillworks repo keeps a folder source, `skillworks-local`. No other repo points at the "
+            "Skillworks folder.") in step
+
+
+def test_setup_names_the_plugin_by_no_github_marketplace_source():
+    text = (SETUP / "SKILL.md").read_text(encoding="utf-8")
+
+    assert "MalcolmMcNeely/skillworks#" not in text
 
 
 def test_setup_pins_the_commit_at_the_tip_of_skillworks_main():
     step = setup_section("### 6. Write the settings")
 
     assert "git ls-remote https://github.com/MalcolmMcNeely/skillworks.git refs/heads/main" in step
+
+
+@pytest.mark.parametrize("scope", ["--scope project", "--scope local"])
+def test_setup_installs_the_plugin_from_the_repo_s_marketplace_at_each_scope(scope):
+    step = " ".join(setup_section("### 6. Write the settings").split())
+
+    assert "claude plugin install skillworks@<repo name>-skillworks {}".format(scope) in step
 
 
 def test_setup_writes_no_read_rule_for_a_plugin_folder_outside_the_repo():
@@ -2464,47 +2533,92 @@ def test_setup_writes_no_read_rule_for_a_plugin_folder_outside_the_repo():
 def test_setup_runs_the_plugin_install_once():
     blocks = re.findall(r"```bash\n(.*?)```", setup_section("### 6. Write the settings"), re.S)
 
-    assert "".join(blocks).count("claude plugin install skillworks@skillworks") == 1
+    assert "".join(blocks).count("claude plugin install skillworks@<repo name>-skillworks") == 1
 
 
-def test_setup_registers_the_marketplace_at_the_pinned_commit_before_the_install():
+def test_setup_registers_the_marketplace_from_its_folder_before_the_install():
     step = setup_section("### 6. Write the settings")
-    add = step.find("claude plugin marketplace add MalcolmMcNeely/skillworks#<the ref the settings hold>")
+    add = step.find("claude plugin marketplace add <the Marketplace's folder>")
 
-    assert -1 < add < step.find("claude plugin install skillworks@skillworks")
+    assert -1 < add < step.find("claude plugin install skillworks@<repo name>-skillworks")
+
+
+def test_setup_writes_the_relative_path_back_after_the_add():
+    step = " ".join(setup_section("### 6. Write the settings").split())
+    after_the_add = step.split("claude plugin marketplace add", 1)[1]
+
+    assert ("The add writes an absolute path into the settings, so write the relative path back afterwards: "
+            "`./` in `.claude/settings.json`, or `../<repo>-skillworks` in `.claude/settings.local.json` under "
+            "Sidecar Steering.") in after_the_add
 
 
 def test_setup_tells_the_member_to_restart_and_run_the_one_install_command_when_the_install_fails():
     step = " ".join(setup_section("### 6. Write the settings").split())
     part = step.split("If the add or the install fails", 1)[1]
 
-    assert ("quit and restart Claude Code" in part, "claude plugin install skillworks@skillworks" in part) == (
-        True, True)
+    assert ("quit and restart Claude Code" in part,
+            "claude plugin install skillworks@<repo name>-skillworks" in part) == (True, True)
+
+
+def setup_page_part(heading):
+    page = " ".join(SETUP_PAGE.read_text(encoding="utf-8").split())
+    return page.split(heading, 1)[1].split(" ## ", 1)[0]
 
 
 def test_the_setup_page_says_what_a_new_member_sees_and_does_at_the_plugin_install():
-    page = " ".join(SETUP_PAGE.read_text(encoding="utf-8").split())
-    part = page.split("## Install the Plugin from GitHub", 1)[1].split(" ## ", 1)[0]
+    part = setup_page_part("## The repo's own Marketplace")
 
     assert ("claude plugin marketplace add" in part, "restart Claude Code" in part,
-            "claude plugin install skillworks@skillworks" in part) == (True, True, True)
+            "claude plugin install skillworks@<repo name>-skillworks" in part) == (True, True, True)
 
 
-def test_the_steering_page_says_the_steps_that_bring_a_moved_pin_to_a_member():
+def test_the_setup_page_says_each_repo_gets_its_own_marketplace_at_the_root_or_in_the_sidecar():
+    part = setup_page_part("## The repo's own Marketplace")
+
+    assert ("Setup gives each repo its own Marketplace, named `<repo name>-skillworks`. It sits at the repo "
+            "root, or in the Sidecar under Sidecar Steering.") in part
+
+
+def test_the_setup_page_bootstraps_the_plugin_for_one_session_with_plugin_dir():
+    part = setup_page_part("## Install the Plugin")
+
+    assert ("claude --plugin-dir <your clone>/plugins/skillworks" in part,
+            "/plugin marketplace add" in part) == (True, False)
+
+
+def test_the_readme_starts_setup_from_a_session_that_loads_the_plugin_by_plugin_dir():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    part = readme.split("### Set up the Plugin", 1)[1].split("\n## ", 1)[0]
+
+    assert ("Then, in a terminal in your repo, run:" in part,
+            "claude --plugin-dir <your clone>/plugins/skillworks\n/skillworks:skillworks-setup" in part,
+            "/plugin marketplace add" in part, "/plugin install skillworks@skillworks" in part) == (
+        True, True, False, False)
+
+
+def steering_page_pin_part():
     page = " ".join((USER_DOCS / "steering.md").read_text(encoding="utf-8").split())
-    part = page.split("## Move the Plugin pin", 1)[1].split(" ## ", 1)[0]
-
-    remove = part.find("claude plugin marketplace remove skillworks")
-    add = part.find("claude plugin marketplace add MalcolmMcNeely/skillworks#<the new ref>")
-    install = part.find("claude plugin install skillworks@skillworks")
-
-    assert (-1 < remove < add < install, "restart Claude Code" in part) == (True, True)
+    return page.split("## Move the Plugin pin", 1)[1].split(" ## ", 1)[0]
 
 
-def test_the_setup_page_says_setup_installs_the_plugin_from_github_at_a_pinned_commit():
-    page = " ".join(SETUP_PAGE.read_text(encoding="utf-8").split())
+def test_the_steering_page_moves_the_pin_by_the_sha_of_the_tip_of_main():
+    part = steering_page_pin_part()
 
-    assert "Setup installs the Plugin from GitHub at a pinned commit" in page
+    assert ("change the `sha` in the Marketplace to all 40 characters of the commit that "
+            "`git ls-remote https://github.com/MalcolmMcNeely/skillworks main` prints") in part
+
+
+def test_the_steering_page_says_the_sidecar_s_pin_is_pushed_to_the_steering_repo():
+    part = steering_page_pin_part()
+
+    assert "commit it in the Sidecar and push it to the Steering repo" in part
+
+
+def test_the_steering_page_says_each_member_updates_the_plugin_after_the_pin_moves():
+    part = steering_page_pin_part()
+
+    assert ("claude plugin update skillworks@<name> --scope <project or local>" in part,
+            "claude plugin marketplace remove" in part, "set-plugin-" + "commit" in part) == (True, False, False)
 
 
 def test_the_setup_page_names_no_read_rule_for_a_plugin_folder_outside_the_repo():

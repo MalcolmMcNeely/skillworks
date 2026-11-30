@@ -1,0 +1,18 @@
+{
+  "name": "<repo name>-skillworks",
+  "owner": {
+    "name": "Malcolm McNeely"
+  },
+  "plugins": [
+    {
+      "name": "skillworks",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/MalcolmMcNeely/skillworks.git",
+        "path": "plugins/skillworks",
+        "sha": "<the commit at the tip of Skillworks main>"
+      },
+      "description": "The Skillworks loop: the skills that grill an idea into a spec, cut it into tickets, and build, review and land each one."
+    }
+  ]
+}
