@@ -2414,32 +2414,32 @@ def test_the_allowlist_names_the_short_commands_and_no_tool_of_a_suite():
         assert tool in ["gh", "git"] + commands, entry
 
 
-def template_marketplace():
+def marketplace_seed():
     return json.loads((SETUP / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
 
 
-def test_the_template_marketplace_pins_the_plugin_folder_of_skillworks_by_a_sha_and_no_ref():
-    plugins = template_marketplace()["plugins"]
+def test_the_marketplace_seed_pins_the_plugin_folder_of_skillworks_by_a_sha_and_no_ref():
+    plugins = marketplace_seed()["plugins"]
     source = plugins[0]["source"]
 
     assert ([plugin["name"] for plugin in plugins], source["source"], source["path"], "sha" in source,
             "ref" in source) == (["skillworks"], "git-subdir", "plugins/skillworks", True, False)
 
 
-def test_the_template_marketplace_names_the_skillworks_git_url():
-    assert template_marketplace()["plugins"][0]["source"]["url"] == "https://github.com/MalcolmMcNeely/skillworks.git"
+def test_the_marketplace_seed_names_the_skillworks_git_url():
+    assert marketplace_seed()["plugins"][0]["source"]["url"] == "https://github.com/MalcolmMcNeely/skillworks.git"
 
 
-def test_the_template_marketplace_is_named_for_the_repo():
-    assert template_marketplace()["name"] == "<repo name>-skillworks"
+def test_the_marketplace_seed_is_named_for_the_repo():
+    assert marketplace_seed()["name"] == "<repo name>-skillworks"
 
 
-def test_the_template_marketplace_sits_beside_the_settings_template_and_not_among_the_seeds():
+def test_the_marketplace_seed_sits_beside_the_settings_seed_and_not_in_the_seeds_folder():
     assert ((SETUP / ".claude-plugin" / "marketplace.json").is_file(),
             list((SETUP / "seeds").rglob("marketplace.json"))) == (True, [])
 
 
-def test_no_skill_settings_template_or_script_names_the_old_pin_command():
+def test_no_skill_settings_seed_or_script_names_the_old_pin_command():
     read = [path for folder in (PLUGIN / "skills", PLUGIN / "scripts", PLUGIN / "bin", ROOT / "tests" / "plugins")
             for path in folder.rglob("*") if path.is_file() and path.suffix != ".pyc"]
     # The name is split so that this file, which the walk reads, does not name it whole.
@@ -2492,7 +2492,7 @@ def test_setup_names_the_marketplace_for_the_repo_s_github_name():
     assert "Its name is `<repo name>-skillworks`, from the repo's GitHub name" in step
 
 
-def test_setup_copies_the_template_marketplace():
+def test_setup_copies_the_marketplace_seed():
     step = setup_section("### 6. Write the settings")
 
     assert "[.claude-plugin/marketplace.json](./.claude-plugin/marketplace.json)" in step
