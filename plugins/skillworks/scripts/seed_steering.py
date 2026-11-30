@@ -10,8 +10,8 @@ from seeds import merge, old_folder
 from seeds.answers import took_an_answer
 from seeds.outcome import ASKS, BASES, Outcome, report, write
 from sidecar.landed import LIST
+from sidecar import sidecar_git
 from sidecar.locator import sidecar_of
-from sidecar.pull import NO_PROMPT, has_remote, reason_in
 from sidecar.sidecar import exclude_lock
 from steering.co_authored_by import LOCAL_SETTINGS_FILE, with_member
 from steering.rule_imports import RULES_FOLDER
@@ -171,38 +171,27 @@ def push_first(sidecar):
 
 # Asked before anything is written, so a Steering repo that cannot be read stops the run with nothing changed.
 def holds_a_commit(runner, url):
-    listed = runner.run(["git", "ls-remote", url], env=NO_PROMPT)
+    listed = runner.run(["git", "ls-remote", url], env=sidecar_git.NO_PROMPT)
     if listed.status != 0:
         raise refusal("the Steering repo {} could not be read: {} Nothing was written."
-                      .format(url, reason_in(listed.out + listed.err)))
+                      .format(url, sidecar_git.reason_in(listed.out + listed.err)))
     return listed.out.strip() != ""
 
 
 def clone(runner, url, sidecar):
-    cloned = runner.run(["git", "clone", "--quiet", url, sidecar.as_posix()], env=NO_PROMPT)
-    if cloned.status != 0:
-        raise refusal("the clone of the Steering repo {} failed: {}".format(url, reason_in(cloned.out + cloned.err)))
+    sidecar_git.clone(runner, url, sidecar)
     exclude_lock(sidecar)
-
-
-def sidecar_git(runner, sidecar, *args):
-    said = runner.run(["git", "-C", sidecar.as_posix(), *args])
-    if said.status != 0:
-        raise refusal("the Sidecar at {} turned down git {}: {}".format(
-            sidecar.as_posix(), args[0], reason_in(said.out + said.err)))
 
 
 # The member commits the Steering by hand, under their own git identity, so setup gives the Sidecar none.
 def give_remote(runner, sidecar, url):
-    if not (sidecar / ".git").exists():
-        sidecar_git(runner, sidecar, "init", "--quiet")
+    sidecar_git.add_remote(runner, sidecar, url)
     exclude_lock(sidecar)
-    sidecar_git(runner, sidecar, "remote", "add", "origin", url)
 
 
 # Two Steerings are never merged by guess, so a local Sidecar meets only an empty Steering repo.
 def join_steering_repo(runner, sidecar, url):
-    if (sidecar / ".git").exists() and has_remote(runner, sidecar):
+    if sidecar_git.has_remote(runner, sidecar):
         return Outcome("kept the Sidecar's remote, and used the Sidecar as it is\n"), False
     holds = holds_a_commit(runner, url)
     if sidecar.exists():

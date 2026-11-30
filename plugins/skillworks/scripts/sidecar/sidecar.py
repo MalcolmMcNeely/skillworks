@@ -4,24 +4,15 @@ from pathlib import Path
 from filelock import FileLock, Timeout
 
 from sidecar.locator import SUFFIX, main_checkout_of
+from sidecar.sidecar_git import exclude
 
 LOCK = ".skillworks-lock"
 WAIT_SECONDS = 1
-EXCLUDE = Path(".git") / "info" / "exclude"
 
 
 # A Sidecar a person made a git repo holds the lock beside their Steering, and a commit of it must never carry the lock.
 def exclude_lock(folder):
-    if not (folder / ".git").is_dir():
-        return
-    exclude = folder / EXCLUDE
-    line = "/" + LOCK
-    held = exclude.read_text(encoding="utf-8") if exclude.is_file() else ""
-    if line in held.splitlines():
-        return
-    exclude.parent.mkdir(parents=True, exist_ok=True)
-    with exclude.open("a", encoding="utf-8", newline="\n") as kept:
-        kept.write(("" if not held or held.endswith("\n") else "\n") + line + "\n")
+    exclude(folder, "/" + LOCK)
 
 
 class Sidecar:
