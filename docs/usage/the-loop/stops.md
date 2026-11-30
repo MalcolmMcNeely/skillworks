@@ -197,6 +197,21 @@ your ADRs go and writes the answer. Setup's preflight stops the same way, with `
 ABORT docs/skillworks/domain.md names no adr-folder. Run /skillworks:skillworks-setup to choose the folder new ADRs go to.
 ```
 
+**A Plugin at another commit than the pin.** Before any ticket, and before a dry run prints its
+plan, the script reads the commit the repo's Marketplace pins and the commit Claude Code has
+installed for this checkout. Every Session of the run loads the installed Plugin, so a Plugin at
+another commit would build the whole spec with the wrong skills. The `ABORT` line names both commits
+and the command that moves the install, with the scope filled in. It is the same check as
+`skillworks-preflight`:
+
+```
+ABORT skillworks@shop-skillworks is installed at 4c1d9e2f7a0b, and its Marketplace pins 8e6f1a2b3c4d. Run: claude plugin update skillworks@shop-skillworks --scope local
+```
+
+A repo that still turns on `skillworks@skillworks`, and has no Marketplace of its own, stops the same
+way, and the line says to run `/skillworks:skillworks-setup` again to move it over. The Skillworks
+repo turns on `skillworks@skillworks-local`, so neither check runs there.
+
 **An old `"target-branch": "spec"`.** PR mode was called spec mode, and its value was `"spec"`.
 Before any ticket, and before a dry run prints its plan, the script reads `target-branch`, and it
 refuses `"spec"`. It never reads it as `"pr"`. The fix is one edit: write `"target-branch": "pr"` in

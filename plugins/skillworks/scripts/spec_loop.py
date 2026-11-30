@@ -38,6 +38,8 @@ import ticket_worktree
 from filelock import FileLock, Timeout
 from branches.open_the_pull_request import open_the_pull_request
 from clock.clock import Clock
+from configuration.installed_plugins import installed_plugins
+from configuration.plugin_pin import check_plugin_pin
 from count.deepening_ticket import deepening_ticket
 from count.deepenings import STRONG, filed_within, limit_in, read_strong
 from count.gap_ticket import gap_ticket
@@ -1194,6 +1196,7 @@ class Loop:
         missing = missing_steering(self.root) or missing_import(self.root) or missing_adr_folder(self.root)
         if missing:
             raise stop("ABORT " + missing)
+        self.check_the_pin()
         reason = self.tracker.connect()
         if reason:
             raise stop("ABORT " + reason)
@@ -1206,6 +1209,17 @@ class Loop:
             raise stop("ABORT spec {} is {}. The loop needs it open.".format(self.spec_named(), state))
 
         self.read_spec_tickets()
+
+    # Every Session the loop starts loads the installed Plugin, so one at the wrong commit would spend the spec.
+    def check_the_pin(self):
+        said = io.StringIO()
+        try:
+            check_plugin_pin(self.runner, lambda: installed_plugins(self.runner, self.root), self.root, said,
+                             sidecar_steering(self.root))
+        except Stop as stopped:
+            raise stop("ABORT " + stopped.said.removeprefix("FAIL  ").rstrip())
+        for line in said.getvalue().splitlines():
+            self.say("PIN   " + line.removeprefix("ok    "))
 
     # Before the first ticket, so a spec whose Verdicts could never be counted costs no build.
     def read_shape(self):

@@ -193,9 +193,9 @@ claude plugin update skillworks@<name> --scope <project or local>
 The scope is `project`, or `local` under Sidecar Steering. Then they quit and restart Claude Code,
 because a running Session keeps the skills it loaded when it started.
 
-Until a member runs the update, `skillworks-preflight` stops the loop on their machine. It names the
-commit they have installed and the commit the Marketplace pins, and prints the update command with
-their scope filled in.
+Until a member runs the update, `spec-loop` stops on their machine before its first ticket, and so
+does `skillworks-preflight`. Each names the commit they have installed and the commit the Marketplace
+pins, and prints the update command with their scope filled in.
 
 ## What is fixed
 

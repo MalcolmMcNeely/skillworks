@@ -660,6 +660,65 @@ def test_a_loop_file_in_both_the_repo_and_the_sidecar_stops_the_dry_run_naming_b
     assert "DRY" not in ran.out
 
 
+PINNED = "a" * 40
+
+INSTALLED_ELSEWHERE = "b" * 40
+
+
+def given_a_marketplace_pinning(repo, sha):
+    marketplace = repo.work / ".claude-plugin" / "marketplace.json"
+    marketplace.parent.mkdir(parents=True, exist_ok=True)
+    marketplace.write_text(json.dumps({
+        "name": "work-skillworks",
+        "plugins": [{"name": "skillworks", "source": {
+            "source": "git-subdir", "url": "https://github.com/MalcolmMcNeely/skillworks.git",
+            "path": "plugins/skillworks", "sha": sha}}],
+    }), encoding="utf-8", newline="\n")
+
+
+def given_installed(loop, sha):
+    loop.runner.reply("claude plugin list --json", json.dumps([{
+        "id": "skillworks@work-skillworks", "scope": "project", "projectPath": loop.repo.work.as_posix(),
+        "gitCommitSha": sha}]))
+
+
+def given_settings_turning_on(repo, plugin):
+    settings = repo.work / ".claude" / "settings.json"
+    settings.parent.mkdir(parents=True, exist_ok=True)
+    settings.write_text(json.dumps({"enabledPlugins": {plugin: True}}), encoding="utf-8", newline="\n")
+
+
+def test_a_plugin_installed_at_another_commit_than_the_pin_stops_the_loop_with_the_update_command(loop):
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    given_a_marketplace_pinning(loop.repo, PINNED)
+    given_installed(loop, INSTALLED_ELSEWHERE)
+
+    ran = loop.run(SPEC, "--dry-run")
+
+    assert (ran.status, "Run: claude plugin update skillworks@work-skillworks --scope project" in said(ran),
+            "DRY" in ran.out) == (1, True, False), said(ran)
+
+
+def test_a_plugin_installed_at_the_pinned_commit_lets_the_loop_start(loop):
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    given_a_marketplace_pinning(loop.repo, PINNED)
+    given_installed(loop, PINNED)
+
+    ran = loop.run(SPEC, "--dry-run")
+
+    assert ran.status == 0, said(ran)
+
+
+def test_a_repo_on_the_old_layout_stops_the_loop_naming_setup(loop):
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    given_settings_turning_on(loop.repo, "skillworks@skillworks")
+
+    ran = loop.run(SPEC, "--dry-run")
+
+    assert (ran.status, "Run /skillworks:skillworks-setup again to move it over." in said(ran),
+            "DRY" in ran.out) == (1, True, False), said(ran)
+
+
 def test_a_repo_holding_every_seeded_file_passes_the_steering_check(loop):
     given_the_tracker_holds(loop, ONE_OPEN_TICKET)
 

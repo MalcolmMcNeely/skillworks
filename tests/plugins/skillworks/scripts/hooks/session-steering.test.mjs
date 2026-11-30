@@ -416,6 +416,26 @@ test("a merge of the team's shared settings keeps every entry and key only the l
     JSON.stringify(merged));
 });
 
+test("a merge of the team's shared settings points the main checkout at the Marketplace in the Sidecar", async () => {
+  // Arrange
+  await settingsRepo();
+  await teammatePushes({
+    [SHARED_SETTINGS]: JSON.stringify({
+      ...NEWER_SETTINGS,
+      extraKnownMarketplaces: { "work-skillworks": { source: { source: "directory", path: "./" } } },
+      enabledPlugins: { "skillworks@work-skillworks": true },
+    }),
+  });
+
+  // Act
+  await contextFor(nested);
+
+  // Assert
+  const merged = await localSettings();
+  assert.equal(merged.extraKnownMarketplaces["work-skillworks"].source.path, "../work-skillworks",
+    JSON.stringify(merged));
+});
+
 test("a Session whose pull changed the team's shared settings is told the change applies from the next Session", async () => {
   // Arrange
   await settingsRepo();

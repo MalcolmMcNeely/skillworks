@@ -432,8 +432,8 @@ Run setup again to move a repo that turns on `skillworks@skillworks` over to a M
 own. Setup keeps the commit the repo pinned, so the move changes no Plugin version. You edit no file
 by hand.
 
-Until you do, `skillworks-preflight` stops the repo. It says the repo turns on
-`skillworks@skillworks` with no Marketplace of its own, and tells you to run
+Until you do, `spec-loop` and `skillworks-preflight` stop the repo. They say the repo turns on
+`skillworks@skillworks` with no Marketplace of its own, and tell you to run
 `/skillworks:skillworks-setup` again. Setup's own preflight skips that check, so setup can make the
 move.
 
