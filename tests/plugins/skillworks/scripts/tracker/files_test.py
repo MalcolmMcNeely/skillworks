@@ -889,7 +889,7 @@ def hand_written(driver, files):
 
 # A clone of a Steering repo, holding the .gitignore setup writes under Sidecar Steering.
 def ignoring_the_specs(driver):
-    driver.repo.steering_repo_in(driver.sidecar, ".gitignore", ".specs/\nlanded-commits.tsv")
+    driver.repo.make_the_sidecar_a_git_repo(driver.sidecar, ".gitignore", ".specs/\nlanded-commits.tsv")
 
 
 def shown_by_command(driver, named):
