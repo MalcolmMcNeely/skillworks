@@ -2441,7 +2441,7 @@ def test_the_marketplace_seed_sits_beside_the_settings_seed_and_not_in_the_seeds
 
 def test_no_skill_settings_seed_or_script_names_the_old_pin_command():
     read = [path for folder in (PLUGIN / "skills", PLUGIN / "scripts", PLUGIN / "bin", ROOT / "tests" / "plugins")
-            for path in folder.rglob("*") if path.is_file() and path.suffix != ".pyc"]
+            for path in folder.rglob("*") if path.is_file() and "__pycache__" not in path.parts]
     # The name is split so that this file, which the walk reads, does not name it whole.
     named = [path for path in read if "set-plugin-" + "commit" in path.read_text(encoding="utf-8", errors="ignore")]
 
