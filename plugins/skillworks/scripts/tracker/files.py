@@ -265,9 +265,11 @@ class Files:
             held = {}
             for folder in folders_in(sidecar):
                 spec = number_of(folder.name)
-                found = spec_on_disk(sidecar, spec) if spec else None
-                if found and found.status == OPEN and found.branch:
-                    held[found.branch] = spec
+                if not spec:
+                    continue
+                fields, _ = frontmatter(text_if_any(folder / SPEC_FILE))
+                if fields.get(STATUS) == OPEN and fields.get(BRANCH):
+                    held[fields[BRANCH]] = spec
             return held
         return self.sidecar().read(branches, {})
 

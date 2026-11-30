@@ -8013,14 +8013,19 @@ def test_a_run_whose_steering_repo_never_answers_warns_once_the_pull_runs_past_i
         "The Steering files on disk are read."], said(ran)
 
 
-# The folder above the Sidecar is a git repo, so a git command run in a plain Sidecar would read its commit.
-def test_a_run_whose_sidecar_is_a_plain_folder_writes_no_steering_commit(loop):
-    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+# The folder above the Sidecar is a git repo, so a git command run in a plain Sidecar would read it.
+def given_a_plain_sidecar_below_a_git_repo(loop):
     sidecar = loop.repo.work.with_name(loop.repo.work.name + "-skillworks")
     (loop.repo.work / "docs" / "skillworks" / "loop.json").unlink()
     write_loop(sidecar, loop.repo.target)
     write_steering(sidecar)
     git(loop.repo.root, "init", "--quiet", "--initial-branch=main")
+    return sidecar
+
+
+def test_a_run_whose_sidecar_is_a_plain_folder_writes_no_steering_commit(loop):
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    given_a_plain_sidecar_below_a_git_repo(loop)
     loop.repo.configure(loop.repo.root)
     git(loop.repo.root, "commit", "--quiet", "--allow-empty", "-m", "Above the Sidecar")
 
@@ -8031,11 +8036,7 @@ def test_a_run_whose_sidecar_is_a_plain_folder_writes_no_steering_commit(loop):
 
 def test_a_run_whose_sidecar_is_a_plain_folder_pulls_nothing_though_the_folder_above_has_a_remote(loop, runner):
     given_the_tracker_holds(loop, ONE_OPEN_TICKET)
-    sidecar = loop.repo.work.with_name(loop.repo.work.name + "-skillworks")
-    (loop.repo.work / "docs" / "skillworks" / "loop.json").unlink()
-    write_loop(sidecar, loop.repo.target)
-    write_steering(sidecar)
-    git(loop.repo.root, "init", "--quiet", "--initial-branch=main")
+    sidecar = given_a_plain_sidecar_below_a_git_repo(loop)
     git(loop.repo.root, "remote", "add", "origin", loop.repo.origin.as_posix())
 
     loop.run(SPEC, "--dry-run")

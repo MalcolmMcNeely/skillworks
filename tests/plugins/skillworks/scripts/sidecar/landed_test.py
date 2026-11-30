@@ -76,9 +76,7 @@ class Steered:
 
     # A clone of a Steering repo, holding the .gitignore setup writes under Sidecar Steering.
     def ignoring_the_tracker(self):
-        git(self.repo.root, "init", "--quiet", self.sidecar.as_posix())
-        self.repo.configure(self.sidecar)
-        self.repo.write_commit(self.sidecar, ".gitignore", ".specs/\n" + LIST, "The team's Steering")
+        self.repo.steering_repo_in(self.sidecar, ".gitignore", ".specs/\n" + LIST)
 
     def run(self):
         out, err = io.StringIO(), io.StringIO()

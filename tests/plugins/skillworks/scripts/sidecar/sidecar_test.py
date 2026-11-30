@@ -40,9 +40,7 @@ def test_a_write_to_a_sidecar_with_no_steering_repo_leaves_a_plain_folder_with_n
 
 def given_a_sidecar_that_is_a_git_repo(repo):
     sidecar = named(repo)
-    git(repo.root, "init", "--quiet", sidecar.as_posix())
-    repo.configure(sidecar)
-    repo.write_commit(sidecar, "CLAUDE.md", "# The team's rules", "The team's Steering")
+    repo.steering_repo_in(sidecar, "CLAUDE.md", "# The team's rules")
     return sidecar
 
 
