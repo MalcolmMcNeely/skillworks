@@ -346,9 +346,6 @@ PLUGIN = "plugins/skillworks"
 # Claude Code drops a skill whose frontmatter does not parse, and only its own parser says so.
 PLUGIN_CHECK_COMMAND = ["claude", "plugin", "validate", PLUGIN]
 
-# A GitHub install reads the Marketplace at the repo root, so Claude Code's own parser judges that one too.
-ROOT_MARKETPLACE_CHECK_COMMAND = ["claude", "plugin", "validate", "."]
-
 # The mod tests run against the Claude Code installed, so they catch an API that moved.
 MOD_TESTS_COMMAND = ["claude", "plugin", "test", PLUGIN]
 
@@ -370,7 +367,6 @@ def test_this_repo_s_suite_file_runs_the_checks_the_contributing_page_names(runn
                   if call.args[0] != "docker" and call.args[:2] != ["npm", "ci"]) == sorted([
         (" ".join(MOD_TESTS_COMMAND), ROOT.as_posix()),
         (" ".join(PLUGIN_CHECK_COMMAND), ROOT.as_posix()),
-        (" ".join(ROOT_MARKETPLACE_CHECK_COMMAND), ROOT.as_posix()),
         (" ".join(DOCKER_TESTS_MAKER), ROOT.as_posix()),
         (f"dotnet build {DOCKER_TESTS}", ROOT.as_posix()),
         *((" ".join(check["command"]), ROOT.as_posix()) for check in made["checks"]),
@@ -2719,7 +2715,6 @@ DOCKER_TESTS_IGNORE = {
     "src/Skillworks.AppHost/*.yaml": "the tests start Tempo with the Core tests' own settings",
     "tests/Skillworks.Architecture.Tests": "it is in no project of the filter",
     "tests/plugins": "the Python and Node tests are no part of the filter",
-    ".claude-plugin": "the API tests read a test Marketplace of their own",
     "plugins/.claude-plugin": "the API tests read a test Marketplace of their own",
     "plugins/skillworks/.claude-plugin": "the API tests read a test Marketplace of their own",
     "plugins/skillworks/bin": "of the Plugin the tests read only session-watch.mjs",
@@ -2747,7 +2742,6 @@ PLUGIN_CHECK_IGNORE = {
     "aspire.config.json": "only the Aspire CLI reads it",
     "Skillworks.slnx": "the Plugin builds no C#",
     "Skillworks.Studio.slnf": "the Plugin builds no C#",
-    ".claude-plugin": "the Marketplace sits beside the Plugin's folder, not in it",
     "plugins/.claude-plugin": "the Marketplace sits beside the Plugin's folder, not in it",
 }
 
@@ -2780,8 +2774,8 @@ def this_repo_s_settings():
     return json.loads((ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
 
 
-def marketplace_file(folder):
-    return json.loads((ROOT / folder / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
+def marketplace_path(folder):
+    return ROOT / folder / ".claude-plugin" / "marketplace.json"
 
 
 @pytest.mark.this_repo
@@ -2796,27 +2790,25 @@ def test_this_repo_turns_on_the_plugin_from_the_local_marketplace():
     assert this_repo_s_settings()["enabledPlugins"] == {"skillworks@" + LOCAL_MARKETPLACE: True}
 
 
-# Claude Code keeps one source for each Marketplace name on a machine. A shared name would let a repo
-# that installs from GitHub take this repo's folder source away, and the Plugin would stop loading here.
+# Claude Code keeps one source per Marketplace name, so a root Marketplace could take this repo's folder away.
 @pytest.mark.this_repo
-def test_the_marketplace_under_plugins_takes_a_name_the_github_install_does_not():
-    assert (marketplace_file("plugins")["name"], marketplace_file(".")["name"]) == (LOCAL_MARKETPLACE, "skillworks")
+def test_the_root_holds_no_marketplace():
+    assert not marketplace_path(".").exists()
 
 
-def marketplace_less_its_name_and_plugin_source(folder, plugin_source):
-    held = marketplace_file(folder)
-    held.pop("name")
-    assert held["plugins"], folder
-    for plugin in held["plugins"]:
-        assert plugin.pop("source") == plugin_source
-    return held
-
-
-# A GitHub install reads the root Marketplace, and this repo's own settings read the one under plugins.
 @pytest.mark.this_repo
-def test_the_root_marketplace_holds_what_the_marketplace_under_plugins_holds():
-    assert marketplace_less_its_name_and_plugin_source(
-        ".", "./plugins/skillworks") == marketplace_less_its_name_and_plugin_source("plugins", "./skillworks")
+def test_the_marketplace_under_plugins_is_skillworks_local():
+    held = json.loads(marketplace_path("plugins").read_text(encoding="utf-8"))
+
+    assert held["name"] == LOCAL_MARKETPLACE
+
+
+def test_this_repo_s_suite_validates_no_marketplace_at_the_root():
+    assert [entry for entry in this_repo_s_checks() if written(entry) == ["claude", "plugin", "validate", "."]] == []
+
+
+def test_no_check_in_this_repo_s_suite_ignores_the_root_claude_plugin_folder():
+    assert [entry for entry in this_repo_s_checks() if ".claude-plugin" in entry.get("ignores", [])] == []
 
 
 def plugin_checks(command=PLUGIN_CHECK_COMMAND):
@@ -2943,7 +2935,7 @@ def test_this_repo_s_suite_file_names_a_baseline_that_builds_the_solution():
 
 
 def test_the_contributing_page_lists_every_check_of_this_repo_s_suite():
-    assert len(this_repo_s_checks()) == 12
+    assert len(this_repo_s_checks()) == 11
     section = checks_section("docs/CONTRIBUTING.md", "## Checks").split("\n### ")[0]
     commands = section.split("```")[1].replace('"', "")
 

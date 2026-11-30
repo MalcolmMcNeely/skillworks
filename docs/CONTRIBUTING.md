@@ -30,8 +30,6 @@ node --test "tests/plugins/skillworks/scripts/**/*.test.mjs"
 
 claude plugin validate plugins/skillworks
 
-claude plugin validate .
-
 claude plugin test plugins/skillworks
 
 cd src/Skillworks.Studio.Web
@@ -61,12 +59,12 @@ v3 solution on Microsoft.Testing.Platform and run the Check maker's printed comm
 `claude plugin validate` reads each skill's frontmatter with the parser Claude Code uses at runtime.
 Claude Code drops a skill whose frontmatter does not parse, so this check goes red on it. A Plugin
 with only warnings, such as no version or no author, leaves it green.
-`claude plugin validate .` judges the Marketplace file at the repo root. An install from GitHub reads
-that file and no other, while this repo's own settings read the one under `plugins/`. The one under
-`plugins/` is named `skillworks-local`, and this repo turns on `skillworks@skillworks-local`. Claude
-Code keeps one source for each Marketplace name on a machine, so a shared name would let a repo that
-installs from GitHub take this repo's folder source away. A test in `suite_test.py` fails when the
-two hold a different Plugin, or when the one under `plugins/` takes the GitHub name.
+This repo's one Marketplace is `skillworks-local`, under `plugins/`, and this repo turns on
+`skillworks@skillworks-local`, so it loads the Plugin from its own folder. The repo root holds no
+Marketplace. Claude Code keeps one source for each Marketplace name on a machine, so a root
+Marketplace would let someone add a shared name by hand and take this repo's folder source away.
+A test in `suite_test.py` fails when the root holds a Marketplace, or when the one under `plugins/`
+is not named `skillworks-local`.
 `claude plugin test` runs the tests of the Plugin's mod, the `*.test.ts` files beside its hooks module
 in `plugins/skillworks/hooks/`. They run against the Claude Code you have installed, on
 the host and not in the Linux image, so a Claude Code release that moves the mod API turns them red.
