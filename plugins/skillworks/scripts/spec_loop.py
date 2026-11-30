@@ -63,7 +63,8 @@ from runner import Subprocess, given_every_session, session_changes
 from seed_steering import missing_steering
 from sidecar.landed import Landed
 from sidecar.locator import main_checkout_of
-from sidecar.pull import pull_steering, sidecar_commit
+from sidecar.pull import pull_steering
+from sidecar.sidecar_git import head_commit
 from steering.adr_folder import missing_adr_folder
 from steering.steering_file import LOOP_FILE, STEERING_FOLDER, sidecar_steering, steering_root
 from steering.readme_surface import readme_surface_of
@@ -1176,7 +1177,7 @@ class Loop:
         fault = pull_steering(self.runner, sidecar, Path(sidecar) / LOOP_FILE)
         if fault:
             self.say("WARN  " + fault)
-        commit = sidecar_commit(self.runner, sidecar)
+        commit = head_commit(self.runner, sidecar)
         if commit:
             written(record, commit + "\n")
         else:
