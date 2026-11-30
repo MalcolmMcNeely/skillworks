@@ -8,17 +8,12 @@ from pathlib import Path
 
 from output.streams import speaking_any_character
 from runner import Subprocess
-from sidecar.locator import main_checkout_of
 from steering.allowlist import member
+from steering.settings.settings_files import LOCAL_SETTINGS_FILE, SETTINGS_FILE, settings_files
 from steering.steering_file import LOOP_FILE, sidecar_steering
 from stop import Stop, misuse, refusal
 
 USAGE = "usage: set-co-authored-by hide|show\n"
-
-SETTINGS_FILE = ".claude/settings.json"
-
-# The developer's own sessions run in the main checkout and never load the Sidecar's settings file.
-LOCAL_SETTINGS_FILE = ".claude/settings.local.json"
 
 KEY = "co-authored-by"
 
@@ -48,9 +43,7 @@ def settle(runner, top, answer):
     root = sidecar or Path(top)
     loop_path = root / LOOP_FILE
     loop_text, loop = read_object(loop_path, LOOP_FILE, None)
-    settings = [(root / SETTINGS_FILE, SETTINGS_FILE)]
-    if sidecar is not None:
-        settings.append((main_checkout_of(runner, top) / LOCAL_SETTINGS_FILE, LOCAL_SETTINGS_FILE))
+    settings = settings_files(runner, top, sidecar)
     # The team the work goes to must see no credit for Claude, whatever the answer says.
     block = BLOCKS["hide"] if sidecar is not None else BLOCKS[answer]
     written = [(path, with_member(*read_object(path, name, "{}"), "attribution", block)) for path, name in settings]

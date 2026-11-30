@@ -1,11 +1,11 @@
 import json
 from pathlib import Path
 
-from configuration.checks import SETTINGS_FILE, ok, path_key
+from configuration.checks import ok, path_key
+from steering.settings.settings_files import settings_files
 from stop import refusal
 
 MARKETPLACE_FILE = ".claude-plugin/marketplace.json"
-LOCAL_SETTINGS_FILE = ".claude/settings.local.json"
 PLUGIN = "skillworks"
 OLD_PLUGIN = "skillworks@skillworks"
 LOCAL_PLUGIN = "skillworks@skillworks-local"
@@ -40,20 +40,13 @@ def installed_sha(runner, top, plugin_id):
     return entries[0].get("gitCommitSha") if entries else None
 
 
-def settings_files(top, sidecar):
-    if sidecar is None:
-        return [(Path(top) / SETTINGS_FILE, SETTINGS_FILE)]
-    return [(sidecar / SETTINGS_FILE, (sidecar / SETTINGS_FILE).as_posix()),
-            (Path(top) / LOCAL_SETTINGS_FILE, LOCAL_SETTINGS_FILE)]
-
-
 def turned_on(path):
     plugins = read_json(path).get("enabledPlugins")
     return {plugin for plugin, on in plugins.items() if on} if isinstance(plugins, dict) else set()
 
 
 def check_plugin_pin(runner, top, out, sidecar=None):
-    settings = [(named, turned_on(path)) for path, named in settings_files(top, sidecar)]
+    settings = [(named, turned_on(path)) for path, named in settings_files(runner, top, sidecar)]
     if any(LOCAL_PLUGIN in plugins for _, plugins in settings):
         ok(out, "{} loads the Plugin from this checkout, so no pin is checked".format(LOCAL_PLUGIN))
         return

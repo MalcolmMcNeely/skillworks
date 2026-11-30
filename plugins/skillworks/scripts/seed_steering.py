@@ -13,8 +13,9 @@ from sidecar.landed import LIST
 from sidecar import sidecar_git
 from sidecar.locator import sidecar_of
 from sidecar.sidecar import exclude_lock
-from steering.co_authored_by import LOCAL_SETTINGS_FILE, with_member
+from steering.co_authored_by import with_member
 from steering.rule_imports import RULES_FOLDER
+from steering.settings.settings_files import LOCAL_SETTINGS_FILE
 from steering.steering_file import STEERING_FOLDER, sidecar_steering, steering_root
 from steering.target_branch import PR_MODE
 from stop import Stop, misuse, refusal

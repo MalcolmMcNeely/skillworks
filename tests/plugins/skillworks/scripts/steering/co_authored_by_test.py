@@ -320,6 +320,17 @@ def test_under_sidecar_steering_from_a_worktree_the_local_settings_go_to_the_mai
             (tree / ".claude" / "settings.local.json").exists()) == (True, False)
 
 
+def test_under_sidecar_steering_a_sidecar_settings_file_that_is_not_json_is_refused_by_its_full_path(repo):
+    sidecar = sidecar_steering(repo)
+    settings = sidecar / ".claude" / "settings.json"
+    settings.parent.mkdir(parents=True, exist_ok=True)
+    settings.write_text('{"autoMemoryEnabled": false,', encoding="utf-8", newline="\n")
+
+    ran = run_co_authored_by(repo.work, "hide")
+
+    assert "FAIL  {} is not JSON".format(settings.as_posix()) in ran.err
+
+
 def test_under_sidecar_steering_the_local_settings_keep_every_other_key(repo):
     sidecar_steering(repo)
     local = repo.work / ".claude" / "settings.local.json"

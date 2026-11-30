@@ -1004,6 +1004,18 @@ def test_under_sidecar_steering_old_layout_settings_in_the_main_checkout_stop(wo
     assert "FAIL  .claude/settings.local.json " + OLD_LAYOUT in ran.err
 
 
+def test_under_sidecar_steering_from_a_worktree_old_layout_settings_in_the_main_checkout_stop(work):
+    under_sidecar_steering(work)
+    turned_on(work, "skillworks@skillworks", file="settings.local.json")
+    tree = work.root / "tree"
+    git(work.repo, "worktree", "add", "--quiet", "-b", "side", tree.as_posix())
+
+    ran = preflight(work, where=tree)
+
+    assert ran.status == 1, said(ran)
+    assert "FAIL  .claude/settings.local.json " + OLD_LAYOUT in ran.err
+
+
 def test_the_skillworks_repo_on_the_old_layout_too_is_not_stopped(work):
     turned_on(work, "skillworks@skillworks-local", "skillworks@skillworks")
 
