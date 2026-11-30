@@ -9,6 +9,7 @@ from branches import spec_branch
 from clock.held_clock import HeldClock
 from conftest import Ran, Repo, git, launch
 from runner import Subprocess
+from sidecar.locator import sidecar_of
 from sidecar.sidecar import Sidecar
 from steering.target_branch import LOOP_FILE
 
@@ -161,6 +162,17 @@ def test_a_name_already_on_origin_opens_a_grill_worktree_that_pushes_to_it(work)
 
 def test_a_name_an_open_spec_in_the_sidecar_names_is_refused_and_nothing_is_pushed(work):
     open_spec_in_the_sidecar(work.repo, NAME)
+
+    ran = work.run(NAME)
+
+    assert (ran.status, "spec 7" in ran.err, work.on_origin()) == (1, True, ["main"]), said(ran)
+
+
+def test_a_name_an_open_spec_written_by_hand_in_the_sidecar_names_is_refused_with_no_commit(work):
+    spec = sidecar_of(Subprocess(), work.repo.work) / ".specs" / "0007-many-specs" / "spec.md"
+    spec.parent.mkdir(parents=True)
+    spec.write_text("---\nstatus: open\nbranch: {}\n---\n\n# SPEC: Many specs\n".format(NAME),
+                    encoding="utf-8", newline="\n")
 
     ran = work.run(NAME)
 
