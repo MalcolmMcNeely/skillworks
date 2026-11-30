@@ -2773,16 +2773,39 @@ def test_what_the_docker_tests_ignore_leaves_the_files_they_read():
         assert not any(read == path or read.startswith(path + "/") for path in DOCKER_TESTS_IGNORE), read
 
 
+LOCAL_MARKETPLACE = "skillworks-local"
+
+
+def this_repo_s_settings():
+    return json.loads((ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
+
+
+def marketplace_file(folder):
+    return json.loads((ROOT / folder / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
+
+
 @pytest.mark.this_repo
 def test_this_repo_holds_the_plugin_and_keeps_the_folder_source():
-    source = json.loads((ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))[
-        "extraKnownMarketplaces"]["skillworks"]["source"]
+    source = this_repo_s_settings()["extraKnownMarketplaces"][LOCAL_MARKETPLACE]["source"]
 
     assert source == {"source": "directory", "path": "./plugins"}
 
 
-def marketplace_less_its_plugin_source(folder, plugin_source):
-    held = json.loads((ROOT / folder / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
+@pytest.mark.this_repo
+def test_this_repo_turns_on_the_plugin_from_the_local_marketplace():
+    assert this_repo_s_settings()["enabledPlugins"] == {"skillworks@" + LOCAL_MARKETPLACE: True}
+
+
+# Claude Code keeps one source for each Marketplace name on a machine. A shared name would let a repo
+# that installs from GitHub take this repo's folder source away, and the Plugin would stop loading here.
+@pytest.mark.this_repo
+def test_the_marketplace_under_plugins_takes_a_name_the_github_install_does_not():
+    assert (marketplace_file("plugins")["name"], marketplace_file(".")["name"]) == (LOCAL_MARKETPLACE, "skillworks")
+
+
+def marketplace_less_its_name_and_plugin_source(folder, plugin_source):
+    held = marketplace_file(folder)
+    held.pop("name")
     assert held["plugins"], folder
     for plugin in held["plugins"]:
         assert plugin.pop("source") == plugin_source
@@ -2791,9 +2814,9 @@ def marketplace_less_its_plugin_source(folder, plugin_source):
 
 # A GitHub install reads the root Marketplace, and this repo's own settings read the one under plugins.
 @pytest.mark.this_repo
-def test_the_root_marketplace_names_what_the_marketplace_under_plugins_names():
-    assert marketplace_less_its_plugin_source(".", "./plugins/skillworks") == marketplace_less_its_plugin_source(
-        "plugins", "./skillworks")
+def test_the_root_marketplace_holds_what_the_marketplace_under_plugins_holds():
+    assert marketplace_less_its_name_and_plugin_source(
+        ".", "./plugins/skillworks") == marketplace_less_its_name_and_plugin_source("plugins", "./skillworks")
 
 
 def plugin_checks(command=PLUGIN_CHECK_COMMAND):
