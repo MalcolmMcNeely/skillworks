@@ -21,8 +21,9 @@ Your repo needs these:
   bare repo on a shared drive is enough.
 - A Tracker: where your team keeps its specs and tickets. `github` keeps them as GitHub issues, and
   needs `origin` on GitHub with Issues turned on. `files` keeps them as Markdown files in `.specs/`
-  in the Sidecar, a local git repo beside your repo, and works with any remote, such as GitLab,
-  Bitbucket or a bare repo.
+  in the Sidecar, a folder beside your repo, and works with any remote, such as GitLab, Bitbucket or
+  a bare repo. The Tracker keeps specs, tickets and the Landed list in the Sidecar as plain files,
+  and never commits them.
 - A Target branch: the branch the loop Lands every ticket on. It can be any branch, such as `master`
   or `develop`, and you must be able to push to it straight away. A rule that asks for a pull request
   or a status check on it stops the loop.

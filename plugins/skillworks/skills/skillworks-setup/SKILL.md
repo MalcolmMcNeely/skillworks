@@ -10,7 +10,7 @@ Write the Steering the Skillworks skills read, and the settings the loop needs. 
 
 The Plugin carries the Machinery: the skills, the scripts, the hooks and the output style. They run from the Plugin, so setup copies none of them. Steering is what the repo tells the loop about itself. Setup copies a starting version of each piece, and the team owns it from then on. A Plugin update never changes it by itself. A second run of setup brings in the newer seed and keeps the team's edits.
 
-The Tracker is where the team keeps its specs and tickets: `github`, for GitHub Issues, or `files`, for Markdown files in the Sidecar, a local git repo beside the repo. Setup asks which one.
+The Tracker is where the team keeps its specs and tickets: `github`, for GitHub Issues, or `files`, for Markdown files in the Sidecar, a folder beside the repo. Setup asks which one.
 
 Setup refuses a repo with no remote, with either Tracker. The loop Lands every ticket by pushing to `origin`. A bare repo on a shared drive is enough, and `seed-steering` prints the commands that add one.
 
@@ -147,7 +147,7 @@ Read `git remote get-url origin`. When it names `github.com`, suggest `github`. 
 
 Write the answer into `tracker` in `docs/skillworks/loop.json`, and change no other key.
 
-With `files`, tell the team that `.specs/` sits in the Sidecar, the folder beside the repo's main checkout with `-skillworks` on the end of its name. The Sidecar is a git repo whose `.gitignore` keeps `.specs/` out of every push, so its specs never leave this machine. Every worktree of the repo finds the same Sidecar, and a Session reads it with `tracker-show` and closes a ticket with `tracker-close`.
+With `files`, tell the team that `.specs/` sits in the Sidecar, the folder beside the repo's main checkout with `-skillworks` on the end of its name. The Sidecar is a folder whose specs and tickets are plain files. Under Sidecar Steering its `.gitignore` keeps them out of every push of the Steering, so its specs never leave this machine. Every worktree of the repo finds the same Sidecar, and a Session reads it with `tracker-show` and closes a ticket with `tracker-close`.
 
 ### 3. Ask for the Target branch
 

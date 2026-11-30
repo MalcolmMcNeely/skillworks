@@ -4,17 +4,28 @@ from pathlib import Path
 from filelock import FileLock, Timeout
 
 from sidecar.locator import SUFFIX, main_checkout_of
-from stop import refusal
 
 LOCK = ".skillworks-lock"
 WAIT_SECONDS = 1
-AUTHOR = "Skillworks"
-AUTHOR_EMAIL = "skillworks@localhost"
+EXCLUDE = Path(".git") / "info" / "exclude"
+
+
+# A Sidecar a person made a git repo holds the lock beside their Steering, and a commit of it must never carry the lock.
+def exclude_lock(folder):
+    if not (folder / ".git").is_dir():
+        return
+    exclude = folder / EXCLUDE
+    line = "/" + LOCK
+    held = exclude.read_text(encoding="utf-8") if exclude.is_file() else ""
+    if line in held.splitlines():
+        return
+    exclude.parent.mkdir(parents=True, exist_ok=True)
+    with exclude.open("a", encoding="utf-8", newline="\n") as kept:
+        kept.write(("" if not held or held.endswith("\n") else "\n") + line + "\n")
 
 
 class Sidecar:
-    def __init__(self, runner, folder, main, clock):
-        self.runner = runner
+    def __init__(self, folder, main, clock):
         self.folder = Path(folder)
         self.main = main
         self.clock = clock
@@ -24,19 +35,15 @@ class Sidecar:
     @staticmethod
     def of(runner, where, clock):
         main = main_checkout_of(runner, where)
-        return Sidecar(runner, main.with_name(main.name + SUFFIX), main, clock)
+        return Sidecar(main.with_name(main.name + SUFFIX), main, clock)
 
-    def write(self, message, change):
+    # Runs no git, so the Sidecar's git, when a person made one, holds only the Steering they commit by hand.
+    def write(self, change):
         self.folder.mkdir(parents=True, exist_ok=True)
+        exclude_lock(self.folder)
         self.take()
         try:
-            if not (self.folder / ".git").exists():
-                self.make()
             change(self.folder)
-            self.git("add", "--all")
-            # A change can find its work already done, and git refuses a commit that holds nothing.
-            if self.git("status", "--porcelain").strip():
-                self.git("commit", "--quiet", "--message", message)
         finally:
             self.lock.release()
 
@@ -44,6 +51,7 @@ class Sidecar:
     def read(self, look, otherwise=None):
         if not self.folder.is_dir():
             return otherwise
+        exclude_lock(self.folder)
         self.take()
         try:
             return look(self.folder)
@@ -71,20 +79,3 @@ class Sidecar:
         stop = self.clock.every(WAIT_SECONDS, again)
         taken.wait()
         stop()
-
-    # An identity of its own, so a machine whose git names nobody still commits, and no remote verifies a signature.
-    def make(self):
-        self.git("init", "--quiet")
-        (self.folder / ".git" / "info").mkdir(exist_ok=True)
-        with (self.folder / ".git" / "info" / "exclude").open("a", encoding="utf-8", newline="\n") as exclude:
-            exclude.write("/{}\n".format(LOCK))
-        self.git("config", "user.name", AUTHOR)
-        self.git("config", "user.email", AUTHOR_EMAIL)
-        self.git("config", "commit.gpgsign", "false")
-
-    def git(self, *args):
-        said = self.runner.run(["git", "-C", self.folder.as_posix(), *args])
-        if said.status != 0:
-            raise refusal("The Sidecar at {} turned down git {}: {}".format(
-                self.folder.as_posix(), args[0], (said.err or said.out).strip()))
-        return said.out

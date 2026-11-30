@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { LOOP_FILE } from "./steering-folder.mjs";
 
@@ -23,7 +23,9 @@ function pullSeconds(sidecar) {
   }
 }
 
+// A plain Sidecar has no remote, and git run in it would read the repo of the folder above it.
 function hasRemote(sidecar) {
+  if (!existsSync(join(sidecar, ".git"))) return false;
   try {
     return execFileSync("git", ["-C", sidecar, "remote"], {
       encoding: "utf8",

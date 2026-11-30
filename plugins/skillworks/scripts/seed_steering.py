@@ -12,7 +12,7 @@ from seeds.outcome import ASKS, BASES, Outcome, report, write
 from sidecar.landed import LIST
 from sidecar.locator import sidecar_of
 from sidecar.pull import NO_PROMPT, has_remote, reason_in
-from sidecar.sidecar import LOCK, Sidecar
+from sidecar.sidecar import exclude_lock
 from steering.co_authored_by import LOCAL_SETTINGS_FILE, with_member
 from steering.rule_imports import RULES_FOLDER
 from steering.steering_file import STEERING_FOLDER, sidecar_steering, steering_root
@@ -182,16 +182,22 @@ def clone(runner, url, sidecar):
     cloned = runner.run(["git", "clone", "--quiet", url, sidecar.as_posix()], env=NO_PROMPT)
     if cloned.status != 0:
         raise refusal("the clone of the Steering repo {} failed: {}".format(url, reason_in(cloned.out + cloned.err)))
-    # The files Tracker takes this lock beside the Steering, and a push must never carry it.
-    with (sidecar / ".git" / "info" / "exclude").open("a", encoding="utf-8", newline="\n") as exclude:
-        exclude.write("/{}\n".format(LOCK))
+    exclude_lock(sidecar)
 
 
+def sidecar_git(runner, sidecar, *args):
+    said = runner.run(["git", "-C", sidecar.as_posix(), *args])
+    if said.status != 0:
+        raise refusal("the Sidecar at {} turned down git {}: {}".format(
+            sidecar.as_posix(), args[0], reason_in(said.out + said.err)))
+
+
+# The member commits the Steering by hand, under their own git identity, so setup gives the Sidecar none.
 def give_remote(runner, sidecar, url):
-    held = Sidecar(runner, sidecar, None, None)
     if not (sidecar / ".git").exists():
-        held.make()
-    held.git("remote", "add", "origin", url)
+        sidecar_git(runner, sidecar, "init", "--quiet")
+    exclude_lock(sidecar)
+    sidecar_git(runner, sidecar, "remote", "add", "origin", url)
 
 
 # Two Steerings are never merged by guess, so a local Sidecar meets only an empty Steering repo.

@@ -137,6 +137,7 @@ def test_the_checkout_is_left_as_it_was(writer):
 
 
 # The first writer is held inside the lock until the second waits on it, so both truly run at once.
+# The loop's branches are listed inside the lock, after the spec folders are read and before the number is taken.
 class HeldInsideTheLock(RecordingRunner):
     def __init__(self):
         super().__init__()
@@ -144,7 +145,7 @@ class HeldInsideTheLock(RecordingRunner):
         self.let_go = threading.Event()
 
     def run(self, args, where=None, env=None, stdin=None):
-        if [str(each) for each in args][-2:] == ["add", "--all"] and not self.holds.is_set():
+        if "for-each-ref" in [str(each) for each in args] and not self.holds.is_set():
             self.holds.set()
             self.let_go.wait()
         return super().run(args, where, env, stdin)

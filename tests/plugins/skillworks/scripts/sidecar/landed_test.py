@@ -70,10 +70,15 @@ class Steered:
         self.runner = runner
         self.sidecar = sidecar_of(Subprocess(), repo.work)
 
-    # Written as the Tracker writes, one commit under the lock, so the loop reads it as it would its own.
+    # Written as the Tracker writes, under the lock, so the loop reads it as it would its own.
     def put(self, files):
-        Sidecar.of(Subprocess(), self.repo.work, HeldClock()).write(
-            "Tracker state", lambda folder: write_files(folder, files))
+        Sidecar.of(Subprocess(), self.repo.work, HeldClock()).write(lambda folder: write_files(folder, files))
+
+    # A clone of a Steering repo, holding the .gitignore setup writes under Sidecar Steering.
+    def ignoring_the_tracker(self):
+        git(self.repo.root, "init", "--quiet", self.sidecar.as_posix())
+        self.repo.configure(self.sidecar)
+        self.repo.write_commit(self.sidecar, ".gitignore", ".specs/\n" + LIST, "The team's Steering")
 
     def run(self):
         out, err = io.StringIO(), io.StringIO()
@@ -334,6 +339,26 @@ def test_a_commit_on_the_other_side_is_named_by_the_ticket_the_list_holds_it_for
 
     assert "Their change, from ticket 7/1\n\nHow 7/1 was closed:\n\nBuilt it." in resolve_prompt(
         steered)
+
+
+def test_in_a_sidecar_whose_git_ignores_the_list_a_listed_commit_is_still_named_by_its_ticket(steered):
+    steered.ignoring_the_tracker()
+    sessions = given_tickets_that_land(steered, (1, ("one.txt",)), (2, ("one.txt",)))
+    given_the_other_side_lands_while_ticket_2_builds(steered, sessions, listed_for="7/1")
+
+    steered.run()
+
+    assert "Their change, from ticket 7/1\n\nHow 7/1 was closed:\n\nBuilt it." in resolve_prompt(
+        steered)
+
+
+def test_a_land_in_a_sidecar_that_is_a_git_repo_makes_no_commit_there(steered):
+    steered.ignoring_the_tracker()
+    given_tickets_that_land(steered, (1, ("one.txt",)))
+
+    ran = steered.run()
+
+    assert (ran.status, git(steered.sidecar, "rev-list", "--count", "HEAD").strip()) == (0, "1"), said(ran)
 
 
 # --- the spec's scope ---------------------------------------------------------

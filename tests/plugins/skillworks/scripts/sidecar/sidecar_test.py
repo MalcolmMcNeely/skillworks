@@ -20,10 +20,6 @@ def named(repo):
     return repo.work.parent / "work-skillworks"
 
 
-def log(sidecar):
-    return git(sidecar, "log", "--format=%s").splitlines()
-
-
 def write_file(name, text):
     def change(folder):
         (folder / name).write_text(text, encoding="utf-8", newline="\n")
@@ -35,34 +31,49 @@ def test_the_locator_names_one_folder_beside_the_main_checkout_from_it_and_from_
     assert {sidecar_of(Subprocess(), where) for where in (repo.work, nested)} == {named(repo)}
 
 
-def test_the_first_write_makes_the_sidecar_a_git_repo_with_no_remote(repo, nested):
-    Sidecar.of(Subprocess(), nested, HeldClock()).write("First", write_file("one.md", "one"))
+def test_a_write_to_a_sidecar_with_no_steering_repo_leaves_a_plain_folder_with_no_git(repo, nested):
+    Sidecar.of(Subprocess(), nested, HeldClock()).write(write_file("one.md", "one"))
 
-    assert (git(named(repo), "rev-parse", "--is-inside-work-tree").strip(),
-            git(named(repo), "remote")) == ("true", "")
-
-
-def test_each_write_is_one_commit_in_the_sidecars_history(repo):
-    sidecar = Sidecar.of(Subprocess(), repo.work, HeldClock())
-
-    sidecar.write("First", write_file("one.md", "one"))
-    sidecar.write("Second", write_file("two.md", "two"))
-
-    assert log(named(repo)) == ["Second", "First"]
+    assert ((named(repo) / "one.md").read_text(encoding="utf-8"), (named(repo) / ".git").exists()) == (
+        "one", False)
 
 
-def test_two_writers_at_once_both_commit_one_after_the_other(repo, nested):
+def given_a_sidecar_that_is_a_git_repo(repo):
+    sidecar = named(repo)
+    git(repo.root, "init", "--quiet", sidecar.as_posix())
+    repo.configure(sidecar)
+    repo.write_commit(sidecar, "CLAUDE.md", "# The team's rules", "The team's Steering")
+    return sidecar
+
+
+def test_a_write_to_a_sidecar_that_is_a_git_repo_makes_no_commit_and_shows_only_what_it_wrote(repo):
+    sidecar = given_a_sidecar_that_is_a_git_repo(repo)
+
+    Sidecar.of(Subprocess(), repo.work, HeldClock()).write(write_file("one.md", "one"))
+
+    assert (git(sidecar, "rev-list", "--count", "HEAD").strip(),
+            git(sidecar, "status", "--porcelain", "--untracked-files=all").splitlines()) == ("1", ["?? one.md"])
+
+
+def add_line(text):
+    def change(folder):
+        with (folder / "both.md").open("a", encoding="utf-8", newline="\n") as held:
+            held.write(text + "\n")
+    return change
+
+
+def test_two_writers_at_once_both_write_one_after_the_other(repo, nested):
     clock = HeldClock()
     first, second = (Sidecar.of(Subprocess(), where, clock) for where in (repo.work, nested))
     holds, let_go = threading.Event(), threading.Event()
 
     def held_open(folder):
-        write_file("one.md", "one")(folder)
+        add_line("first")(folder)
         holds.set()
         let_go.wait()
 
-    first_writer = threading.Thread(target=first.write, args=("First", held_open))
-    second_writer = threading.Thread(target=second.write, args=("Second", write_file("two.md", "two")))
+    first_writer = threading.Thread(target=first.write, args=(held_open,))
+    second_writer = threading.Thread(target=second.write, args=(add_line("second"),))
     first_writer.start()
     holds.wait()
     second_writer.start()
@@ -72,5 +83,4 @@ def test_two_writers_at_once_both_commit_one_after_the_other(repo, nested):
     clock.move(WAIT_SECONDS)
     second_writer.join()
 
-    assert (log(named(repo)), sorted(path.name for path in named(repo).glob("*.md"))) == (
-        ["Second", "First"], ["one.md", "two.md"])
+    assert (named(repo) / "both.md").read_text(encoding="utf-8") == "first\nsecond\n"

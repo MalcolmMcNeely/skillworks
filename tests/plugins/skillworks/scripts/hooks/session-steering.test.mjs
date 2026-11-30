@@ -300,6 +300,19 @@ test("a Session whose Sidecar has no remote loads its rules and says nothing of 
   assert.deepEqual([/pull/i.test(context), /No source file uses a word that lost\./.test(context)], [false, true], context);
 });
 
+test("a Session whose Sidecar is a plain folder below a repo with a remote says nothing of a pull", async () => {
+  // Arrange
+  await sidecarSteering();
+  execFileSync("git", ["init", "--quiet", temp]);
+  git(temp, "remote", "add", "origin", join(temp, "gone.git"));
+
+  // Act
+  const context = await contextFor(work);
+
+  // Assert
+  assert.deepEqual([/pull/i.test(context), /No source file uses a word that lost\./.test(context)], [false, true], context);
+});
+
 // It takes git's connection and never answers it, so only the pull's limit can end the pull.
 async function silentRemote() {
   const held = [];

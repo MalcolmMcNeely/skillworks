@@ -20,16 +20,18 @@ class Landed:
         return self.sidecar.folder / LIST
 
     def lines(self):
-        if not self.path.is_file():
-            return []
-        return [line.split(FIELD) for line in self.path.read_text(encoding="utf-8").splitlines()
-                if line.count(FIELD) == 2]
+        def read(folder):
+            if not (folder / LIST).is_file():
+                return []
+            return [line.split(FIELD) for line in (folder / LIST).read_text(encoding="utf-8").splitlines()
+                    if line.count(FIELD) == 2]
+        return self.sidecar.read(read, [])
 
     def add(self, branch, ticket, commits):
         def append(folder):
             with (folder / LIST).open("a", encoding="utf-8", newline="\n") as held:
                 held.writelines(FIELD.join((branch, commit, ticket)) + "\n" for commit in commits)
-        self.sidecar.write("List the commits ticket {} Landed on {}".format(ticket, branch), append)
+        self.sidecar.write(append)
 
     # Checked before it is read, so a branch rewritten under the list stops the reader and nothing guesses.
     def on(self, branch, repo):

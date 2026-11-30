@@ -36,10 +36,11 @@ says how the loop uses the issues.
 The **Sidecar** is a folder beside the checkout you cloned your repo into. It has the same name,
 with `-skillworks` on the end. For a checkout at `C:\code\shop`, it is `C:\code\shop-skillworks`.
 
-- It is a local git repo with no remote. Skillworks makes it with `git init` the first time it needs
-  it.
-- Each change to it is one commit, made under a lock held in the Sidecar. So `git log` in the Sidecar
-  shows what changed, and you can undo a mistake as in any repo.
+- It is a plain folder. Skillworks makes it the first time it needs it, and runs no git in it.
+- The Tracker keeps specs, tickets and the Landed list there as plain files, and never commits them.
+  Each change is a file write under a lock held in the Sidecar, and each read takes the same lock, so
+  a read never sees half of a write. Nothing is committed, so there is no history to undo a mistake
+  from.
 - It serves one machine. Nothing in it is pushed, so a teammate on another machine does not see your
   specs, and you do not see theirs.
 - Every worktree of your repo finds the same Sidecar, beside that first checkout. So every loop
@@ -123,8 +124,8 @@ The ticket's Session closes its own ticket with tracker-close.
 | `branch` | `spec.md`, when `target-branch` says `pr` | The spec's own branch. The loop Lands each ticket there. | `to-spec`. |
 | `hash` | `spec.md` | A hash of the spec, so a second run of `to-spec` finds the spec it already wrote and writes none. | `to-spec`. |
 
-You can edit a file by hand, like any other file. Commit the edit in the Sidecar, because the loop
-reads what the Sidecar has committed.
+You can edit a file by hand, like any other file. The loop reads the files on disk, so it sees the
+edit at once, with no commit.
 
 ## One loop to a spec, and a close
 
@@ -157,14 +158,11 @@ as `Closes #<spec>` in the pull request.
 Before the Sidecar, the files Tracker kept `.specs/` committed in your repo. Nothing moves it for you.
 To move by hand, from the checkout you cloned:
 
-1. Make the Sidecar, and commit the folder there:
+1. Make the Sidecar, and copy the folder there:
 
    ```bash
    mkdir ../shop-skillworks
    cp -r .specs ../shop-skillworks/
-   git -C ../shop-skillworks init
-   git -C ../shop-skillworks add .specs
-   git -C ../shop-skillworks commit -m "The specs, moved from the repo"
    ```
 
    Use your own checkout's name in place of `shop`.

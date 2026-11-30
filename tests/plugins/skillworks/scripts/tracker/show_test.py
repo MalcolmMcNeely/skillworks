@@ -112,7 +112,7 @@ TICKET_TEXT = ticket_file("TICKET: Read loop.json", blocked_by=[1])
 @pytest.fixture
 def in_files(repo):
     write_loop(repo.work, "main")
-    Sidecar.of(Subprocess(), repo.work, HeldClock()).write("Tracker state", lambda folder: write_files(
+    Sidecar.of(Subprocess(), repo.work, HeldClock()).write(lambda folder: write_files(
         folder, {FOLDER + "/spec.md": SPEC_TEXT, ticket_path("02-read-loop-json"): TICKET_TEXT}))
     return repo
 
