@@ -5502,6 +5502,31 @@ def test_a_spec_that_holds_the_rename_ticket_builds_it_files_no_second_and_runs_
     assert not runner.built("issue create")
 
 
+RENAME_CLOSED = (RENAME_TICKET, "closed", "TICKET: Make the renames the Name check found")
+
+
+def test_a_rerun_after_a_name_re_check_that_found_every_rename_made_runs_no_name_check(loop, runner):
+    tracker, _ = rerun_holding(loop, RENAME_CLOSED)
+    tracker.posted_before = [drift_report(), name_report(*RENAMED),
+                             rename_verdicts(Batch="Done", Gap_and_Hole="Done")]
+
+    ran = loop.run(SPEC)
+
+    assert (ran.status, prompts_asking(runner, NAME_CHECK)) == (0, []), said(ran)
+
+
+def test_a_rerun_after_a_name_re_check_that_found_a_rename_not_made_stops_again(loop, runner):
+    tracker, _ = rerun_holding(loop, RENAME_CLOSED)
+    tracker.posted_before = [drift_report(), name_report(*RENAMED),
+                             rename_verdicts(Batch="Not done. The old name is still in the code.",
+                                             Gap_and_Hole="Done")]
+
+    ran = loop.run(SPEC)
+
+    assert (ran.status, "      Not made: Batch is Not done: The old name is still in the code.\n"
+            in loop.log()) == (1, True), said(ran)
+
+
 GAP_STILL_OPEN = (GAP_TICKET, "open", "TICKET: Build the Gaps the drift check found")
 
 
