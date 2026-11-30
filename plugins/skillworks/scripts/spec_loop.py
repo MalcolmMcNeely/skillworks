@@ -2108,6 +2108,9 @@ class Loop:
         self.say_judge(NAME, "the rename ticket {} is closed. Checking it made each rename on "
                        "spec {}.".format(self.named(ticket), self.spec_named()), again=True)
         report = self.run_judge(NAME, base, self.tracker.reference(ticket), again=True)
+        self.count_re_check(report, renames)
+
+    def count_re_check(self, report, renames=None):
         held = self.hold_report(NAME, report, again=True)
         verdicts = read_rename_verdicts(report)
         if verdicts is None:
@@ -2115,6 +2118,9 @@ class Loop:
                        "counted and the spec stays open. Read it at {}".format(
                            self.spec_named(), VERDICTS, held))
 
+        # A rerun holds the re-check's report and not the list it checked, so each rename it judged is owed.
+        if renames is None:
+            renames = [verdict.item for verdict in verdicts]
         counted = count_renames(renames, verdicts)
         self.say("COUNT the rename ticket owes {}, and the Name re-check gives {}".format(
             how_many(len(renames), "rename", "renames"),
@@ -2136,13 +2142,17 @@ class Loop:
     def close_renames(self, base):
         earlier = earlier_run(self.tracker, self.spec, NAME)
         report = self.earlier_report(NAME, earlier)
-        renames = self.read_held_names(report) if report else self.check_names(base)
-        if renames:
-            ticket = earlier.ticket
-            if ticket is None:
-                ticket = self.file_rename_ticket(renames)
-                self.run_tickets()
-            self.check_renames(base, ticket, renames)
+        # The Name re-check posts after the Name check, so a rerun past it reads the re-check's report.
+        if report and earlier.ticket is not None and read_renames(report) is None:
+            self.count_re_check(report)
+        else:
+            renames = self.read_held_names(report) if report else self.check_names(base)
+            if renames:
+                ticket = earlier.ticket
+                if ticket is None:
+                    ticket = self.file_rename_ticket(renames)
+                    self.run_tickets()
+                self.check_renames(base, ticket, renames)
         self.judge_moved(NAME, DONE)
 
     # --- the note of the run's Flakes ----------------------------------------
