@@ -31,7 +31,12 @@ def installed_sha(plugins, plugin_id):
         raise refusal("could not read which commit of {} is installed, because claude plugin list --json gave "
                       "nothing the preflight could read.".format(plugin_id))
     entries = [entry for entry in plugins if entry.get("id") == plugin_id]
-    return entries[0].get("gitCommitSha") if entries else None
+    if not entries:
+        return None
+    # A user install loads only where this checkout has no install of its own.
+    entry = min(entries, key=lambda listed: not listed.get("projectPath"))
+    # Some Claude Code versions list no gitCommitSha, and start the version with the commit's first characters.
+    return entry.get("gitCommitSha") or str(entry.get("version") or "").split("-")[0]
 
 
 def turned_on(path):
@@ -64,7 +69,7 @@ def check_plugin_pin(runner, read_plugins, top, out, sidecar=None):
     if held is None:
         raise refusal("{} is not installed for this checkout, and its Marketplace pins {}. Run: claude plugin "
                       "install {} --scope {}".format(plugin_id, sha[:12], plugin_id, scope))
-    if held != sha:
+    if not held or not sha.startswith(held):
         raise refusal("{} is installed at {}, and its Marketplace pins {}. Run: claude plugin update {} --scope {}"
                       .format(plugin_id, held[:12], sha[:12], plugin_id, scope))
     ok(out, "{} at {}, the commit its Marketplace pins".format(plugin_id, sha[:12]))
