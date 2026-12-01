@@ -914,6 +914,45 @@ def test_an_installed_plugin_at_the_pinned_commit_passes(work):
     assert "ok    skillworks@work-skillworks at 111111111111, the commit its Marketplace pins" in ran.out
 
 
+def test_an_installed_plugin_listed_with_only_a_version_at_the_pinned_commit_passes(work):
+    marketplace(work.repo, PINNED)
+    turned_on(work, "skillworks@" + OWN)
+    installed(work, PINNED)
+    del work.plugins[-1]["gitCommitSha"]
+    work.plugins[-1]["version"] = PINNED[:12] + "-27d04b00"
+
+    ran = preflight(work)
+
+    assert ran.status == 0, said(ran)
+    assert "ok    skillworks@work-skillworks at 111111111111, the commit its Marketplace pins" in ran.out
+
+
+def test_an_installed_plugin_listed_with_only_a_version_at_another_commit_gives_the_update_command(work):
+    marketplace(work.repo, PINNED)
+    turned_on(work, "skillworks@" + OWN)
+    installed(work, PINNED)
+    del work.plugins[-1]["gitCommitSha"]
+    work.plugins[-1]["version"] = MOVED[:12] + "-27d04b00"
+
+    ran = preflight(work)
+
+    assert ran.status == 1, said(ran)
+    assert ("FAIL  skillworks@work-skillworks is installed at 222222222222, and its Marketplace pins "
+            "111111111111. Run: claude plugin update skillworks@work-skillworks --scope project") in ran.err
+
+
+def test_this_checkouts_install_counts_over_a_user_install_listed_before_it(work):
+    marketplace(work.repo, PINNED)
+    turned_on(work, "skillworks@" + OWN)
+    installed(work, MOVED, scope="user")
+    del work.plugins[-1]["projectPath"]
+    installed(work, PINNED)
+
+    ran = preflight(work)
+
+    assert ran.status == 0, said(ran)
+
+
 def test_one_preflight_reads_the_installed_plugins_once_for_the_pin_and_the_output_styles(work):
     marketplace(work.repo, PINNED)
     turned_on(work, "skillworks@" + OWN)
