@@ -1,6 +1,7 @@
 # Claude Code can change how it loads files, so only the real one can prove that the rules arrive.
 
 import io
+import json
 import os
 
 import pytest
@@ -44,16 +45,6 @@ def the_real_claude(runner):
     return runner
 
 
-def texts_in(value):
-    if isinstance(value, str):
-        return [value]
-    if isinstance(value, dict):
-        value = value.values()
-    elif not isinstance(value, list):
-        return []
-    return [text for held in value for text in texts_in(held)]
-
-
 class Started:
     def __init__(self, repo, config, api):
         self.repo = repo
@@ -80,7 +71,7 @@ class Started:
     # Claude Code can ask the model for more than the answer, and only the answer's request offers it tools.
     def sent(self, ran):
         assert ran.status == 0, "claude did not end well:\n" + ran.out + ran.err
-        asked = ["\n".join(texts_in([request.get("system"), request["messages"]]))
+        asked = [json.dumps([request.get("system"), request["messages"]])
                  for request in self.api.requests if request.get("tools")]
         asked = [text for text in asked if PROMPT in text]
         assert len(asked) == 1, "claude sent the prompt {} times:\n{}".format(len(asked), ran.out + ran.err)
@@ -141,9 +132,7 @@ def test_a_session_gets_the_new_text_of_a_rule_its_session_start_hook_pulled(sta
     teammate = started.repo.root / "teammate"
     git(started.repo.root, "clone", "--quiet", "--bare", started.sidecar.as_posix(), shared.as_posix())
     git(started.sidecar, "remote", "add", "origin", shared.as_posix())
-    git(started.sidecar, "fetch", "--quiet", "origin")
-    branch = git(started.sidecar, "branch", "--show-current").strip()
-    git(started.sidecar, "branch", "--quiet", "--set-upstream-to", "origin/" + branch)
+    git(started.sidecar, "push", "--quiet", "-u", "origin", "HEAD")
     git(started.repo.root, "clone", "--quiet", shared.as_posix(), teammate.as_posix())
     started.repo.configure(teammate)
     write_rule(teammate, "second", new_end)
