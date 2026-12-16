@@ -82,16 +82,24 @@ scripts are node, and their tests sit beside the script tests and use the test r
 node, so they add no dependency. node expands the quoted pattern itself.
 
 The script tests come in two sets, told apart by one flag on the same path. The commands above run
-the fast set, which answers for `gh` and `claude` through the Runner, so it needs neither installed
-and starts no model session. It is the set a landing runs, so landing is never gated on a login.
+the fast set, which answers for `gh` and `claude` through the Runner and starts no model session. It
+is the set a landing runs, so landing is never gated on a login.
 
-The other set starts the real `gh` and the real `claude`, far enough to prove each one accepts the
-argument lines the driver builds for it and no further. It also starts `claude` with the Plugin, to
-prove the Plugin forces its output style and resolves a `skillworks:` skill. That session asks for a
-model the API does not offer, so no model answers. One more session, on Haiku, makes a commit in a
-throwaway repository, to prove the Plugin's hook names the Session in it. That is the one model
-session the set starts. It needs both programs on PATH. It changes no issue, and it takes under a
-minute:
+One file in the fast set, `sidecar/rules_load_test.py`, starts the real `claude`. It proves that
+Claude Code loads the Sidecar's rules in full, and once. A stand-in on your machine answers for the
+model's API, so the test needs no login and spends no tokens. It gives `claude` a config folder of its
+own. The Linux image holds Claude Code at one exact version, and the Dockerfile names it. To test a
+newer Claude Code, raise that version: the Dockerfile is an input of the check, so the tests run
+again. Run by hand on your own machine, the test needs `claude` on PATH and tests the version you
+have. With no `claude` it fails, and it never skips.
+
+The other set starts the real `gh` and the real `claude` against the real services, far enough to
+prove each one accepts the argument lines the driver builds for it and no further. It also starts
+`claude` with the Plugin, to prove the Plugin forces its output style and resolves a `skillworks:`
+skill. That session asks for a model the API does not offer, so no model answers. One more session,
+on Haiku, makes a commit in a throwaway repository, to prove the Plugin's hook names the Session in
+it. That is the one model session the set starts. It needs both programs on PATH. It changes no
+issue, and it takes under a minute:
 
 ```
 uv run --with pytest --with filelock pytest tests/plugins/skillworks/scripts --real-binaries

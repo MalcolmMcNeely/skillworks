@@ -258,7 +258,7 @@ def launch(command, *args, where, env=None):
     return Ran(done.returncode, done.stdout, done.stderr)
 
 
-# No test may start these for real: they reach the network, a model, a build, or this suite again.
+# This Runner never starts these for real: they reach the network, a model, a build, or this suite again.
 NEVER_REAL = ("gh", "claude", "npm", "dotnet", "uv", "docker")
 
 
@@ -350,7 +350,7 @@ def runner():
     return RecordingRunner()
 
 
-# The fast set is the default, so a landing is never gated on a login or on an install.
+# The fast set is the default, so a landing is never gated on a login.
 # The real set works out its lines on import, so the whole file is kept out, not its cases.
 REAL_BINARIES = "real_binaries"
 
@@ -362,7 +362,7 @@ def pytest_configure(config):
 
 def pytest_addoption(parser):
     parser.addoption("--real-binaries", action="store_true",
-                     help="run only the tests that start the real gh and the real claude")
+                     help="run only the tests that start the real gh and the real claude against the real services")
 
 
 def pytest_ignore_collect(collection_path, config):

@@ -2677,6 +2677,12 @@ def test_this_repo_s_script_test_image_holds_what_the_script_tests_start():
         assert program in text, program
 
 
+def test_this_repo_s_script_test_image_holds_claude_code_at_one_exact_version():
+    text = (ROOT / SCRIPT_TESTS_IMAGE).read_text(encoding="utf-8")
+
+    assert len(re.findall(r"@anthropic-ai/claude-code@\d+\.\d+\.\d+(?=\s)", text)) == 1
+
+
 # Each entry is a path the check cannot read. A path left off costs a run, and one wrongly on lets red pass.
 SCRIPT_TESTS_IGNORE = {
     ".claude": "the tests build every .claude folder they read in a throwaway repo",
