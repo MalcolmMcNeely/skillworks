@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from "node:child_process";
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -14,6 +14,7 @@ let temp;
 let work;
 let nested;
 let sidecar;
+let config;
 
 function git(where, ...args) {
   return execFileSync("git", ["-C", where, ...args], { encoding: "utf8" });
@@ -24,6 +25,7 @@ beforeEach(async () => {
   temp = await realpath(await mkdtemp(join(tmpdir(), "session-steering-")));
   work = join(temp, "work");
   sidecar = join(temp, "work-skillworks");
+  config = join(temp, "claude-config");
   execFileSync("git", ["init", "--quiet", work]);
   git(work, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
     "commit", "--quiet", "--allow-empty", "-m", "Base");
@@ -44,9 +46,28 @@ async function sidecarSteering() {
   await inSidecar("docs/skillworks/loop.json", JSON.stringify({ tracker: "files", "target-branch": "pr" }));
   await inSidecar("CLAUDE.md", "# The team's rules\n\n@docs/skillworks/rules/words.md\n");
   await inSidecar("docs/skillworks/rules/words.md", "# Words\n\nNo source file uses a word that lost.\n");
+  await rulesLoad();
 }
 
-// The developer's own Session may carry the driver's mark, and the hook would then never pull.
+function shown(path) {
+  return path.replaceAll("\\", "/");
+}
+
+async function rulesLoad() {
+  await writeFile(join(work, "CLAUDE.local.md"), "# My own notes\n\n@../work-skillworks/CLAUDE.md\n");
+  await approval(true);
+}
+
+async function approval(approved, { folder = config, checkout = work } = {}) {
+  await userFile(JSON.stringify({ projects: { [shown(checkout)]: { hasClaudeMdExternalIncludesApproved: approved } } }), folder);
+}
+
+async function userFile(held, folder = config) {
+  await mkdir(folder, { recursive: true });
+  await writeFile(join(folder, ".claude.json"), held);
+}
+
+// The developer's own driver mark would stop the pull, and their own user file would decide the approval.
 function start(cwd, marks = {}) {
   const payload = {
     session_id: "3f2a9c1e-5b7d-4e8f-a1c2-9d0e6b4f7a31",
@@ -56,7 +77,7 @@ function start(cwd, marks = {}) {
     source: "startup",
   };
   return new Promise((done, fail) => {
-    const env = { ...process.env, SKILLWORKS_LOOP_SESSION: "", ...marks };
+    const env = { ...process.env, SKILLWORKS_LOOP_SESSION: "", CLAUDE_CONFIG_DIR: config, ...marks };
     const child = spawn(process.execPath, [SCRIPT], { cwd: temp, env });
     let out = "";
     let err = "";
@@ -98,47 +119,257 @@ test("the Plugin gives this script 300 seconds, so a pull held to 240 always sto
   assert.equal(entry.timeout, 300);
 });
 
-test("a Session started under Sidecar Steering gets the Sidecar's CLAUDE.md", async () => {
-  // Arrange
-  await sidecarSteering();
+for (const [place, where] of [["the main checkout", () => work], ["a worktree inside it", () => nested]]) {
+  test(`a Session in ${place} whose rules load is told where the Steering sits, and gets no rule and no warning`, async () => {
+    // Arrange
+    await sidecarSteering();
 
-  // Act
-  const context = await contextFor(work);
+    // Act
+    const ran = await start(where());
 
-  // Assert
-  assert.match(context, /# The team's rules/);
-});
-
-test("a Session started in a worktree under Sidecar Steering gets each rule the Sidecar's CLAUDE.md imports", async () => {
-  // Arrange
-  await sidecarSteering();
-
-  // Act
-  const context = await contextFor(nested);
-
-  // Assert
-  assert.match(context, /No source file uses a word that lost\./);
-});
-
-function chainOf(length) {
-  const files = { "CLAUDE.md": "# The team's rules\n\n@l1.md\n" };
-  for (let link = 1; link <= length; link++) {
-    const next = link < length ? `\n@l${link + 1}.md\n` : "";
-    files[`l${link}.md`] = `# Link ${link}\n\nLink ${link} of the chain.\n${next}`;
-  }
-  return files;
+    // Assert
+    assert.deepEqual(JSON.parse(ran.out), {
+      hookSpecificOutput: {
+        hookEventName: "SessionStart",
+        additionalContext: `Sidecar Steering is on. The Steering sits in the Sidecar at ${shown(sidecar)}, and not in the ` +
+          "repo. Read each Steering file with steering-file.",
+      },
+    });
+  });
 }
 
-test("a Session started under Sidecar Steering gets the Sidecar's imports five hops deep and none past them", async () => {
+// The person reads systemMessage and the model reads the context, and each has to carry the warning.
+async function warnedOf(where, marks) {
+  const ran = await start(where, marks);
+  assert.equal(ran.status, 0, ran.err);
+  const answer = JSON.parse(ran.out);
+  const toModel = answer.hookSpecificOutput.additionalContext.split("\n\n").filter((said) => said.startsWith("WARNING:"));
+  return { toPerson: answer.systemMessage, toModel: toModel.join("\n") };
+}
+
+function toBoth(warning) {
+  return { toPerson: warning, toModel: warning };
+}
+
+function noImport() {
+  return toBoth(`WARNING: the team's rules did not load, because ${shown(work)}/CLAUDE.local.md has no import of the ` +
+    "Sidecar's CLAUDE.md. Run /skillworks:skillworks-setup again to write the import.");
+}
+
+function notApproved(folder = config) {
+  return toBoth("WARNING: the team's rules did not load, because the import of the Sidecar's CLAUDE.md in " +
+    `${shown(work)}/CLAUDE.local.md is not approved. Start \`claude\` in ${shown(work)} and approve the external import. ` +
+    "After a refusal Claude Code does not ask again. Then, with Claude Code closed, set " +
+    `hasClaudeMdExternalIncludesApproved to true by hand in ${shown(folder)}/.claude.json, in the entry "${shown(work)}" ` +
+    'under "projects".');
+}
+
+for (const [name, held] of [
+  ["no CLAUDE.local.md", undefined],
+  ["a CLAUDE.local.md that names the Sidecar's CLAUDE.md only inside a sentence", "See @../work-skillworks/CLAUDE.md for more.\n"],
+]) {
+  test(`a Session whose main checkout has ${name} is warned to run setup again`, async () => {
+    // Arrange
+    await sidecarSteering();
+    if (held === undefined) await rm(join(work, "CLAUDE.local.md"));
+    else await writeFile(join(work, "CLAUDE.local.md"), held);
+
+    // Act
+    const warned = await warnedOf(work);
+
+    // Assert
+    assert.deepEqual(warned, noImport());
+  });
+}
+
+test("a Session in a worktree whose own CLAUDE.local.md alone has the import is warned of the main checkout's", async () => {
   // Arrange
   await sidecarSteering();
-  for (const [name, text] of Object.entries(chainOf(6))) await inSidecar(name, text);
+  await rename(join(work, "CLAUDE.local.md"), join(nested, "CLAUDE.local.md"));
+
+  // Act
+  const warned = await warnedOf(nested);
+
+  // Assert
+  assert.deepEqual(warned, noImport());
+});
+
+test("a Session whose import was refused is warned, and told how to approve it", async () => {
+  // Arrange
+  await sidecarSteering();
+  await approval(false);
+
+  // Act
+  const warned = await warnedOf(work);
+
+  // Assert
+  assert.deepEqual(warned, notApproved());
+});
+
+test("a Session in a worktree approved for the worktree alone is warned, and told how to approve the import", async () => {
+  // Arrange
+  await sidecarSteering();
+  await approval(true, { checkout: nested });
+
+  // Act
+  const warned = await warnedOf(nested);
+
+  // Assert
+  assert.deepEqual(warned, notApproved());
+});
+
+const entryOf = (entry) => JSON.stringify({ projects: { [shown(work)]: entry } });
+
+for (const [name, held] of [
+  ["is empty", () => ""],
+  ["is cut short", () => '{"projects": '],
+  ["holds a list", () => "[]"],
+  ["holds null", () => "null"],
+  ["has no projects", () => "{}"],
+  ["has no entry for the main checkout", () => '{"projects": {}}'],
+  ["has a null entry", () => entryOf(null)],
+  ["has an entry with no approval", () => entryOf({})],
+  ["has an approval that is not a boolean", () => entryOf({ hasClaudeMdExternalIncludesApproved: "true" })],
+  ["is not UTF-8", () => Buffer.concat([
+    Buffer.from(entryOf({ hasClaudeMdExternalIncludesApproved: true }).slice(0, -1) + ',"name":"'),
+    Buffer.from([0xff]),
+    Buffer.from('"}'),
+  ])],
+]) {
+  test(`a Session whose Claude Code user file ${name} is warned that the import is not approved`, async () => {
+    // Arrange
+    await sidecarSteering();
+    await userFile(held());
+
+    // Act
+    const warned = await warnedOf(work);
+
+    // Assert
+    assert.deepEqual(warned, notApproved());
+  });
+}
+
+test("a Session with no Claude Code user file is warned that the import is not approved", async () => {
+  // Arrange
+  await sidecarSteering();
+  await rm(join(config, ".claude.json"));
+
+  // Act
+  const warned = await warnedOf(work);
+
+  // Assert
+  assert.deepEqual(warned, notApproved());
+});
+
+test("a Session with no config folder named reads the approval from the home folder", async () => {
+  // Arrange
+  await sidecarSteering();
+  await approval(false);
+  const home = join(temp, "home");
+  await approval(true, { folder: home });
+
+  // Act
+  const warned = await warnedOf(work, { CLAUDE_CONFIG_DIR: "", HOME: home, USERPROFILE: home });
+
+  // Assert
+  assert.deepEqual(warned, { toPerson: undefined, toModel: "" });
+});
+
+for (const [name, change] of [
+  ["whose import is approved", async () => {}],
+  ["with no import and no approval", async () => {
+    await rm(join(work, "CLAUDE.local.md"));
+    await approval(false);
+  }],
+]) {
+  test(`a Session in a worktree outside the main checkout, ${name}, is warned where to make the worktree`, async () => {
+    // Arrange
+    await sidecarSteering();
+    await change();
+    const outside = join(temp, "work-outside");
+    git(work, "worktree", "add", "--quiet", "-b", "outside", outside);
+
+    // Act
+    const warned = await warnedOf(outside);
+
+    // Assert
+    assert.deepEqual(warned, toBoth(
+      `WARNING: the team's rules did not load, because this Session is in ${shown(outside)}, outside the main checkout. ` +
+      `Make the worktree inside ${shown(work)}/.claude/worktrees/ and start the Session there.`));
+  });
+}
+
+test("a Session in a folder below the main checkout whose rules load is not warned", async () => {
+  // Arrange
+  await sidecarSteering();
+  const below = join(work, "src", "deep");
+  await mkdir(below, { recursive: true });
+
+  // Act
+  const warned = await warnedOf(below);
+
+  // Assert
+  assert.deepEqual(warned, { toPerson: undefined, toModel: "" });
+});
+
+test("a Session whose CLAUDE.local.md holds the import among notes that are not UTF-8 is not warned", async () => {
+  // Arrange
+  await sidecarSteering();
+  await writeFile(join(work, "CLAUDE.local.md"), Buffer.concat([
+    Buffer.from("# Caf"),
+    Buffer.from([0xe9]),
+    Buffer.from("\n\n@../work-skillworks/CLAUDE.md\n"),
+  ]));
+
+  // Act
+  const warned = await warnedOf(work);
+
+  // Assert
+  assert.deepEqual(warned, { toPerson: undefined, toModel: "" });
+});
+
+test("a Session whose Sidecar has a space in its path is not warned when the import escapes it", async () => {
+  // Arrange
+  const spaced = join(temp, "my shop");
+  execFileSync("git", ["init", "--quiet", spaced]);
+  await mkdir(join(temp, "my shop-skillworks", "docs", "skillworks"), { recursive: true });
+  await writeFile(join(temp, "my shop-skillworks", "docs", "skillworks", "loop.json"), "{}");
+  await writeFile(join(spaced, "CLAUDE.local.md"), "@../my\\ shop-skillworks/CLAUDE.md\r\n");
+  await approval(true, { checkout: spaced });
+
+  // Act
+  const warned = await warnedOf(spaced);
+
+  // Assert
+  assert.deepEqual(warned, { toPerson: undefined, toModel: "" });
+});
+
+test("a Session whose rules did not load leaves CLAUDE.local.md and Claude Code's user file as they were", async () => {
+  // Arrange
+  await sidecarSteering();
+  await writeFile(join(work, "CLAUDE.local.md"), "# My own notes\n");
+  await approval(false);
+  const held = () => Promise.all([join(work, "CLAUDE.local.md"), join(config, ".claude.json")]
+    .map((path) => readFile(path, "utf8")));
+  const before = await held();
+
+  // Act
+  await start(work);
+
+  // Assert
+  assert.deepEqual(await held(), before);
+});
+
+test("a Session whose rules did not load gets none of them from the hook", async () => {
+  // Arrange
+  await sidecarSteering();
+  await approval(false);
 
   // Act
   const context = await contextFor(work);
 
   // Assert
-  assert.deepEqual([context.includes("Link 5 of the chain."), context.includes("Link 6 of the chain.")], [true, false], context);
+  assert.doesNotMatch(context, /The team's rules\n|No source file uses a word that lost/);
 });
 
 test("a Session started with no loop.json in the Sidecar gets nothing from the hook", async () => {
@@ -231,9 +462,14 @@ async function steeringRepo(files = TEAM_STEERING) {
   await commitAll(TEAMMATE(), files);
   git(TEAMMATE(), "push", "--quiet", "-u", "origin", "main");
   clone(STEERING_REPO(), sidecar);
+  await rulesLoad();
 }
 
-// The machine's own autocrlf would turn the rules' line ends, and the context shows them as they sit.
+function wordsOnDisk() {
+  return readFile(join(sidecar, "docs/skillworks/rules/words.md"), "utf8");
+}
+
+// The machine's own autocrlf would turn the rules' line ends, and a test reads them back as they were pushed.
 function clone(from, to) {
   execFileSync("git", ["clone", "--quiet", "-c", "core.autocrlf=false", from, to], { stdio: "ignore" });
 }
@@ -245,16 +481,16 @@ async function teammatePushes(files) {
 
 const NEWER_WORDS = { "docs/skillworks/rules/words.md": "# Words\n\nThe second version of the words.\n" };
 
-test("a Session started under Sidecar Steering with a Steering repo loads the rules a teammate pushed", async () => {
+test("a Session started under Sidecar Steering with a Steering repo brings the rules a teammate pushed to disk", async () => {
   // Arrange
   await steeringRepo();
   await teammatePushes(NEWER_WORDS);
 
   // Act
-  const context = await contextFor(work);
+  await contextFor(work);
 
   // Assert
-  assert.match(context, /The second version of the words\./);
+  assert.equal(await wordsOnDisk(), NEWER_WORDS["docs/skillworks/rules/words.md"]);
 });
 
 const PULL_WARNING = /WARNING: the pull of the Steering repo into the Sidecar [^\n]+\. The Steering files on disk are read\./g;
@@ -263,7 +499,7 @@ function warningsIn(context) {
   return context.match(PULL_WARNING) ?? [];
 }
 
-test("a Session whose Steering repo is gone is warned once and loads the rules on disk", async () => {
+test("a Session whose Steering repo is gone is warned once and keeps the rules on disk", async () => {
   // Arrange
   await steeringRepo();
   await rm(STEERING_REPO(), { recursive: true, force: true });
@@ -272,10 +508,11 @@ test("a Session whose Steering repo is gone is warned once and loads the rules o
   const context = await contextFor(work);
 
   // Assert
-  assert.deepEqual([warningsIn(context).length, /The first version of the words\./.test(context)], [1, true], context);
+  assert.deepEqual([warningsIn(context).length, await wordsOnDisk()],
+    [1, TEAM_STEERING["docs/skillworks/rules/words.md"]], context);
 });
 
-test("a Session whose uncommitted edit the pull would overwrite is warned and loads the edit", async () => {
+test("a Session whose uncommitted edit the pull would overwrite is warned and keeps the edit", async () => {
   // Arrange
   await steeringRepo();
   await teammatePushes(NEWER_WORDS);
@@ -285,10 +522,10 @@ test("a Session whose uncommitted edit the pull would overwrite is warned and lo
   const context = await contextFor(work);
 
   // Assert
-  assert.deepEqual([warningsIn(context).length, /My own edit of the words\./.test(context)], [1, true], context);
+  assert.deepEqual([warningsIn(context).length, await wordsOnDisk()], [1, "# Words\n\nMy own edit of the words.\n"], context);
 });
 
-test("a Session whose Sidecar has no remote loads its rules and says nothing of a pull", async () => {
+test("a Session whose Sidecar has no remote says nothing of a pull", async () => {
   // Arrange
   await sidecarSteering();
   execFileSync("git", ["init", "--quiet", sidecar]);
@@ -297,7 +534,7 @@ test("a Session whose Sidecar has no remote loads its rules and says nothing of 
   const context = await contextFor(work);
 
   // Assert
-  assert.deepEqual([/pull/i.test(context), /No source file uses a word that lost\./.test(context)], [false, true], context);
+  assert.doesNotMatch(context, /pull/i);
 });
 
 test("a Session whose Sidecar is a plain folder below a repo with a remote says nothing of a pull", async () => {
@@ -310,7 +547,7 @@ test("a Session whose Sidecar is a plain folder below a repo with a remote says 
   const context = await contextFor(work);
 
   // Assert
-  assert.deepEqual([/pull/i.test(context), /No source file uses a word that lost\./.test(context)], [false, true], context);
+  assert.doesNotMatch(context, /pull/i);
 });
 
 // It takes git's connection and never answers it, so only the pull's limit can end the pull.
@@ -464,14 +701,14 @@ test("a pull that leaves the team's shared settings as they were leaves the loca
   assert.deepEqual([await readFile(LOCAL_SETTINGS(), "utf8"), /settings/i.test(context)], [before, false], context);
 });
 
-test("a loop Session, given the driver's mark, loads the rules on disk and does not pull", async () => {
+test("a loop Session, given the driver's mark, keeps the rules on disk and does not pull", async () => {
   // Arrange
   await steeringRepo();
   await teammatePushes(NEWER_WORDS);
 
   // Act
-  const context = await contextFor(work, { SKILLWORKS_LOOP_SESSION: "1" });
+  await contextFor(work, { SKILLWORKS_LOOP_SESSION: "1" });
 
   // Assert
-  assert.match(context, /The first version of the words\./);
+  assert.equal(await wordsOnDisk(), TEAM_STEERING["docs/skillworks/rules/words.md"]);
 });

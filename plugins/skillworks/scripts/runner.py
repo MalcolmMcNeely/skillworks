@@ -72,9 +72,6 @@ GIVEN_EVERY_SESSION = [
 
 SIDECAR_SETTINGS = ".claude/settings.json"
 
-# Claude Code loads no CLAUDE.md from a folder given with --add-dir unless this is set.
-ADDED_FOLDER_RULES = "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD"
-
 
 # On Windows the local settings file does not reach a worktree, so the Sidecar's is named outright.
 def given_every_session(sidecar_steering=None):
@@ -100,8 +97,6 @@ def session_changes(trailer=None, sidecar_steering=None):
         TICKET_VARIABLE: None if sidecar_steering is not None else trailer,
         LOOP_SESSION_VARIABLE: "1",
     }
-    if sidecar_steering is not None:
-        changes[ADDED_FOLDER_RULES] = "1"
     parent = os.environ.get("CLAUDE_CODE_SESSION_ID")
     if not parent:
         return changes

@@ -17,7 +17,7 @@ HOW_TO = "Name a step to see the Steering it reads: show-steering <step>\n"
 
 STEP_MAP = "https://github.com/MalcolmMcNeely/skillworks/blob/main/docs/usage/the-loop/step-map.md"
 
-# The Sidecar hook follows imports this many hops deep, as Claude Code does, so the two walks agree.
+# Claude Code follows imports this many hops deep, so a file nested past it reaches no step.
 IMPORT_HOPS = 5
 
 # Claude Code reads an import with this pattern, so the two agree on what loads.

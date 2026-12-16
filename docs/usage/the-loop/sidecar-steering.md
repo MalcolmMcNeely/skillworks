@@ -61,6 +61,24 @@ Claude Code does not ask again after a refusal. To approve the import then:
 Were you already under Sidecar Steering before setup wrote this import? Then run
 `/skillworks:skillworks-setup` once more and approve the import.
 
+## When the rules do not load
+
+Claude Code loads the team's rules, through the import in `CLAUDE.local.md`. The Plugin's SessionStart
+hook sends no rule. It [pulls the Steering repo](#when-a-session-pulls), says where the Sidecar is, and
+warns when the rules cannot load. You and Claude both get the warning, and the Session still starts:
+
+| The warning says | What to do |
+|---|---|
+| `CLAUDE.local.md` has no import of the Sidecar's `CLAUDE.md` | Run `/skillworks:skillworks-setup` again. |
+| The import is not approved | [Approve the import](#approve-the-import). |
+| The Session is outside the checkout you cloned | Make the worktree inside `.claude/worktrees/` in the checkout you cloned, and start the Session there. |
+
+A worktree outside the checkout you cloned gets no rules, because Claude Code looks for
+`CLAUDE.local.md` only in the folders above a Session. A worktree inside it reads the same file and needs
+the same one approval. The loop makes its worktrees inside it.
+
+The hook never writes the import or the approval. After you fix the cause, start a new Session.
+
 ## Share the Steering through a Steering repo
 
 A team shares its Steering through a Steering repo: a git repo that holds the whole Steering of one
@@ -117,10 +135,10 @@ A Sidecar that already has a remote is used as it is.
 
 ### When a Session pulls
 
-Each Session you start pulls the Steering repo once, before it loads the rules. The SessionStart hook
-runs one fast-forward-only pull in the Sidecar, and only then reads the Sidecar's `CLAUDE.md` and its
-imports. So every text in the Session comes from one commit. `/skillworks:grill`,
-`/skillworks:implement` and a plain Session all get the newest Steering.
+Each Session you start pulls the Steering repo once. The SessionStart hook runs one fast-forward-only
+pull in the Sidecar. Claude Code reads the instruction files again after the hook ends, so the rules the
+pull brought reach that same Session. So every text in the Session comes from one commit.
+`/skillworks:grill`, `/skillworks:implement` and a plain Session all get the newest Steering.
 
 A Sidecar with no remote is not pulled, and the Session says nothing about a pull.
 

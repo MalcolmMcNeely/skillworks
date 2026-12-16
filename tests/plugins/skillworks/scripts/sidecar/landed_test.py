@@ -407,10 +407,10 @@ def given_after(call, flag):
 def what_a_session_is_given(steered, call):
     return (Path(given_after(call, "--add-dir") or "") == steered.sidecar,
             Path(given_after(call, "--settings") or "") == steered.sidecar / SIDECAR_SETTINGS,
-            (call.env or {}).get("CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD"))
+            "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD" in (call.env or {}))
 
 
-def test_under_sidecar_steering_every_session_gets_the_sidecar_its_claude_md_and_its_settings(
+def test_under_sidecar_steering_every_session_gets_the_sidecar_and_its_settings_and_no_second_route_to_the_rules(
         steered):
     given_sidecar_settings(steered)
     given_tickets_that_land(steered, (1, ("one.txt",)), trailer=False)
@@ -419,10 +419,10 @@ def test_under_sidecar_steering_every_session_gets_the_sidecar_its_claude_md_and
 
     started = sessions_started(steered)
     assert started
-    assert {what_a_session_is_given(steered, call) for call in started} == {(True, True, "1")}
+    assert {what_a_session_is_given(steered, call) for call in started} == {(True, True, False)}
 
 
-def test_under_sidecar_steering_the_conflict_session_gets_the_sidecar_its_claude_md_and_its_settings(
+def test_under_sidecar_steering_the_conflict_session_gets_the_sidecar_and_its_settings_and_no_second_route_to_the_rules(
         steered):
     given_sidecar_settings(steered)
     sessions = given_tickets_that_land(steered, (1, ("one.txt",)), (2, ("one.txt",)))
@@ -432,7 +432,7 @@ def test_under_sidecar_steering_the_conflict_session_gets_the_sidecar_its_claude
 
     [resolving] = [call for call in sessions_started(steered)
                    if call.stdin and call.stdin.startswith("/skillworks:resolve-conflict")]
-    assert what_a_session_is_given(steered, resolving) == (True, True, "1")
+    assert what_a_session_is_given(steered, resolving) == (True, True, False)
 
 
 def test_under_sidecar_steering_no_session_is_handed_a_ticket_for_the_hook(steered):

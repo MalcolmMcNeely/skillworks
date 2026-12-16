@@ -1,13 +1,10 @@
 import io
-import json
 import os
-import re
-import subprocess
 from pathlib import Path
 
 import pytest
 
-from conftest import PLUGIN, Ran, Repo, launch
+from conftest import Ran, Repo, launch
 from runner import Subprocess
 from steering import show_steering
 
@@ -580,21 +577,12 @@ def test_path_with_no_matching_rule_says_so_and_exits_with_0(repo, home):
     )), ran.err
 
 
-def hook_files(where):
-    payload = {"cwd": str(where), "session_id": "hook-session", "hook_event_name": "SessionStart", "source": "startup"}
-    done = subprocess.run(
-        ["node", (PLUGIN / "scripts" / "hooks" / "session-steering.mjs").as_posix()],
-        input=json.dumps(payload), capture_output=True, encoding="utf-8")
-    context = json.loads(done.stdout)["hookSpecificOutput"]["additionalContext"]
-    return re.findall(r"^## (\S+)$", context, re.MULTILINE)
-
-
 def always_files_shown(out, label):
     return [line.split()[-1] for line in file_list(out).splitlines()
             if line.startswith("  always     [{}]".format(label)) and not line.endswith("missing")]
 
 
-def test_the_always_walk_finds_the_same_sidecar_files_as_the_sidecar_hook(repo, home):
+def test_the_always_walk_follows_the_sidecars_imports_outside_code_once_each_and_five_hops_deep(repo, home):
     sidecar = repo.work.parent / "work-skillworks"
     write(sidecar, "docs/skillworks/loop.json", '{"tracker": "files", "target-branch": "pr"}\n')
     write(sidecar, "CLAUDE.md", "# Team\n\n@docs/a.md\n  @docs/b.md  \n@docs/gone.md\n@l1.md\n")
@@ -607,8 +595,8 @@ def test_the_always_walk_finds_the_same_sidecar_files_as_the_sidecar_hook(repo, 
 
     ran = show("gate", where=repo.work, home=home)
 
-    shown = always_files_shown(ran.out, "Sidecar")
-    assert (shown[:1], shown) == (["CLAUDE.md"], hook_files(repo.work)), ran.err
+    assert always_files_shown(ran.out, "Sidecar") == [
+        "CLAUDE.md", "docs/a.md", "docs/b.md", "docs/c.md", "l1.md", "l2.md", "l3.md", "l4.md", "l5.md"], ran.err
 
 
 def test_a_folder_outside_a_git_repository_is_turned_down(tmp_path):
