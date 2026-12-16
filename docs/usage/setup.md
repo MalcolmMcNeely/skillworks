@@ -118,7 +118,8 @@ Setup runs these steps on the branch you are on.
    `gh` and creates no label. If a check fails, setup stops there. The `CLAUDE.md` block from step 4
    is safe to leave: fix the fault and run setup again. Setup runs it as `skillworks-preflight --setup`,
    which skips the checks of the Plugin's pin, because step 6 writes the Marketplace and installs the
-   Plugin.
+   Plugin. Under Sidecar Steering it also checks the import in `CLAUDE.local.md`. A missing import stops
+   setup. An import you have not yet approved does not: setup names the approval as the step left.
 6. **Write the settings.** Setup writes the Marketplace, the Plugin, the allowlist,
    `"autoMemoryEnabled": false` and the prompt cache keys into `.claude/settings.json`. Then
    `set-co-authored-by` writes your answer on the credit for Claude into `co-authored-by` in

@@ -18,8 +18,8 @@ import seed_steering
 import spec_loop
 import ticket_worktree
 from clock.held_clock import HeldClock
-from conftest import (ROOT, SCRIPTS, Ran, RecordingRunner, Repo, check, git, launch,
-                      no_wait, project_suite, write_loop, write_steering, write_suite)
+from conftest import (ROOT, SCRIPTS, Ran, RecordingRunner, Repo, check, git, given_the_sidecars_rules_load, launch,
+                      no_wait, project_suite, write_approval, write_loop, write_steering, write_suite)
 from output.streams import speaking_any_character
 from runner import Subprocess, plugin_read_rule
 from suite import Suite
@@ -7975,6 +7975,7 @@ class SteeringRepo:
             held["steering-pull-seconds"] = limit
             path.write_text(json.dumps(held), encoding="utf-8", newline="\n")
         write_steering(self.sidecar)
+        given_the_sidecars_rules_load(self.repo.work, self.repo.root / "claude")
         git(self.sidecar, "add", "-A")
         git(self.sidecar, "commit", "--quiet", "-m", "The team's Steering")
         git(self.sidecar, "push", "--quiet", "origin", "main")
@@ -8103,8 +8104,39 @@ def given_a_plain_sidecar_below_a_git_repo(loop):
     (loop.repo.work / "docs" / "skillworks" / "loop.json").unlink()
     write_loop(sidecar, loop.repo.target)
     write_steering(sidecar)
+    given_the_sidecars_rules_load(loop.repo.work, loop.repo.root / "claude")
     git(loop.repo.root, "init", "--quiet", "--initial-branch=main")
     return sidecar
+
+
+@pytest.mark.parametrize("flags", [(), ("--dry-run",)])
+def test_a_run_whose_main_checkout_has_no_import_stops_before_any_ticket_and_says_to_run_setup(loop, flags):
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    given_a_plain_sidecar_below_a_git_repo(loop)
+    (loop.repo.work / "CLAUDE.local.md").unlink()
+
+    ran = loop.run(SPEC, *flags)
+
+    assert (ran.status, "START" in ran.out, "DRY" in ran.out) == (1, False, False), said(ran)
+    assert ("ABORT {}/CLAUDE.local.md has no import of the Sidecar's CLAUDE.md, so the team's rules do not load into "
+            "a session. Run /skillworks:skillworks-setup again to write the import."
+            .format(loop.repo.work.as_posix())) in said(ran)
+
+
+@pytest.mark.parametrize("flags", [(), ("--dry-run",)])
+def test_a_run_whose_import_is_not_approved_stops_before_any_ticket_and_says_how_to_approve_it(loop, flags):
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    given_a_plain_sidecar_below_a_git_repo(loop)
+    user_file = write_approval(loop.repo.root / "claude", loop.repo.work, approved=False)
+
+    ran = loop.run(SPEC, *flags)
+
+    assert (ran.status, "START" in ran.out, "DRY" in ran.out) == (1, False, False), said(ran)
+    assert ("ABORT the import of the Sidecar's CLAUDE.md in {0}/CLAUDE.local.md is not approved, so the team's rules "
+            "do not load into a session. Start `claude` in {0} and approve the external import. After a refusal "
+            "Claude Code does not ask again. Then, with Claude Code closed, set hasClaudeMdExternalIncludesApproved "
+            "to true by hand in {1}, in the entry \"{0}\" under \"projects\"."
+            .format(loop.repo.work.as_posix(), user_file.as_posix())) in said(ran)
 
 
 def test_a_run_whose_sidecar_is_a_plain_folder_writes_no_steering_commit(loop):

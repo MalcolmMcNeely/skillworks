@@ -11,7 +11,8 @@ import pytest
 import land_ticket
 import spec_loop
 from clock.held_clock import HeldClock
-from conftest import Ran, RecordingRunner, Repo, git, project_suite, write_steering, write_suite
+from conftest import (Ran, RecordingRunner, Repo, git, given_the_sidecars_rules_load, project_suite, write_steering,
+                      write_suite)
 from runner import Subprocess
 from sidecar.landed import LIST, Landed
 from sidecar.locator import sidecar_of
@@ -105,6 +106,7 @@ def steered(tmp_path, monkeypatch):
     held = Steered(repo, RecordingRunner())
     write_loop(held.sidecar)
     write_steering(held.sidecar)
+    given_the_sidecars_rules_load(repo.work, tmp_path / "claude")
     return held
 
 

@@ -11,7 +11,10 @@ from configuration.plugin_pin import check_plugin_pin
 from layers.layers import repo_steering_of
 from output.streams import speaking_any_character
 from runner import Subprocess
+from sidecar.local_import import LOCAL_INSTRUCTIONS_FILE
+from sidecar.locator import main_checkout_of
 from sidecar.pull import MOST_PULL_SECONDS, PULL_SECONDS_KEY, is_pull_limit
+from sidecar.rules_load import missing_approval, missing_sidecar_import
 from steering.adr_folder import adr_folder
 from steering.rule_imports import RULES_FOLDER, missing_import
 from steering.target_branch import LOOP_FILE, PR_MODE, settings, target_setting, tracker_setting
@@ -81,7 +84,7 @@ class Preflight:
         self.check_rule_imports()
         self.tracker = tracker_setting(self.top)
         self.target = target_setting(self.top)
-        self.check_sidecar_steering()
+        self.check_sidecar_steering(in_setup)
         self.check_pull_seconds()
         ok(self.out, "adr-folder " + adr_folder(self.top))
         self.check_claude()
@@ -114,7 +117,7 @@ class Preflight:
             raise refusal(missing)
         ok(self.out, "CLAUDE.md imports every rule in " + RULES_FOLDER)
 
-    def check_sidecar_steering(self):
+    def check_sidecar_steering(self, in_setup):
         self.sidecar = sidecar = self.repo_steering.sidecar.root if self.repo_steering.sidecar else None
         if sidecar is None:
             return
@@ -129,6 +132,21 @@ class Preflight:
                                          "Skillworks, so write \"tracker\": \"files\" in the Sidecar's {}.")
                           .format(self.tracker, LOOP_FILE))
         ok(self.out, "Sidecar Steering, from " + sidecar.as_posix())
+        self.check_rules_load(main_checkout_of(self.runner, self.top), in_setup)
+
+    def check_rules_load(self, main_checkout, in_setup):
+        unimported = missing_sidecar_import(main_checkout, self.sidecar)
+        if unimported:
+            raise refusal(unimported)
+        unapproved = missing_approval(main_checkout)
+        if unapproved is None:
+            ok(self.out, "{} imports the Sidecar's CLAUDE.md, and the import is approved".format(
+                LOCAL_INSTRUCTIONS_FILE))
+        elif in_setup:
+            # The developer can approve only an import setup has already written, so setup cannot wait for it.
+            warn(self.out, "one step is left to take: " + unapproved)
+        else:
+            raise refusal(unapproved)
 
     # A missing limit means 30, so a team that never set one is never stopped.
     def check_pull_seconds(self):

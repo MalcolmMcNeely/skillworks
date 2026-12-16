@@ -66,6 +66,7 @@ from seed_steering import missing_steering
 from sidecar.landed import Landed
 from sidecar.locator import main_checkout_of
 from sidecar.pull import pull_steering
+from sidecar.rules_load import missing_approval, missing_sidecar_import
 from sidecar.sidecar_git import head_commit
 from steering.adr_folder import missing_adr_folder
 from steering.steering_file import LOOP_FILE, STEERING_FOLDER, sidecar_steering, steering_root
@@ -1193,7 +1194,8 @@ class Loop:
         self.pr_mode = in_pr_mode(self.root)
         if not self.runner.found("claude"):
             raise stop("ABORT claude is not on PATH")
-        missing = missing_steering(self.root) or missing_import(self.root) or missing_adr_folder(self.root)
+        missing = (missing_steering(self.root) or missing_import(self.root) or missing_adr_folder(self.root)
+                   or self.missing_rules_load())
         if missing:
             raise stop("ABORT " + missing)
         self.check_the_pin()
@@ -1209,6 +1211,14 @@ class Loop:
             raise stop("ABORT spec {} is {}. The loop needs it open.".format(self.spec_named(), state))
 
         self.read_spec_tickets()
+
+    # The loop's worktrees sit inside the main checkout, so its import and its approval serve every Session.
+    def missing_rules_load(self):
+        sidecar = sidecar_steering(self.root)
+        if sidecar is None:
+            return None
+        main_checkout = main_checkout_of(self.runner, self.root)
+        return missing_sidecar_import(main_checkout, sidecar) or missing_approval(main_checkout)
 
     # Every Session the loop starts loads the installed Plugin, so one at the wrong commit would spend the spec.
     def check_the_pin(self):

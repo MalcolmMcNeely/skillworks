@@ -176,6 +176,33 @@ rule and the line to add. It is the same check, and the same words, as setup's p
 ABORT docs/skillworks/rules/words.md has no import in CLAUDE.md, so it does not load into a session. Add this line to CLAUDE.md: @docs/skillworks/rules/words.md
 ```
 
+**A missing import of the Sidecar's `CLAUDE.md`.** Under [Sidecar Steering](sidecar-steering.md),
+Claude Code loads the team's rules through one import in `CLAUDE.local.md`, in the checkout you cloned.
+Before any ticket, and before a dry run prints its plan, the script checks that the import is there.
+Without it, or with no `CLAUDE.local.md` at all, no step would get the rules, so the loop stops. The
+fix is to run `/skillworks:skillworks-setup` again, which writes the import. A run started in a worktree
+reads the same file in the checkout you cloned. `skillworks-preflight` stops the same way, in setup too,
+with `FAIL` in place of `ABORT`:
+
+```
+ABORT C:/code/shop/CLAUDE.local.md has no import of the Sidecar's CLAUDE.md, so the team's rules do not load into a session. Run /skillworks:skillworks-setup again to write the import.
+```
+
+**An import that is not approved.** Claude Code skips that import until you approve it, so the script
+checks the approval next. It reads the approval from Claude Code's own user file, and never writes it. A
+user file that is missing or cannot be read counts as not approved. The fix is to start `claude` in the
+checkout you cloned and approve the external import. After a refusal Claude Code does not ask again, so
+the line also says how to approve it by hand. [Approve the import](sidecar-steering.md#approve-the-import)
+gives each step:
+
+```
+ABORT the import of the Sidecar's CLAUDE.md in C:/code/shop/CLAUDE.local.md is not approved, so the team's rules do not load into a session. Start `claude` in C:/code/shop and approve the external import. After a refusal Claude Code does not ask again. Then, with Claude Code closed, set hasClaudeMdExternalIncludesApproved to true by hand in C:/Users/you/.claude.json, in the entry "C:/code/shop" under "projects".
+```
+
+`skillworks-preflight` stops the same way, with `FAIL` in place of `ABORT`. Setup's own preflight does
+not stop here, because you can approve the import only after setup writes it. It prints the same words on
+a `warn` line, as the one step left to take.
+
 **A missing Steering file.** Before any ticket, and before a dry run prints its plan, the script checks
 that each file setup seeds is in the repo. It reads the same list of files that setup writes from, so
 a Seed that a newer Plugin adds is checked too. A step that needs a missing file would stop in the

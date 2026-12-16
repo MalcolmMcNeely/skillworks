@@ -7,7 +7,7 @@ import shutil
 
 import pytest
 
-from conftest import Ran, Repo, git, launch, run
+from conftest import Ran, Repo, git, given_the_sidecars_rules_load, launch, run, write_approval
 from preflight import main
 
 WARNING = "autoMemoryEnabled is not false in .claude/settings.json"
@@ -39,6 +39,7 @@ class Work:
         self.root = root
         self.runner = runner
         self.repo = root / "work"
+        self.config = root / "claude-config"
         run(["git", "init", "--quiet", "--initial-branch=main", self.repo.as_posix()])
         git(self.repo, "remote", "add", "origin", "https://github.com/owner/repo.git")
         self.plugins = []
@@ -139,8 +140,10 @@ class Work:
 
 
 @pytest.fixture
-def work(tmp_path, runner):
-    return Work(tmp_path, runner)
+def work(tmp_path, runner, monkeypatch):
+    made = Work(tmp_path, runner)
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", made.config.as_posix())
+    return made
 
 
 def preflight(work, *args, where=None):
@@ -757,6 +760,7 @@ def sidecar_steering(work, branch, tracker):
     shutil.move(steering, held)
     (held / "loop.json").write_text(json.dumps({"tracker": tracker, "target-branch": branch}) + "\n",
                                     encoding="utf-8", newline="\n")
+    given_the_sidecars_rules_load(work.repo, work.config)
 
 
 def test_under_sidecar_steering_a_target_branch_that_is_not_pr_fails_and_says_why(work):
@@ -795,6 +799,162 @@ def test_under_sidecar_steering_pr_mode_with_the_files_tracker_passes_on_the_sid
 
     assert ran.status == 0, said(ran)
     assert "ok    target-branch pr, each reviewed into main" in ran.out
+
+
+@pytest.mark.parametrize("held", [None, "# My own notes\n\nSee @../work-skillworks/CLAUDE.md for more.\n"])
+@pytest.mark.parametrize("flag", [(), ("--setup",)])
+def test_under_sidecar_steering_a_missing_import_fails_and_says_to_run_setup_again(work, held, flag):
+    under_sidecar_steering(work)
+    path = work.repo / "CLAUDE.local.md"
+    if held is None:
+        path.unlink(missing_ok=True)
+    else:
+        path.write_text(held, encoding="utf-8", newline="\n")
+
+    ran = preflight(work, *flag)
+
+    assert ran.status == 1, said(ran)
+    assert ran.err == ("FAIL  {} has no import of the Sidecar's CLAUDE.md, so the team's rules do not load into a "
+                       "session. Run /skillworks:skillworks-setup again to write the import.\n"
+                       .format(path.as_posix()))
+
+
+def not_approved(work, user_file):
+    main = work.repo.as_posix()
+    return ("the import of the Sidecar's CLAUDE.md in {0}/CLAUDE.local.md is not approved, so the team's rules do "
+            "not load into a session. Start `claude` in {0} and approve the external import. After a refusal Claude "
+            "Code does not ask again. Then, with Claude Code closed, set hasClaudeMdExternalIncludesApproved to true "
+            "by hand in {1}, in the entry \"{0}\" under \"projects\".\n".format(main, user_file.as_posix()))
+
+
+def test_under_sidecar_steering_a_refused_import_fails_and_says_how_to_approve_it(work):
+    under_sidecar_steering(work)
+    user_file = write_approval(work.config, work.repo, approved=False)
+
+    ran = preflight(work)
+
+    assert ran.status == 1, said(ran)
+    assert ran.err == "FAIL  " + not_approved(work, user_file)
+
+
+def project_entry(work, entry):
+    return json.dumps({"projects": {work.repo.as_posix(): entry}})
+
+
+@pytest.mark.parametrize("held", [
+    lambda work: None,
+    lambda work: "",
+    lambda work: '{"projects": ',
+    lambda work: "[]",
+    lambda work: "{}",
+    lambda work: '{"projects": []}',
+    lambda work: '{"projects": {}}',
+    lambda work: project_entry(work, None),
+    lambda work: project_entry(work, {}),
+    lambda work: project_entry(work, {"hasClaudeMdExternalIncludesApproved": "true"}),
+    lambda work: b"\xff\xfe\x00",
+], ids=["no file", "empty", "cut short", "a list", "no projects", "projects is a list", "no entry", "a null entry",
+        "no key", "not a boolean", "not text"])
+def test_under_sidecar_steering_a_user_file_that_shows_no_approval_fails_as_not_approved(work, held):
+    under_sidecar_steering(work)
+    user_file = work.config / ".claude.json"
+    content = held(work)
+    if content is None:
+        user_file.unlink()
+    else:
+        user_file.write_bytes(content if isinstance(content, bytes) else content.encode("utf-8"))
+
+    ran = preflight(work)
+
+    assert ran.status == 1, said(ran)
+    assert ran.err == "FAIL  " + not_approved(work, user_file)
+
+
+def test_under_sidecar_steering_an_approved_import_passes(work):
+    under_sidecar_steering(work)
+
+    ran = preflight(work)
+
+    assert ran.status == 0, said(ran)
+    assert "ok    CLAUDE.local.md imports the Sidecar's CLAUDE.md, and the import is approved" in ran.out
+
+
+@pytest.mark.parametrize("approved", [True, False])
+@pytest.mark.parametrize("flag", [(), ("--setup",)])
+def test_under_sidecar_steering_the_user_file_stays_as_it_was(work, approved, flag):
+    under_sidecar_steering(work)
+    user_file = write_approval(work.config, work.repo, approved=approved)
+    before = user_file.read_bytes()
+
+    preflight(work, *flag)
+
+    assert user_file.read_bytes() == before
+
+
+def test_with_no_config_folder_named_the_approval_is_read_from_the_home_folder(work, monkeypatch):
+    under_sidecar_steering(work)
+    home = work.root / "home"
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    write_approval(home, work.repo)
+
+    ran = preflight(work)
+
+    assert ran.status == 0, said(ran)
+
+
+def linked_worktree(work):
+    tree = work.repo / ".claude" / "worktrees" / "side"
+    git(work.repo, "worktree", "add", "--quiet", "-b", "side", tree.as_posix())
+    return tree
+
+
+def test_in_a_worktree_the_main_checkouts_import_and_approval_are_the_ones_read(work):
+    under_sidecar_steering(work)
+
+    ran = preflight(work, where=linked_worktree(work))
+
+    assert ran.status == 0, said(ran)
+
+
+def test_in_a_worktree_the_worktrees_own_import_does_not_count(work):
+    under_sidecar_steering(work)
+    tree = linked_worktree(work)
+    shutil.move(work.repo / "CLAUDE.local.md", tree / "CLAUDE.local.md")
+
+    ran = preflight(work, where=tree)
+
+    assert ran.status == 1, said(ran)
+    assert "FAIL  {}/CLAUDE.local.md has no import".format(work.repo.as_posix()) in ran.err
+
+
+def test_in_a_worktree_an_approval_for_the_worktree_alone_fails_as_not_approved(work):
+    under_sidecar_steering(work)
+    tree = linked_worktree(work)
+    user_file = write_approval(work.config, tree)
+
+    ran = preflight(work, where=tree)
+
+    assert ran.status == 1, said(ran)
+    assert ran.err == "FAIL  " + not_approved(work, user_file)
+
+
+def test_setups_own_preflight_goes_on_with_no_approval_and_reports_it_as_the_step_left(work):
+    under_sidecar_steering(work)
+    user_file = write_approval(work.config, work.repo, approved=False)
+
+    ran = preflight(work, "--setup")
+
+    assert ran.status == 0, said(ran)
+    assert "warn  one step is left to take: " + not_approved(work, user_file) in ran.out
+
+
+def test_steering_in_the_repo_is_not_checked_for_an_import_or_an_approval(work):
+    ran = preflight(work)
+
+    assert ran.status == 0, said(ran)
+    assert "CLAUDE.local.md" not in said(ran)
 
 
 IN_BOTH = "both the repo and the Sidecar hold docs/skillworks/loop.json"

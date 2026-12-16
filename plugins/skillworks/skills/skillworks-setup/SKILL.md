@@ -199,6 +199,8 @@ Step 6 writes the Marketplace and installs the Plugin, so `--setup` skips the ch
 
 It reads the Tracker and the Target branch from `docs/skillworks/loop.json`, and checks that `CLAUDE.md` imports each rule in `docs/skillworks/rules/`. It warns, and does not fail, when another enabled plugin also forces an output style. Safe to run again.
 
+Under Sidecar Steering it also checks that `CLAUDE.local.md` in the main checkout imports the Sidecar's `CLAUDE.md`, and stops when the import is missing. When the developer has not approved the import, `--setup` goes on and prints a `warn` line that names the approval as the one step left. Go on too, and name that step in the report. Without `--setup`, a missing approval stops the preflight.
+
 With `github`, it checks `gh`, the login, that `origin` is GitHub, and the Target branch. A branch name must be on the remote and must take a direct push from this login. With `pr`, the default branch must be on the remote, and its protection does not matter. Then it creates the `ready-for-agent` label. It creates only what is missing and never overwrites an existing label.
 
 With `files`, it needs no `gh` and creates no label. It checks that `origin` exists and holds the Target branch, or with `pr`, the remote's default branch.

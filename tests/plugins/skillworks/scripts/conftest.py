@@ -151,6 +151,24 @@ def sidecar_steering(repo):
     return sidecar
 
 
+# Each case has its own Claude Code user file, so no case reads the developer's.
+def write_approval(config, main_checkout, approved=True):
+    user_file = Path(config) / ".claude.json"
+    user_file.parent.mkdir(parents=True, exist_ok=True)
+    user_file.write_text(json.dumps({"projects": {
+        Path(main_checkout).as_posix(): {"hasClaudeMdExternalIncludesApproved": approved}}}),
+        encoding="utf-8", newline="\n")
+    return user_file
+
+
+# A run under Sidecar Steering stops when Claude Code cannot load the Sidecar's rules.
+def given_the_sidecars_rules_load(main_checkout, config):
+    main_checkout = Path(main_checkout)
+    (main_checkout / "CLAUDE.local.md").write_text(
+        "@../{}-skillworks/CLAUDE.md\n".format(main_checkout.name), encoding="utf-8", newline="\n")
+    write_approval(config, main_checkout)
+
+
 # The loop stops before any ticket in a repo setup has not seeded, so a case starts in one it has.
 def write_steering(top):
     for name, place in PLACES.items():
