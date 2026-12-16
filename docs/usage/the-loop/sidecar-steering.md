@@ -34,12 +34,32 @@ team that does not use Skillworks. Answer yes. Setup then writes:
 - The Sidecar's `CLAUDE.md`, with the `## Agent skills` block and its imports.
 - The Sidecar's `.claude/settings.json`, which the loop hands to every Session, and the same settings
   in `.claude/settings.local.json` in the checkout you cloned, for the sessions you start yourself.
-- The working folders and `.claude/settings.local.json` in your repo's git exclude file,
-  `.git/info/exclude`, and never in `.gitignore`.
+- One import of the Sidecar's `CLAUDE.md` in `CLAUDE.local.md`, in the checkout you cloned. Setup makes
+  the file when there is none, and keeps all you wrote in one that is there.
+- The working folders, `.claude/settings.local.json` and `CLAUDE.local.md` in your repo's git exclude
+  file, `.git/info/exclude`, and never in `.gitignore`. So git never shows them.
 - A `.gitignore` in the Sidecar that ignores `.specs/` and `landed-commits.tsv`, so a push of the
   Sidecar sends only Steering. An older Sidecar gets it the next time setup runs.
 
 The repo's tracked files never change. [Setup](../setup.md#sidecar-steering) says more.
+
+## Approve the import
+
+The Sidecar sits outside your repo, so Claude Code loads the import in `CLAUDE.local.md` only after you
+approve it. After setup, start `claude` in the checkout you cloned, and approve the external import when
+Claude Code asks. You approve it once for each repo. Setup never approves it for you.
+
+Claude Code does not ask again after a refusal. To approve the import then:
+
+1. Close every running Claude Code. It writes its user file while it runs, so it can undo your edit.
+2. With Claude Code closed, open its user file: `.claude.json` in your home folder, or in the folder
+   `CLAUDE_CONFIG_DIR` names when you set that.
+3. Under `projects`, find the entry for the checkout you cloned. Its key is the checkout's path with
+   forward slashes, such as `C:/Projects/shop`.
+4. In that entry, set `hasClaudeMdExternalIncludesApproved` to `true`.
+
+Were you already under Sidecar Steering before setup wrote this import? Then run
+`/skillworks:skillworks-setup` once more and approve the import.
 
 ## Share the Steering through a Steering repo
 
@@ -90,7 +110,8 @@ merges two Steerings by guess. Move your local Sidecar away, and run setup again
 A new member needs one setup run and the Steering repo's URL. With no Sidecar on disk, run
 `/skillworks:skillworks-setup`, answer yes to Sidecar Steering, and give the URL. Setup clones the
 Steering repo as the Sidecar. It writes none of the team's Steering: it writes only your repo's git
-exclude lines and `.claude/settings.local.json`, from the team's settings.
+exclude lines, the import in `CLAUDE.local.md`, and `.claude/settings.local.json`, from the team's
+settings. Then [approve the import](#approve-the-import).
 
 A Sidecar that already has a remote is used as it is.
 

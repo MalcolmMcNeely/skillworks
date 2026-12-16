@@ -11,7 +11,8 @@ from seeds.answers import took_an_answer
 from seeds.outcome import ASKS, BASES, Outcome, report, write
 from sidecar.landed import LIST
 from sidecar import sidecar_git
-from sidecar.locator import sidecar_of
+from sidecar.local_import import LOCAL_INSTRUCTIONS_FILE, add_import, holds_import
+from sidecar.locator import main_checkout_of, sidecar_of
 from sidecar.sidecar import exclude_lock
 from steering.co_authored_by import with_member
 from steering.rule_imports import RULES_FOLDER
@@ -58,6 +59,8 @@ STEERING_REPO = "--steering-repo"
 SIDECAR_IGNORES = [SPECS + "/", LIST]
 
 WORKING_FOLDERS_WHY = "# The Skillworks working folders. Transient, and never committed."
+
+FILES_OF_THIS_MACHINE_WHY = "# The Skillworks files of this machine alone. Never committed."
 
 SIDECAR_IGNORES_WHY = "# The specs and the landed record stay on this machine, so a push sends only Steering."
 
@@ -136,13 +139,22 @@ def ignore_working_folders(top):
     return ignore(top / ".gitignore", ".gitignore", WORKING_FOLDERS)
 
 
-# Every worktree shares the exclude file, and the team's tracked .gitignore may not ignore the developer's settings.
-def exclude_working_folders(runner, top):
+# Every worktree shares the exclude file, and the team's tracked .gitignore may not ignore the developer's own files.
+def exclude_files_of_this_machine(runner, top):
     found = runner.run(["git", "-C", str(top), "rev-parse", "--git-path", "info/exclude"])
     if found.status != 0:
         raise refusal("git names no exclude file for {}. Nothing was written.".format(top))
     path = Path(top) / found.out.strip()
-    return ignore(path, path.as_posix(), WORKING_FOLDERS + [LOCAL_SETTINGS_FILE])
+    return ignore(path, path.as_posix(), WORKING_FOLDERS + [LOCAL_SETTINGS_FILE, LOCAL_INSTRUCTIONS_FILE],
+                  FILES_OF_THIS_MACHINE_WHY)
+
+
+def import_the_sidecar(main_checkout, sidecar):
+    if holds_import(main_checkout, sidecar):
+        return []
+    named = "the import of the Sidecar's CLAUDE.md to {} in the main checkout".format(LOCAL_INSTRUCTIONS_FILE)
+    return [Outcome("added {}\n".format(named), "would add {}\n".format(named),
+                    does=[lambda: add_import(main_checkout, sidecar)])]
 
 
 def ignore_in_the_sidecar(sidecar):
@@ -234,6 +246,12 @@ def next_step(runner, top, sidecar_steering):
     return "next step: {}\n".format(then)
 
 
+# The approval is the developer's answer to a safety question, so setup asks for it and never writes it.
+def approval_step(main_checkout):
+    return ("Before that, start `claude` in {} and approve the external import, if you have not yet. Until you do, "
+            "Claude Code does not load the team's rules.\n".format(main_checkout.as_posix()))
+
+
 def parsed(argv):
     where, choices, settled, sidecar, url = None, {}, set(), False, None
     rest = iter(argv)
@@ -266,6 +284,7 @@ def main(argv, runner, out, err):
         if url and sidecar is None:
             raise refusal("a Steering repo serves Sidecar Steering only, so run with {} to name one. "
                           "Nothing was written.".format(SIDECAR_STEERING))
+        step = next_step(runner, top, sidecar is not None)
         if sidecar is None:
             outcomes = seed(runner, top, default, choices, settled) + ignore_working_folders(top)
         else:
@@ -273,8 +292,12 @@ def main(argv, runner, out, err):
             # A clone of the team's Steering takes only what belongs to this machine.
             steering = [] if took_the_teams else (seed(runner, sidecar, PR_MODE, choices, settled, sidecar_steering=True)
                                           + ignore_in_the_sidecar(sidecar))
-            outcomes = ([joined] if joined else []) + steering + exclude_working_folders(runner, top)
-        report(outcomes + make_handoff_folder(top), next_step(runner, top, sidecar is not None), out)
+            main_checkout = main_checkout_of(runner, top)
+            # The exclude line comes first, so git never shows the import.
+            outcomes = ([joined] if joined else []) + steering + exclude_files_of_this_machine(runner, top)
+            outcomes += import_the_sidecar(main_checkout, sidecar)
+            step += approval_step(main_checkout)
+        report(outcomes + make_handoff_folder(top), step, out)
         return 0
     except Stop as stop:
         err.write(stop.said)

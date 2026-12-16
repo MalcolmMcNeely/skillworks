@@ -4745,6 +4745,165 @@ def test_no_file_in_the_client_repo_names_the_steering_repos_url(repo, runner):
     assert held and naming == [] and url.as_posix() not in (repo.work / ".git" / "config").read_text(encoding="utf-8")
 
 
+IMPORT = "@../work-skillworks/CLAUDE.md"
+
+
+def local_instructions(repo):
+    return repo.work / "CLAUDE.local.md"
+
+
+def test_under_sidecar_steering_the_main_checkout_imports_the_sidecars_claude_md(repo, runner):
+    ran = run_seed(runner, repo.work, "--sidecar-steering")
+
+    assert (ran.status, local_instructions(repo).read_bytes()) == (0, (IMPORT + "\n").encode("utf-8")), ran.err
+
+
+@pytest.mark.parametrize("held, after", [
+    (b"Use tabs.\n", b"Use tabs.\n@../work-skillworks/CLAUDE.md\n"),
+    (b"Use tabs.", b"Use tabs.\n@../work-skillworks/CLAUDE.md\n"),
+    (b"Use tabs.\r\nBe kind.", b"Use tabs.\r\nBe kind.\r\n@../work-skillworks/CLAUDE.md\r\n"),
+    (b"Caf\xe9.\n", b"Caf\xe9.\n@../work-skillworks/CLAUDE.md\n"),
+], ids=["a line end at the end", "no line end at the end", "Windows line ends", "not UTF-8"])
+def test_the_import_is_added_below_what_the_developer_wrote_and_nothing_else_changes(repo, runner, held, after):
+    local_instructions(repo).write_bytes(held)
+
+    ran = run_seed(runner, repo.work, "--sidecar-steering")
+
+    assert (ran.status, local_instructions(repo).read_bytes()) == (0, after), ran.err
+
+
+@pytest.mark.parametrize("held", [
+    b"@../work-skillworks/CLAUDE.md\nUse tabs.",
+    b"Use tabs.\r\n@../work-skillworks/CLAUDE.md\r\n",
+    b"\xef\xbb\xbf@../work-skillworks/CLAUDE.md\n",
+], ids=["the first line", "Windows line ends", "a byte order mark"])
+def test_an_import_already_there_is_left_alone(repo, runner, held):
+    local_instructions(repo).write_bytes(held)
+
+    ran = run_seed(runner, repo.work, "--sidecar-steering")
+
+    assert (ran.status, local_instructions(repo).read_bytes()) == (0, held), ran.err
+
+
+def test_a_second_seed_writes_the_import_once(repo, runner):
+    run_seed(runner, repo.work, "--sidecar-steering")
+
+    ran = run_seed(runner, repo.work)
+
+    assert (ran.status, local_instructions(repo).read_text(encoding="utf-8")) == (0, IMPORT + "\n"), ran.err
+
+
+def test_a_space_in_the_path_of_the_import_is_escaped(repo, runner):
+    shop = repo.root / "my corner shop"
+    git(repo.root, "clone", "--quiet", repo.origin.as_posix(), shop.as_posix())
+
+    ran = run_seed(runner, shop, "--sidecar-steering")
+
+    assert (ran.status, (shop / "CLAUDE.local.md").read_text(encoding="utf-8")) == (
+        0, "@../my\\ corner\\ shop-skillworks/CLAUDE.md\n"), ran.err
+
+
+def test_a_seed_from_a_worktree_writes_the_import_in_the_main_checkout_alone(repo, runner):
+    tree = repo.root / "tree"
+    git(repo.work, "worktree", "add", "--quiet", "-b", "side", tree.as_posix())
+
+    run_seed(runner, tree, "--sidecar-steering")
+
+    assert (local_instructions(repo).read_text(encoding="utf-8"), (tree / "CLAUDE.local.md").exists()) == (
+        IMPORT + "\n", False)
+
+
+class GitStatusAtEachLine(io.StringIO):
+    def __init__(self, work):
+        super().__init__()
+        self.work = work
+        self.seen = []
+
+    def write(self, text):
+        self.seen.append(git(self.work, "status", "--porcelain", "--untracked-files=all"))
+        return super().write(text)
+
+
+def test_git_never_shows_the_local_instructions_file_while_setup_writes(repo, runner):
+    out, err = GitStatusAtEachLine(repo.work), io.StringIO()
+
+    status = seed_steering.main([repo.work.as_posix(), "--sidecar-steering"], runner, out, err)
+
+    assert (status, local_instructions(repo).is_file(), set(out.seen)) == (0, True, {""}), err.getvalue()
+
+
+def test_the_local_instructions_file_is_named_in_the_git_exclude_file_and_not_in_gitignore(repo, runner):
+    run_seed(runner, repo.work, "--sidecar-steering")
+
+    assert ("CLAUDE.local.md" in (repo.work / ".git" / "info" / "exclude").read_text(encoding="utf-8").splitlines(),
+            (repo.work / ".gitignore").exists()) == (True, False)
+
+
+def test_a_clone_of_the_steering_repo_still_writes_the_import_and_hides_it(repo, runner):
+    url = steering_repo_holding_steering(repo)
+
+    run_seed_joining(runner, repo, url)
+
+    assert (local_instructions(repo).read_text(encoding="utf-8"),
+            git(repo.work, "status", "--porcelain", "--untracked-files=all")) == (IMPORT + "\n", "")
+
+
+def test_a_seed_that_waits_for_an_answer_writes_no_import(repo, runner):
+    domain = sidecar_of(repo) / WHERE["domain.md"]
+    domain.parent.mkdir(parents=True)
+    domain.write_text(TEAM_DOMAIN, encoding="utf-8", newline="\n")
+
+    ran = run_seed(runner, repo.work, "--sidecar-steering")
+
+    assert ("Nothing was written." in ran.out, local_instructions(repo).exists()) == (True, False), ran.out
+
+
+def test_under_sidecar_steering_setup_ends_on_the_approval_the_developer_gives(repo, runner):
+    ran = run_seed(runner, repo.work, "--sidecar-steering")
+
+    last = ran.out.splitlines()[-1]
+    assert "start `claude` in {} and approve the external import".format(repo.work.as_posix()) in last
+
+
+def test_a_repo_that_holds_its_own_steering_gets_no_import_no_new_ignore_line_and_no_new_step(repo, runner):
+    ran = run_seed(runner, repo.work)
+
+    assert (local_instructions(repo).exists(), "CLAUDE.local.md" in (repo.work / ".gitignore").read_text(encoding="utf-8"),
+            "CLAUDE.local.md" in (repo.work / ".git" / "info" / "exclude").read_text(encoding="utf-8"),
+            ran.out.splitlines()[-1].startswith("next step: "), "approve" in ran.out) == (
+        False, False, False, True, False)
+
+
+def test_the_setup_report_names_the_approval_as_the_step_left_under_sidecar_steering():
+    report = " ".join(setup_section("### 7. Report").split())
+
+    assert ("Under Sidecar Steering, tell them the one step left: start `claude` in the main checkout and approve "
+            "the external import.") in report
+
+
+def test_the_setup_page_lists_the_import_for_a_first_run_and_for_a_new_member():
+    rows = [line for line in usage_section("## Sidecar Steering").splitlines() if line.startswith("|")]
+    naming = [row.split("|")[1].strip() for row in rows if "`CLAUDE.local.md`" in row]
+
+    assert naming == ["`CLAUDE.local.md` in your main checkout", "Your repo's git exclude file, `.git/info/exclude`",
+                      "Not on disk"]
+
+
+def test_the_setup_page_gives_the_approval_as_the_step_after_setup():
+    section = " ".join(usage_section("## Sidecar Steering").split())
+
+    assert "One step is left after setup: start `claude` in your main checkout and approve the external import" in section
+
+
+def test_the_sidecar_steering_page_says_how_to_approve_the_import_and_what_to_do_after_a_refusal():
+    page = SIDECAR_STEERING_PAGE.read_text(encoding="utf-8")
+    part = " ".join(page.split("\n## Approve the import\n", 1)[1].split("\n## ", 1)[0].split())
+
+    for named in ("once for each repo", "With Claude Code closed", "`hasClaudeMdExternalIncludesApproved` to `true`",
+                  "run `/skillworks:skillworks-setup` once more"):
+        assert named in part, named
+
+
 SIDECAR_IGNORES = [".specs/", "landed-commits.tsv"]
 
 
