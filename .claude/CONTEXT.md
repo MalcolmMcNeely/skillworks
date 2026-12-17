@@ -237,7 +237,7 @@ not the repository, so two machines can Load different files at the same commit.
 _Avoid_: Arrival, injection, attachment
 
 **Machinery**:
-What the Plugin runs and no team edits: the skills, the scripts they drive, the hooks and the output
+What the Plugin runs and no team edits: its skills, the scripts they drive, the hooks and the output
 style. It runs from the Plugin, so every repo runs the same code and one update reaches them all.
 _Avoid_: Engine, tooling, framework
 
@@ -358,10 +358,10 @@ fixed size and two records can hold what one Draft holds.
 _Avoid_: Claim (the Tracker's word for taking a ticket), fact, assertion
 
 **Steering**:
-What the loop reads about how to work: rules, tracker docs, review files and the Suite. A repo's
-Steering holds what is true only in that repo. Setup copies a starting version into the repo, or into
-the Sidecar, as files, and the team owns them from then on. A skill reads a fact about one repo from
-its Steering and never carries it.
+What the loop reads about how to work: rules, tracker docs, review files, the Suite and the Team
+plugin. A repo's Steering holds what is true only in that repo. Setup copies a starting version into
+the repo, or into the Sidecar, as files, and the team owns them from then on. A skill of the Plugin
+reads a fact about one repo from its Steering and never carries it.
 _Avoid_: Config, guidance, policy
 
 **Steering repo**:
@@ -402,6 +402,16 @@ _Avoid_: Axis, touchpoint, artefact
 The branch a ticket Lands on. It is `main` for a team that pushes straight to it. In PR mode, it is the
 branch the developer named when the design began.
 _Avoid_: Runway, trunk, base branch
+
+**Team plugin**:
+The plugin a team under Sidecar Steering owns, beside the Plugin. It holds the Team skills of one
+repo, and it is part of that repo's Steering, so it sits in the Sidecar and never in the repo.
+_Avoid_: Repo plugin, second plugin, client plugin
+
+**Team skill**:
+A skill or a slash command in the Team plugin. The team writes it for one repo, and it can carry facts
+about that repo, which a skill of the Plugin never does.
+_Avoid_: Repo skill, custom skill, local skill
 
 **Touched check**:
 A check with an input that changed between the spec's base commit and the newest Target branch,
