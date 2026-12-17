@@ -1,0 +1,350 @@
+import { execFileSync, spawn } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterEach, beforeEach, test } from "node:test";
+import assert from "node:assert/strict";
+
+const PLUGIN = join(import.meta.dirname, "..", "..", "..", "..", "..", "plugins", "skillworks");
+
+const SCRIPT = join(PLUGIN, "scripts", "hooks", "path-rules.mjs");
+
+const RULES = "docs/skillworks/rules";
+
+const SESSION = "3f2a9c1e-5b7d-4e8f-a1c2-9d0e6b4f7a31";
+
+const CLOCKS = "Read one clock and inject it.";
+
+const ROUTES = "Give each route one handler.";
+
+let temp;
+let work;
+let nested;
+let sidecar;
+let machine;
+
+function git(where, ...args) {
+  return execFileSync("git", ["-C", where, ...args], { encoding: "utf8" });
+}
+
+async function repoAt(path) {
+  execFileSync("git", ["init", "--quiet", path]);
+  git(path, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+    "commit", "--quiet", "--allow-empty", "-m", "Base");
+}
+
+beforeEach(async () => {
+  temp = await mkdtemp(join(tmpdir(), "path-rules-"));
+  work = join(temp, "work");
+  sidecar = join(temp, "work-skillworks");
+  machine = join(temp, "machine");
+  await repoAt(work);
+  nested = join(work, ".spec-loop", "nested", "job");
+  git(work, "worktree", "add", "--quiet", "-b", "job", nested);
+});
+
+afterEach(async () => {
+  await rm(temp, { recursive: true, force: true });
+});
+
+async function write(root, name, text = "x\n") {
+  const path = join(root, name);
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, text);
+  return path;
+}
+
+function pathRule(root, name, paths, text) {
+  return write(root, `${RULES}/${name}`, `---\npaths: ${paths}\n---\n\n# A rule\n\n${text}\n`);
+}
+
+// A Session that runs these tests names its own project, and the hook would read that one.
+function started({ marks = {}, args = [], stdio = "pipe" } = {}) {
+  const env = { ...process.env, CLAUDE_PROJECT_DIR: "", CLAUDE_PLUGIN_DATA: machine, ...marks };
+  const child = spawn(process.execPath, [...args, SCRIPT], { cwd: temp, env, stdio });
+  let out = "";
+  let err = "";
+  child.stdout.on("data", (chunk) => (out += chunk));
+  child.stderr.on("data", (chunk) => (err += chunk));
+  const ended = new Promise((done, fail) => {
+    child.on("error", fail);
+    child.on("close", (status) => done({ status, out, err }));
+  });
+  return { child, ended };
+}
+
+function inputOf(file, { tool = "Read", cwd = work, session = SESSION, agent } = {}) {
+  return JSON.stringify({
+    session_id: session,
+    cwd,
+    hook_event_name: "PostToolUse",
+    tool_name: tool,
+    tool_input: { file_path: file },
+    ...(agent === undefined ? {} : { agent_id: agent, agent_type: "general-purpose" }),
+  });
+}
+
+function run(input, marks) {
+  const { child, ended } = started({ marks });
+  child.stdin.end(input);
+  return ended;
+}
+
+function contextIn(ran) {
+  assert.deepEqual([ran.status, ran.err], [0, ""]);
+  if (ran.out === "") return "";
+  const answer = JSON.parse(ran.out).hookSpecificOutput;
+  assert.equal(answer.hookEventName, "PostToolUse");
+  return answer.additionalContext;
+}
+
+async function contextFor(file, { marks, ...asked } = {}) {
+  return contextIn(await run(inputOf(file, asked), marks));
+}
+
+test("the Plugin runs this script with node after Read, Edit and Write", async () => {
+  const { PostToolUse } = JSON.parse(await readFile(join(PLUGIN, "hooks", "hooks.json"), "utf8")).hooks;
+
+  const entry = PostToolUse.find((group) => group.hooks.some((hook) => hook.command === "node" &&
+    hook.args.join(" ") === "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/path-rules.mjs"));
+  assert.equal(entry?.matcher, "Read|Edit|Write");
+});
+
+for (const tool of ["Read", "Edit", "Write"]) {
+  test(`a ${tool} of a file a Path rule names brings the rule's text`, async () => {
+    await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+
+    assert.ok((await contextFor(await write(work, "src/a.cs"), { tool })).includes(CLOCKS));
+  });
+}
+
+test("a file that two Path rules name brings both, and not a rule that does not name it", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  await pathRule(work, "routes.md", "**/*.cs", ROUTES);
+  await pathRule(work, "docs.md", "docs/**", "Write short pages.");
+
+  const context = await contextFor(await write(work, "src/a.cs"));
+
+  assert.deepEqual([CLOCKS, ROUTES, "Write short pages."].map((text) => context.includes(text)), [true, true, false]);
+});
+
+test("a file no Path rule names brings nothing", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+
+  assert.equal(await contextFor(await write(work, "docs/a.md")), "");
+});
+
+test("a rule with both paths and an import is not sent", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  await write(work, "CLAUDE.md", `# Repo\n\n@${RULES}/clocks.md\n`);
+
+  assert.equal(await contextFor(await write(work, "src/a.cs")), "");
+});
+
+test("a repo with no Path rules gets nothing", async () => {
+  await write(work, `${RULES}/plain.md`, "# Plain\n");
+
+  assert.equal(await contextFor(await write(work, "src/a.cs")), "");
+});
+
+test("a second file that matches does not bring the rule again", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  await contextFor(await write(work, "src/a.cs"));
+
+  assert.equal(await contextFor(await write(work, "src/b.cs"), { tool: "Edit" }), "");
+});
+
+test("a rule sent before does not hold back another that the next file brings", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  await pathRule(work, "routes.md", "src/b.cs", ROUTES);
+  await contextFor(await write(work, "src/a.cs"));
+
+  const context = await contextFor(await write(work, "src/b.cs"));
+
+  assert.deepEqual([CLOCKS, ROUTES].map((text) => context.includes(text)), [false, true]);
+});
+
+for (const [said, first, next] of [
+  ["a subagent gets a rule its parent already has", {}, { agent: "a1b2" }],
+  ["a parent gets a rule its subagent already has", { agent: "a1b2" }, {}],
+  ["a subagent gets a rule another subagent already has", { agent: "a1b2" }, { agent: "c3d4" }],
+  ["a Session gets a rule another Session already has", {}, { session: "77c0de00-5b7d-4e8f-a1c2-9d0e6b4f7a31" }],
+]) {
+  test(said, async () => {
+    await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+    const file = await write(work, "src/a.cs");
+    await contextFor(file, first);
+
+    assert.ok((await contextFor(file, next)).includes(CLOCKS));
+  });
+}
+
+test("a subagent gets a rule once", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  const file = await write(work, "src/a.cs");
+  await contextFor(file, { agent: "a1b2" });
+
+  assert.equal(await contextFor(file, { agent: "a1b2" }), "");
+});
+
+// Each hook says that it is up and then waits for its input, so every one of them runs when the input comes.
+const SAYS_IT_IS_UP = ["--import", "data:text/javascript,process.send('up')"];
+
+test("tool calls at the same time bring the rule once", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  const file = await write(work, "src/a.cs");
+  const hooks = Array.from({ length: 6 }, () => started({ args: SAYS_IT_IS_UP, stdio: ["pipe", "pipe", "pipe", "ipc"] }));
+  await Promise.all(hooks.map(({ child }) => new Promise((up) => child.once("message", up))));
+
+  for (const { child } of hooks) child.stdin.end(inputOf(file));
+  const contexts = (await Promise.all(hooks.map(({ ended }) => ended))).map(contextIn);
+
+  assert.equal(contexts.filter((context) => context.includes(CLOCKS)).length, 1);
+});
+
+async function sidecarSteering() {
+  await write(sidecar, "docs/skillworks/loop.json", JSON.stringify({ tracker: "files", "target-branch": "pr" }));
+  await pathRule(sidecar, "clocks.md", "src/*.cs", CLOCKS);
+}
+
+// Only the hook's own reading of the disk can answer where no git can start.
+const NO_PROGRAMS = { PATH: "" };
+
+for (const [place, where] of [["the main checkout", () => work], ["a worktree", () => nested]]) {
+  test(`a Path rule in the Sidecar is sent in ${place}, and the hook starts no git`, async () => {
+    await sidecarSteering();
+
+    assert.ok((await contextFor(await write(where(), "src/a.cs"), { cwd: where(), marks: NO_PROGRAMS })).includes(CLOCKS));
+  });
+}
+
+test("a Session in a worktree gets the rules of that worktree's Steering", async () => {
+  await pathRule(nested, "clocks.md", "src/*.cs", CLOCKS);
+
+  assert.ok((await contextFor(await write(nested, "src/a.cs"), { cwd: nested })).includes(CLOCKS));
+});
+
+test("a Session in a folder below the root gets the rules of its repo", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  const file = await write(work, "src/a.cs");
+
+  assert.ok((await contextFor(file, { cwd: dirname(file) })).includes(CLOCKS));
+});
+
+test("a Session whose command moved to another folder still gets the rules of the project it started in", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+
+  assert.ok((await contextFor(await write(work, "src/a.cs"), { cwd: temp, marks: { CLAUDE_PROJECT_DIR: work } }))
+    .includes(CLOCKS));
+});
+
+test("a file in a worktree matches from the worktree's root in a Session in the main checkout", async () => {
+  await pathRule(work, "clocks.md", "/src/*.cs", CLOCKS);
+
+  assert.ok((await contextFor(await write(nested, "src/a.cs"))).includes(CLOCKS));
+});
+
+test("a file in a worktree does not match by the folders above the worktree", async () => {
+  await pathRule(work, "clocks.md", ".spec-loop/**", CLOCKS);
+
+  assert.equal(await contextFor(await write(nested, "src/a.cs")), "");
+});
+
+for (const [said, place] of [
+  ["beside the repo", async () => temp],
+  ["in another repo", async () => {
+    await repoAt(join(temp, "other"));
+    return join(temp, "other");
+  }],
+  ["in another repo inside this one", async () => {
+    await repoAt(join(work, "vendor"));
+    return join(work, "vendor");
+  }],
+]) {
+  test(`a file ${said} brings nothing`, async () => {
+    await pathRule(work, "clocks.md", "**/*.cs", CLOCKS);
+
+    assert.equal(await contextFor(await write(await place(), "src/a.cs")), "");
+  });
+}
+
+test("a Session outside any repo gets nothing", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+
+  assert.equal(await contextFor(await write(work, "src/a.cs"), { cwd: temp }), "");
+});
+
+// On Windows only a junction needs no right of its own, and elsewhere node makes a plain link of it.
+function link(path, target) {
+  return symlink(target, path, "junction");
+}
+
+test("a file reached through a linked folder, a junction on Windows, matches by its real path", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  await write(work, "src/a.cs");
+  await link(join(work, "short"), join(work, "src"));
+
+  assert.ok((await contextFor(join(work, "short", "a.cs"))).includes(CLOCKS));
+});
+
+test("a file matches in a Session that started through a link to the repo", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  const file = await write(work, "src/a.cs");
+  await link(join(temp, "linked"), work);
+
+  assert.ok((await contextFor(file, { cwd: join(temp, "linked") })).includes(CLOCKS));
+});
+
+test("a file reached through a link that leaves the repo brings nothing", async () => {
+  await pathRule(work, "clocks.md", "**/*.cs", CLOCKS);
+  await write(temp, "outside/a.cs");
+  await link(join(work, "src"), join(temp, "outside"));
+
+  assert.equal(await contextFor(join(work, "src", "a.cs")), "");
+});
+
+test("a path with spaces matches", async () => {
+  const spaced = join(temp, "my shop");
+  await repoAt(spaced);
+  await pathRule(spaced, "clocks.md", "my code/*.cs", CLOCKS);
+
+  assert.ok((await contextFor(await write(spaced, "my code/a b.cs"), { cwd: spaced })).includes(CLOCKS));
+});
+
+test("a new file in a new folder matches through the nearest folder that exists", async () => {
+  await pathRule(work, "clocks.md", "src/new/deep/*.cs", CLOCKS);
+  await write(work, "src/a.cs");
+  await link(join(work, "short"), join(work, "src"));
+
+  assert.ok((await contextFor(join(work, "short", "new", "deep", "b.cs"), { tool: "Write" })).includes(CLOCKS));
+});
+
+const ON_WINDOWS = { skip: process.platform === "win32" ? false : "only Windows has these paths" };
+
+for (const [said, respelled] of [
+  ["a drive letter in another letter case", (path) =>
+    (/^[A-Z]/.test(path) ? path[0].toLowerCase() : path[0].toUpperCase()) + path.slice(1)],
+  ["a folder in another letter case", (path) => path.replace(/work/, "WORK")],
+  ["a Git Bash path", (path) => `/${path[0].toLowerCase()}${path.slice(2).replaceAll("\\", "/")}`],
+]) {
+  test(`${said} matches`, ON_WINDOWS, async () => {
+    await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+
+    assert.ok((await contextFor(respelled(await write(work, "src/a.cs")))).includes(CLOCKS));
+  });
+}
+
+for (const [said, inputFor, marks] of [
+  ["input that is not JSON", () => "{", {}],
+  ["no Session id", (file) => inputOf(file, { session: null }), {}],
+  ["a state folder it cannot make", (file) => inputOf(file), { CLAUDE_PLUGIN_DATA: SCRIPT }],
+]) {
+  test(`a hook with ${said} lets the tool call go on, with no context and the reason in the debug log`, async () => {
+    await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+
+    const ran = await run(inputFor(await write(work, "src/a.cs")), marks);
+
+    assert.deepEqual([ran.status, ran.out], [0, ""]);
+    assert.match(ran.err, /^The Path rules did not load: .+\n$/);
+  });
+}

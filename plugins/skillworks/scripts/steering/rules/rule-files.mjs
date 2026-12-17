@@ -2,14 +2,15 @@
 
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { realPath } from "../../checkouts/real-path.mjs";
 import { STEERING_FOLDER } from "../../layers/steering-folder.mjs";
 import { globsOf } from "./frontmatter.mjs";
 import { matches, namesEveryFile } from "./globs.mjs";
-import { importedBy, realPath, textOf } from "./imports.mjs";
+import { importedBy, textOf } from "./imports.mjs";
 
 export { matches };
 
-const RULES_FOLDER = `${STEERING_FOLDER}/rules`;
+export const RULES_FOLDER = `${STEERING_FOLDER}/rules`;
 
 function namesIn(folder, deep) {
   if (!existsSync(folder)) return [];

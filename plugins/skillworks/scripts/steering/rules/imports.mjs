@@ -1,6 +1,7 @@
-import { readFileSync, realpathSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { realPath } from "../../checkouts/real-path.mjs";
 
 // Claude Code follows imports this many hops deep, so a file nested past it does not load.
 const IMPORT_HOPS = 5;
@@ -21,15 +22,6 @@ function outsideCode(text) {
     else kept.push(line);
   }
   return kept.join("\n").replace(CODE_SPAN, " ");
-}
-
-// One file can be named through a link or in another letter case, and only its real path compares.
-export function realPath(path) {
-  try {
-    return realpathSync.native(path);
-  } catch {
-    return resolve(path);
-  }
 }
 
 // One file nobody can read must not hide what the other files say.

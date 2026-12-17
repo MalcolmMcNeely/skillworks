@@ -1,6 +1,7 @@
-import { readFileSync, realpathSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join, relative, sep } from "node:path";
+import { realPath } from "../checkouts/real-path.mjs";
 import { mainCheckoutOf } from "./sidecar.mjs";
 
 const LOCAL_INSTRUCTIONS_FILE = "CLAUDE.local.md";
@@ -12,19 +13,10 @@ function shown(path) {
   return path.replaceAll("\\", "/");
 }
 
-// Windows cannot resolve a path on some virtual drives, and a throw would lose the hook's whole text.
-function real(path) {
-  try {
-    return realpathSync.native(path);
-  } catch {
-    return path;
-  }
-}
-
 // Claude Code looks for CLAUDE.local.md only in the folders above a Session.
 function isInside(where, folder) {
   // Either path can run through a link, and only the real paths compare.
-  const below = relative(real(folder), real(where));
+  const below = relative(realPath(folder), realPath(where));
   return below !== ".." && !below.startsWith(`..${sep}`) && !isAbsolute(below);
 }
 

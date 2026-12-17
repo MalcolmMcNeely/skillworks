@@ -86,7 +86,8 @@ the fast set, which answers for `gh` and `claude` through the Runner and starts 
 is the set a landing runs, so landing is never gated on a login.
 
 One file in the fast set, `sidecar/rules_load_test.py`, starts the real `claude`. It proves that
-Claude Code loads the Sidecar's rules in full, and once. A stand-in on your machine answers for the
+Claude Code loads the Sidecar's rules in full, and once, and that a Path rule there comes only when the
+Session reads a file it names. A stand-in on your machine answers for the
 model's API, so the test needs no login and spends no tokens. It gives `claude` a config folder of its
 own. The Linux image holds Claude Code at one exact version, and the Dockerfile names it. To test a
 newer Claude Code, raise that version: the Dockerfile is an input of the check, so the tests run
@@ -287,7 +288,7 @@ Put the table in the body of the commit that changes the skill. Nothing writes i
 | `tests/plugins/skillworks/scripts/` | The Plugin's scripts, run against a throwaway repository. |
 | `plugins/` | The local Marketplace. It holds the one Plugin, `skillworks`, and this repo loads its skills from there. Studio reads it by default. |
 | `plugins/skillworks/scripts/` | The loop's scripts: the driver, the landing, the worktrees, the Suite, the preflight, and the hook scripts. They read the repo from the git top level of the folder they start in, never from where the Plugin sits. |
-| `plugins/skillworks/hooks/` | The Plugin's hooks. On `SessionStart` and `InstructionsLoaded` they record what the Session was given, when telemetry is on. On `PreToolUse` they name the Session in each commit Claude makes, always. |
+| `plugins/skillworks/hooks/` | The Plugin's hooks. On `SessionStart` and `InstructionsLoaded` they record what the Session was given, when telemetry is on. On `PreToolUse` they name the Session in each commit Claude makes, always. On `PostToolUse` they send a Path rule's text the first time Claude reads, edits or writes a file it names. |
 | `plugins/skillworks/bin/` | The short commands the Plugin puts on PATH: `spec-loop`, `land-ticket`, `ticket-worktree`, `skillworks-preflight`, `seed-steering`, `seed-agent-skills`, `set-co-authored-by`, `allow-commands`, `skillworks-suite`, `suite-dotnet-checks`, `suite-dotnet-rerun`, `tracker-publish`, `tracker-show`, `tracker-close`, `spec-commits`, `spec-branch`, `steering-file`, `show-steering`, `spec-loop-counts` and `context-backfill`. Each runs its script from the Plugin. |
 | `.claude/skills/` | The skills that are not in the Plugin. Dev tooling for this repo, mostly vendored. |
 | `tools/` | Dev tools you run by hand, such as `seeded-studio.mjs`. |

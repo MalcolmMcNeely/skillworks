@@ -43,10 +43,13 @@ class Started:
         self.sidecar = sidecar_steering(repo)
         self.runner = the_real_claude(Subprocess())
 
-    # Without --plugin-dir, the Session would run no hook from this checkout.
     def in_the_main_checkout(self):
+        return self.only(self.requests_in_the_main_checkout())
+
+    # Without --plugin-dir, the Session would run no hook from this checkout.
+    def requests_in_the_main_checkout(self, *options):
         return self.sent(self.runner.run(
-            ["claude", "-p", "--output-format", "json", "--plugin-dir", PLUGIN.as_posix()],
+            ["claude", "-p", "--output-format", "json", "--plugin-dir", PLUGIN.as_posix(), *options],
             self.repo.work.as_posix(), stdin=PROMPT))
 
     def by_the_loop_in_a_worktree(self):
@@ -56,15 +59,17 @@ class Started:
                               "acceptEdits", HeldClock(), os.replace)
         loop.root = self.repo.work
         loop.job_worktree = worktree.as_posix()
-        return self.sent(loop.claude_p(PROMPT, *loop.new_session(), "--plugin-dir", PLUGIN.as_posix()))
+        return self.only(self.sent(loop.claude_p(PROMPT, *loop.new_session(), "--plugin-dir", PLUGIN.as_posix())))
 
     # Claude Code can ask the model for more than the answer, and only the answer's request offers it tools.
     def sent(self, ran):
         assert ran.status == 0, "claude did not end well:\n" + ran.out + ran.err
         asked = [json.dumps([request.get("system"), request["messages"]])
                  for request in self.api.requests if request.get("tools")]
-        asked = [text for text in asked if PROMPT in text]
-        assert len(asked) == 1, "claude sent the prompt {} times:\n{}".format(len(asked), ran.out + ran.err)
+        return [text for text in asked if PROMPT in text]
+
+    def only(self, asked):
+        assert len(asked) == 1, "claude sent the prompt {} times".format(len(asked))
         return asked[0]
 
 
@@ -127,6 +132,41 @@ def test_a_session_with_no_approval_gets_no_rule_and_is_warned(started):
 
     # A rule cut to a preview loses its end, so the line every rule repeats is what shows that none came.
     assert (NOT_LOADED in sent, sent.count(RULE_LINE.strip())) == (True, 0)
+
+
+PATH_RULE_LINE = "This is the rule for the source files."
+
+
+@pytest.fixture
+def started_with_a_path_rule(started):
+    (started.sidecar / RULES_FOLDER / "source.md").write_text(
+        "---\npaths: src/*.cs\n---\n\n# Source\n\n{}\n".format(PATH_RULE_LINE), encoding="utf-8", newline="\n")
+    (started.repo.work / "src").mkdir()
+    for name in ("a.cs", "b.cs"):
+        path = started.repo.work / "src" / name
+        path.write_text("x\n", encoding="utf-8", newline="\n")
+        started.api.reads_next(path.as_posix())
+    return started
+
+
+def test_a_path_rule_in_the_sidecar_loads_once_when_a_session_reads_the_files_it_names(started_with_a_path_rule):
+    requests = started_with_a_path_rule.requests_in_the_main_checkout()
+
+    assert [sent.count(PATH_RULE_LINE) for sent in requests] == [0, 1, 1]
+
+
+def test_a_path_rule_that_cannot_load_lets_the_read_go_on_and_says_why_in_the_debug_log(
+        started_with_a_path_rule, tmp_path):
+    # A file in place of any folder higher up would stop Claude Code from starting the hook.
+    state = started_with_a_path_rule.config / "plugins" / "data" / "skillworks-inline" / "sent-rules"
+    state.parent.mkdir(parents=True)
+    state.write_text("", encoding="utf-8")
+    log = tmp_path / "debug.log"
+
+    requests = started_with_a_path_rule.requests_in_the_main_checkout("--debug-file", log.as_posix())
+
+    assert [sent.count(PATH_RULE_LINE) for sent in requests] == [0, 0, 0]
+    assert "The Path rules did not load: " in log.read_text(encoding="utf-8")
 
 
 def test_a_missing_claude_fails_with_a_message_that_says_so():
