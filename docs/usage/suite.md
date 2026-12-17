@@ -406,8 +406,9 @@ directly, such as `bin/Debug/net10.0/Shop.Tests.exe`, with the arguments after `
 
 A .NET build leaves **Build helpers** open: programs that stay open after the build ends, so that the
 next build starts faster. The Suite closes them when each command ends, both in the loop and when you
-run `skillworks-suite` yourself. So two loops on one PC do not hold each other's memory, and nothing
-of a Suite's builds stays open overnight.
+run `skillworks-suite` yourself. The loop also closes the Build helpers of each build its Sessions
+start. So two loops on one PC do not hold each other's memory, and nothing of a run's builds stays
+open overnight.
 
 - **What it gives back.** On one large .NET repo, 3 to 5 GB stayed open after each build. Now none
   does. The most memory a build uses while it runs drops only a little.
@@ -421,15 +422,18 @@ To keep the Build helpers open, set `build-helpers` in `docs/skillworks/loop.jso
 ```
 
 Choose `keep` when your PCs have memory to spare and you want the speed, such as when each PC runs one
-loop at a time. With `close`, with no key, or with any other value, the Suite closes them.
+loop at a time. `keep` covers both the Suite's builds and the builds the loop's Sessions start. With
+`close`, with no key, or with any other value, both close them.
 
-The Suite closes them through two environment variables it gives each command it starts on the host:
-`MSBUILDDISABLENODEREUSE=1` and `UseSharedCompilation=false`. With `close`, they win over a value you
-set on your own PC, so a run builds the same way on every PC. With `keep`, the Suite sets neither, and
-your own value stands. A check with an `image` gets neither, because its container is removed when the
-check ends. No command changes, so your Suite file needs no edit.
+Two environment variables close them: `MSBUILDDISABLENODEREUSE=1` and `UseSharedCompilation=false`.
+The Suite gives them to each command it starts on the host, and the loop gives them to each Session it
+starts. With `close`, they win over a value you set on your own PC, so a run builds the same way on
+every PC. With `keep`, neither is set, and your own value stands. A check with an `image` gets neither,
+because its container is removed when the check ends. No command changes, so your Suite file needs no
+edit.
 
-A build you type, or start from an editor, is left alone.
+A build you type, or start from an editor, is left alone. So is a Claude Code Session you start
+yourself.
 
 ## How the loop runs the Suite
 

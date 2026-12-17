@@ -35,6 +35,7 @@ from typing import NamedTuple
 
 from filelock import FileLock, Timeout
 
+from dotnet.build_helpers import build_helper_changes
 from fetch_origin import ATTEMPTS as FETCH_ATTEMPTS
 from fetch_origin import fetch_origin
 from output.streams import speaking_any_character
@@ -311,7 +312,8 @@ class Landing:
              "--permission-mode", self.permission_mode, "--output-format", "json"]
             + given_every_session(self.sidecar_steering),
             self.worktree,
-            session_changes(self.tracker.commit_ticket(self.ticket), self.sidecar_steering),
+            session_changes(self.tracker.commit_ticket(self.ticket), self.sidecar_steering,
+                            build_helper_changes(self.worktree)),
             stdin=prompt)
 
     def resolve_conflict(self, base, refused):

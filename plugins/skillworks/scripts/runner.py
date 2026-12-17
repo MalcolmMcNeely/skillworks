@@ -86,9 +86,11 @@ def given_every_session(sidecar_steering=None):
 
 # Here and not in the driver, because the driver imports the landing script and it starts a Session too.
 # Only a Session sets this ID and a Child inherits the attribute, so all below name the first Parent.
-def session_changes(trailer=None, sidecar_steering=None):
+# The Build helper changes are handed in, because the module that reads them imports this one.
+def session_changes(trailer=None, sidecar_steering=None, build_helper_changes=None):
     # Claude Code sets this, and the session must not read as nested in this one.
     changes = {
+        **(build_helper_changes or {}),
         "CLAUDECODE": None,
         "BASH_DEFAULT_TIMEOUT_MS": BASH_LIMIT_MS,
         "BASH_MAX_TIMEOUT_MS": BASH_LIMIT_MS,

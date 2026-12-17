@@ -51,6 +51,7 @@ from count.renames import (RENAMES, count_renames, has_no_glossary_word, name_of
 from count.findings import FINDINGS, enabled_in, read_findings
 from count.simplify_ticket import simplify_ticket
 from count.verdicts import VERDICTS, read_verdicts
+from dotnet.build_helpers import build_helper_changes
 from fetch_origin import fetch_origin
 from judges.judges import DEEPENING, DRIFT, JUDGES, NAME, SIMPLIFY, told_to_judge
 from judges.earlier_run import earlier_run
@@ -738,7 +739,8 @@ class Loop:
             + ["--permission-mode", self.permission_mode, "--output-format", "json"]
             + given_every_session(sidecar_steering),
             self.job_worktree,
-            session_changes(self.tracker.commit_ticket(ticket) if ticket else None, sidecar_steering),
+            session_changes(self.tracker.commit_ticket(ticket) if ticket else None, sidecar_steering,
+                            build_helper_changes(self.job_worktree)),
             stdin=prompt)
 
     # A path comes back on stdout, so a reason takes stderr, and the log too for a background run.

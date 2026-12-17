@@ -7,6 +7,7 @@ import json
 import os
 import re
 import socket
+import sys
 import threading
 import uuid
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -4179,6 +4180,117 @@ def test_the_gap_ticket_s_sessions_are_handed_its_trailer(loop, runner):
 
     assert ran.status == 0, said(ran)
     assert set(trailers_handed_for(runner, GAP_TICKET)) == {"#" + GAP_TICKET}
+
+
+# --- the Build helpers of the builds a Session starts --------------------------
+
+CLOSING = {"MSBUILDDISABLENODEREUSE": "1", "UseSharedCompilation": "false"}
+
+
+def given_build_helpers(top, answer):
+    path = Path(top) / "docs" / "skillworks" / "loop.json"
+    held = json.loads(path.read_text(encoding="utf-8"))
+    held["build-helpers"] = answer
+    path.write_text(json.dumps(held), encoding="utf-8", newline="\n")
+
+
+def given_a_run_that_starts_every_kind_of_session(loop):
+    tracker = given_the_tracker_holds(loop, ())
+    sessions = given_sessions_that_report(loop)
+    given_a_cut_that_files(sessions, tracker, ONE_OPEN_TICKET)
+    given_an_axis_that_stops_short(sessions, "spec", "## Spec. Nothing found.")
+    sessions.then[FINISH] = all_of(
+        committed(loop.runner), closed(tracker),
+        lambda: loop.repo.push_from_elsewhere("built.txt", "theirs", "Somebody else's built"))
+
+    def resolve():
+        (Path(loop.runner.where) / "built.txt").write_text("both\n", encoding="utf-8", newline="\n")
+        git(loop.runner.where, "add", "built.txt")
+    sessions.then[RESOLVE] = resolve
+
+
+# A name handed as None is kept, because that takes the developer's own value away.
+def build_helpers_handed(runner):
+    return [(call.stdin.split()[0] if call.stdin.startswith("/") else "a Nudge",
+             {name: value for name, value in (call.env or {}).items() if name in CLOSING})
+            for call in runner.made if call.args[0] == "claude"]
+
+
+EVERY_KIND_OF_SESSION = {
+    CUT_TICKETS, "/skillworks:implement", "/skillworks:review-standards", "/skillworks:review-spec",
+    "a Nudge", "/skillworks:review-architecture", "/skillworks:comment-sweep",
+    "/skillworks:resolve-conflict", *JUDGES}
+
+
+@pytest.mark.parametrize("answer, handed", [("close", CLOSING), ("keep", {})])
+def test_every_session_of_a_run_is_handed_what_the_team_s_build_helpers_answer_asks_for(
+        loop, runner, answer, handed):
+    given_build_helpers(loop.repo.work, answer)
+    given_a_run_that_starts_every_kind_of_session(loop)
+
+    ran = loop.run(SPEC)
+
+    given = {(kind, frozenset(changes.items())) for kind, changes in build_helpers_handed(runner)}
+    assert given == {(kind, frozenset(handed.items())) for kind in EVERY_KIND_OF_SESSION}, said(ran)
+
+
+def every_session_was_handed(runner, changes):
+    handed = build_helpers_handed(runner)
+    return bool(handed) and all(each == changes for _, each in handed)
+
+
+@pytest.mark.parametrize("answer", [None, "open", True], ids=["no key", "unknown word", "not a word"])
+def test_an_answer_that_is_not_keep_closes_the_build_helpers_of_every_session(loop, runner, answer):
+    if answer is not None:
+        given_build_helpers(loop.repo.work, answer)
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    given_sessions_that_report(loop)
+
+    loop.run(SPEC)
+
+    assert every_session_was_handed(runner, CLOSING)
+
+
+SAYS_BUILD_HELPERS = (
+    "import os; print(os.environ.get('MSBUILDDISABLENODEREUSE'), os.environ.get('UseSharedCompilation'))")
+
+
+# The real Runner settles what a program is given, so a program it starts reads what a build would.
+@pytest.mark.parametrize("answer, read", [("close", "1 false\n"), ("keep", "0 true\n")])
+def test_the_team_s_close_wins_over_the_developer_s_own_value_in_a_session_and_its_keep_leaves_it(
+        loop, runner, monkeypatch, answer, read):
+    monkeypatch.setenv("MSBUILDDISABLENODEREUSE", "0")
+    monkeypatch.setenv("UseSharedCompilation", "true")
+    given_build_helpers(loop.repo.work, answer)
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    given_sessions_that_report(loop)
+
+    loop.run(SPEC)
+
+    assert {Subprocess().run([sys.executable, "-c", SAYS_BUILD_HELPERS], env=changes).out
+            for changes in changes_given_to_sessions(runner)} == {read}
+
+
+def test_under_sidecar_steering_the_sidecar_s_build_helpers_answer_reaches_every_session(loop, runner):
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    given_sessions_that_report(loop)
+    given_build_helpers(SteeringRepo(loop).sidecar, "keep")
+
+    loop.run(SPEC)
+
+    assert every_session_was_handed(runner, {})
+
+
+def test_closing_the_build_helpers_changes_nothing_else_in_a_session_s_environment(loop, runner):
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    given_sessions_that_report(loop)
+
+    loop.run(SPEC)
+
+    assert changes_given_to_sessions(runner)[0] == {
+        "CLAUDECODE": None, "BASH_DEFAULT_TIMEOUT_MS": FORTY_FIVE_MINUTES_MS,
+        "BASH_MAX_TIMEOUT_MS": FORTY_FIVE_MINUTES_MS, TICKET_VARIABLE: "#168",
+        LOOP_SESSION_VARIABLE: "1", **CLOSING}
 
 
 # --- the spec's commits --------------------------------------------------------
