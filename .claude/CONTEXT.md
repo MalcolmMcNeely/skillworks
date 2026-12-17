@@ -41,6 +41,12 @@ driver reads it and does not judge it. A ticket that waits on another ticket is 
 an open blocker.
 _Avoid_: Stuck, walled, refused
 
+**Build helper**:
+A program a build starts that stays open after the build ends, so that the next build starts faster.
+It belongs to no Session and no Step, so it holds memory after both have ended. A team says whether
+its builds close or keep theirs.
+_Avoid_: Build server, node, daemon, worker
+
 **Check maker**:
 A command the Suite file names that prints checks, which the Suite runs as if the file named them.
 It reads the repo as it is at each run, so a new project gets its check with no edit to the file.
