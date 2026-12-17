@@ -102,7 +102,7 @@ it. That is the one model session the set starts. It needs both programs on PATH
 issue, and it takes under a minute:
 
 ```
-uv run --with pytest --with filelock pytest tests/plugins/skillworks/scripts --real-binaries
+uv run --with pytest --with filelock pytest tests/plugins/skillworks/scripts --real-services
 ```
 
 ### The ten-minute wait

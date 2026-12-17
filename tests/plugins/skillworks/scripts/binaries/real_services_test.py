@@ -1,11 +1,10 @@
-# The only set that needs either program installed, so `conftest.py` keeps it out of the fast run.
-# Neither program may do what its line asks, and `real_binaries.py` says how each one is stopped.
+# The real services need a login, so `conftest.py` keeps this set out of the fast run.
 
 import hashlib
 
 import pytest
 
-from real_binaries import (CLAUDE, COMMIT_SESSION, FORCED, GH, GH_FIELDS, NOWHERE, PROJECT_STYLE, SKILL,
+from real_services import (CLAUDE, COMMIT_SESSION, FORCED, GH, GH_FIELDS, NOWHERE, PROJECT_STYLE, SKILL,
                            Line, committed_by_claude, init_event, listed, report,
                            started_with_the_plugin, usage_of)
 from runner import Subprocess

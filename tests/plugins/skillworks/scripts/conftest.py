@@ -352,7 +352,7 @@ def runner():
 
 # The fast set is the default, so a landing is never gated on a login.
 # The real set works out its lines on import, so the whole file is kept out, not its cases.
-REAL_BINARIES = "real_binaries"
+REAL_SERVICES = "real_services"
 
 
 def pytest_configure(config):
@@ -361,13 +361,13 @@ def pytest_configure(config):
 
 
 def pytest_addoption(parser):
-    parser.addoption("--real-binaries", action="store_true",
+    parser.addoption("--real-services", action="store_true",
                      help="run only the tests that start the real gh and the real claude against the real services")
 
 
 def pytest_ignore_collect(collection_path, config):
     if not collection_path.name.endswith("_test.py"):
         return None
-    real = collection_path.name.startswith(REAL_BINARIES)
+    real = collection_path.name.startswith(REAL_SERVICES)
     # None and never False, because a False answer stops pytest from reading --ignore.
-    return True if real != config.getoption("--real-binaries") else None
+    return True if real != config.getoption("--real-services") else None
