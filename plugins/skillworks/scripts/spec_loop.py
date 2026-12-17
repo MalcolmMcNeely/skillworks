@@ -1548,10 +1548,7 @@ class Loop:
     def run_any_step(self, ticket, step, session):
         if not step.session:
             return self.run_suite_step(ticket, step)
-        if step.resumes:
-            self.run_step(ticket, step, session)
-        else:
-            self.run_step(ticket, step)
+        self.run_step(ticket, step, session if step.resumes else None)
         return None
 
     # The circuit ends at the suite, so the verdict of its last step is the circuit's own.

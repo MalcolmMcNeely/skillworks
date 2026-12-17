@@ -221,6 +221,12 @@ def write_suite(tree, *checks, runs=None, baseline=None, prebuilds=None, full_ru
     return path.relative_to(tree).as_posix()
 
 
+CLOSING = {"MSBUILDDISABLENODEREUSE": "1", "UseSharedCompilation": "false"}
+
+SAYS_BUILD_HELPERS = (
+    "import os; print(os.environ.get('MSBUILDDISABLENODEREUSE'), os.environ.get('UseSharedCompilation'))")
+
+
 # Shaped like this repo's own Suite file, so a caller's case reads the way the loop meets it here.
 def project_suite():
     web = "src/Skillworks.Studio.Web"

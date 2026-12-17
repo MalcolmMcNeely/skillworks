@@ -21,5 +21,5 @@ def held_to(limit, said):
 def held_to_the_limits(each_said):
     limit = ONE_CHECK
     if sum(min(len(said), ONE_CHECK) for said in each_said) > ALL_CHECKS:
-        limit = min(ONE_CHECK, ALL_CHECKS // len(each_said))
+        limit = ALL_CHECKS // len(each_said)
     return [held_to(limit, said) for said in each_said]

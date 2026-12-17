@@ -13,7 +13,7 @@ import pytest
 
 import suite
 from dotnet import check_maker
-from conftest import ABSENT, ROOT, Ran, check, git, sidecar_steering, write_suite
+from conftest import ABSENT, CLOSING, ROOT, SAYS_BUILD_HELPERS, Ran, check, git, sidecar_steering, write_suite
 from runner import Subprocess
 from steering.target_branch import LOOP_FILE
 from suite import SUITE_FILE, Suite
@@ -2154,9 +2154,6 @@ def test_an_image_that_is_not_a_file_in_the_repo_makes_the_suite_file_unreadable
 
 # --- Build helpers -----------------------------------------------------------------
 
-CLOSING = {"MSBUILDDISABLENODEREUSE": "1", "UseSharedCompilation": "false"}
-
-
 def given_a_loop_file_reading(top, text):
     path = Path(top) / LOOP_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -2219,10 +2216,6 @@ def test_a_loop_file_that_does_not_say_keep_closes_the_build_helpers(tmp_path, r
     Suite(runner, tmp_path).run()
 
     assert handed_by(runner) == {"prove": CLOSING}
-
-
-SAYS_BUILD_HELPERS = (
-    "import os; print(os.environ.get('MSBUILDDISABLENODEREUSE'), os.environ.get('UseSharedCompilation'))")
 
 
 @pytest.mark.parametrize("answer, said", [("close", "1 false\n"), ("keep", "0 true\n")])

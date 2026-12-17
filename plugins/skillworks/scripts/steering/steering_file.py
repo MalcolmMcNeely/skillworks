@@ -1,5 +1,6 @@
 # A skill reads each Steering file through this script, so a missing file says it is missing in one plain line.
 
+import json
 import os
 import sys
 from pathlib import Path
@@ -19,6 +20,15 @@ def sidecar_steering(top):
 
 def steering_root(top):
     return repo_steering_of(top).steering.root
+
+
+# For a key with a default, so a missing or torn file never stops a run.
+def loop_setting(top, key):
+    try:
+        held = json.loads((steering_root(top) / LOOP_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return held.get(key) if isinstance(held, dict) else None
 
 
 def top(runner, where):

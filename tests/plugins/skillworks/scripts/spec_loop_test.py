@@ -19,8 +19,9 @@ import seed_steering
 import spec_loop
 import ticket_worktree
 from clock.held_clock import HeldClock
-from conftest import (ROOT, SCRIPTS, Ran, RecordingRunner, Repo, check, git, given_the_sidecars_rules_load, launch,
-                      no_wait, project_suite, write_approval, write_loop, write_steering, write_suite)
+from conftest import (CLOSING, ROOT, SAYS_BUILD_HELPERS, SCRIPTS, Ran, RecordingRunner, Repo, check, git,
+                      given_the_sidecars_rules_load, launch, no_wait, project_suite, write_approval, write_loop,
+                      write_steering, write_suite)
 from output.streams import speaking_any_character
 from runner import Subprocess
 from session.start import read_rule
@@ -390,8 +391,8 @@ class Sessions:
 
 
 # A worktree is cut from the remote, so the Suite file has to reach it first.
-def given_a_suite_on_the_target(loop, *checks, runs=None):
-    write_suite(loop.repo.work, *checks, runs=runs)
+def given_a_suite_on_the_target(loop, *checks, runs=None, prebuilds=None):
+    write_suite(loop.repo.work, *checks, runs=runs, prebuilds=prebuilds)
     git(loop.repo.work, "add", "-A")
     git(loop.repo.work, "commit", "--quiet", "-m", "A Suite")
     git(loop.repo.work, "push", "--quiet", "origin", loop.repo.target)
@@ -3060,12 +3061,9 @@ def test_red_checks_at_the_total_keep_the_limit_of_one_check(loop, runner):
 
 
 def given_a_prebuild_that_goes_red_for_two_checks(loop):
-    write_suite(loop.repo.work, check("prove", "one", prebuild="compile"),
-                check("prove", "two", prebuild="compile"),
-                prebuilds={"compile": {"command": ["compile", "all"]}})
-    git(loop.repo.work, "add", "-A")
-    git(loop.repo.work, "commit", "--quiet", "-m", "A Suite")
-    git(loop.repo.work, "push", "--quiet", "origin", loop.repo.target)
+    given_a_suite_on_the_target(loop, check("prove", "one", prebuild="compile"),
+                                check("prove", "two", prebuild="compile"),
+                                prebuilds={"compile": {"command": ["compile", "all"]}})
     loop.runner.stub("prove")
     loop.runner.stub("compile", says="error CS1002\n", status=1)
     return Sessions(loop.repo, loop.runner)
@@ -4500,9 +4498,6 @@ def test_the_gap_ticket_s_sessions_are_handed_its_trailer(loop, runner):
 
 # --- the Build helpers of the builds a Session starts --------------------------
 
-CLOSING = {"MSBUILDDISABLENODEREUSE": "1", "UseSharedCompilation": "false"}
-
-
 def given_build_helpers(top, answer):
     path = Path(top) / "docs" / "skillworks" / "loop.json"
     held = json.loads(path.read_text(encoding="utf-8"))
@@ -4565,10 +4560,6 @@ def test_an_answer_that_is_not_keep_closes_the_build_helpers_of_every_session(lo
     loop.run(SPEC)
 
     assert every_session_was_handed(runner, CLOSING)
-
-
-SAYS_BUILD_HELPERS = (
-    "import os; print(os.environ.get('MSBUILDDISABLENODEREUSE'), os.environ.get('UseSharedCompilation'))")
 
 
 # The real Runner settles what a program is given, so a program it starts reads what a build would.
