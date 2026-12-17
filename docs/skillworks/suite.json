@@ -85,6 +85,11 @@
       "folder": "."
     },
     {
+      "command": ["node", "--test", "tests/plugins/skillworks/scripts/**/*.test.mjs"],
+      "folder": ".",
+      "image": "docs/skillworks/script-tests.Dockerfile"
+    },
+    {
       "command": ["claude", "plugin", "validate", "plugins/skillworks"],
       "folder": ".",
       "ignores": [

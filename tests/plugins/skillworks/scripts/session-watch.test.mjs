@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from "node:child_process";
-import { constants, mkdtemp, open, readFile, rm } from "node:fs/promises";
+import { constants, mkdtemp, open, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createServer as createSocketServer } from "node:net";
 import { platform, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -98,6 +98,13 @@ async function heldGitConfig() {
     let writer;
     // A fifo opened to write waits for a reader, so the open ending shows a git waits on the config.
     const writing = () => (writer ??= open(fifo, "w"));
+    // Git opens its config more than once and a fifo with no writer holds the next open for ever, so an empty file takes its place first.
+    const letGo = async () => {
+      const empty = join(temp, "empty-config");
+      await writeFile(empty, "");
+      await rename(empty, fifo);
+      await (await writing()).close();
+    };
     const close = async () => {
       if (writer === undefined) return;
       // A reader of its own, so an open no git ever met ends rather than keeping the test run alive.
@@ -105,7 +112,7 @@ async function heldGitConfig() {
       await (await writer).close();
       await reader.close();
     };
-    return { path: fifo, holding: async () => void (await writing()), letGo: async () => (await writing()).close(), close };
+    return { path: fifo, holding: async () => void (await writing()), letGo, close };
   }
   const pipe = `\\\\.\\pipe\\session-watch-${process.pid}-${Math.random().toString(36).slice(2)}`;
   const sockets = new Set();

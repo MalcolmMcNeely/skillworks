@@ -322,6 +322,8 @@ THIS_REPO_S_SUITE_TESTS_COMMAND = ["uv", "run", "--with", "pytest", "--with", "f
 REAL_DOTNET_TESTS_COMMAND = ["uv", "run", "--with", "pytest", "--with", "filelock", "pytest",
                              SCRIPT_TESTS + "/dotnet/check_maker_test.py", "-m", REAL_DOTNET]
 
+HOOK_TESTS_COMMAND = ["node", "--test", SCRIPT_TESTS + "/**/*.test.mjs"]
+
 ARCHITECTURE_TESTS = "tests/Skillworks.Architecture.Tests"
 
 DOCKER_TESTS = "Skillworks.Studio.slnf"
@@ -2668,6 +2670,13 @@ def test_this_repo_s_suite_runs_the_real_dotnet_tests_on_the_host():
     assert [(entry["folder"], "image" in entry) for entry in checks] == [(".", False)]
 
 
+# Some of the hook tests run only on Windows and some set the machine up another way on Linux, so one OS proves half.
+def test_this_repo_s_suite_runs_the_hook_tests_on_the_host_and_in_the_linux_image():
+    checks = [entry for entry in this_repo_s_checks() if written(entry) == HOOK_TESTS_COMMAND]
+
+    assert [(entry["folder"], entry.get("image")) for entry in checks] == [(".", None), (".", SCRIPT_TESTS_IMAGE)]
+
+
 def test_this_repo_s_script_test_image_holds_what_the_script_tests_start():
     text = (ROOT / SCRIPT_TESTS_IMAGE).read_text(encoding="utf-8")
 
@@ -2941,7 +2950,7 @@ def test_this_repo_s_suite_file_names_a_baseline_that_builds_the_solution():
 
 
 def test_the_contributing_page_lists_every_check_of_this_repo_s_suite():
-    assert len(this_repo_s_checks()) == 11
+    assert len(this_repo_s_checks()) == 12
     section = checks_section("docs/CONTRIBUTING.md", "## Checks").split("\n### ")[0]
     commands = section.split("```")[1].replace('"', "")
 

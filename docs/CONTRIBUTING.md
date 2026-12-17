@@ -50,6 +50,9 @@ The Suite runs the Check maker from this checkout, and not the one on PATH. The 
 the one on `main`, so a change to the Check maker would otherwise be judged by the old one.
 The loop runs the script tests in the Linux image `docs/skillworks/script-tests.Dockerfile`, because
 on Windows each git and bash process they start is slow to start. Run by hand, the command above runs them on your own machine.
+The hook tests, which `node --test` runs, are two checks with one command: one on the host and one in
+that image. Some of them need Windows and some take another path on Linux, so one OS proves only half.
+The full run uses no image, so there both run on the host.
 The tests marked `this_repo` run on the host in a check of their own, because they read the paths
 the script tests ignore, or this repo's history, and the image gets no copy of those. The backfill
 evals' Statement files are checked there, against the records and the commits at the pin.
