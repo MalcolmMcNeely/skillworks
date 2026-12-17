@@ -94,7 +94,11 @@ One check gives at most 20,000 characters, and all of them together at most 100,
 pass the total, each gets an equal share of it. A cut keeps the start and the end of what the check
 said, and a line at the cut says how many characters are missing. No setting changes the limits. The
 prompt also names the file that holds the whole output, `.spec-loop/<spec>/ticket-<n>-suite.out`, by
-its full path. That file is never cut, and `fix` may read it.
+its full path. That file is never cut, and only `fix` and `finish` may read it.
+
+**`finish` gets every check, each cut to the same limits.** Every check is named, so the Closing note
+can name each one. A check that did not run keeps its line, with the Proof it names. The prompt names
+the same file, which holds the whole output. The Flakes are never cut.
 
 **A Flake is green, and never silent.** A check that goes red and then passes on a later run of the
 same Suite is a Flake. The `suite` step counts it as passed and goes on to `finish`, with no `fix`.

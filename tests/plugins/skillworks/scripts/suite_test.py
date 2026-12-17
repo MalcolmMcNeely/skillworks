@@ -2749,6 +2749,13 @@ def test_the_steps_page_says_fix_gets_the_red_checks_cut_to_the_limits_with_the_
         assert words in text, words
 
 
+def test_the_steps_page_says_finish_gets_every_check_cut_to_the_same_limits_and_may_read_the_file():
+    text = flat_text(STEPS_PAGE)
+
+    for words in ("`finish` gets every check, each cut to the same limits", "only `fix` and `finish` may read it"):
+        assert words in text, words
+
+
 def test_the_steering_page_says_a_session_in_the_loop_reads_the_suite_file_only_for_trials():
     row = [line for line in (ROOT / "docs/usage/steering.md").read_text(encoding="utf-8")
            .splitlines() if line.startswith("| `suite.json` |")]

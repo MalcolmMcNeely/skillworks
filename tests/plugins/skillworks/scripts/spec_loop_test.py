@@ -3023,12 +3023,16 @@ def test_a_red_check_at_its_limit_reaches_the_fix_unchanged(loop, runner):
     assert given_by(fix_prompt_after_red(runner), SOLUTION) == whole
 
 
-def given_red_checks(loop, *lengths):
+def given_checks_that_say(loop, *lengths, status, runs=None):
     programs = ["part-{}".format(at) for at in range(len(lengths))]
-    given_a_suite_on_the_target(loop, *(check(program) for program in programs))
+    given_a_suite_on_the_target(loop, *(check(program) for program in programs), runs=runs)
     for program, length in zip(programs, lengths):
-        loop.runner.stub(program, says=lines_to(length), status=1)
+        loop.runner.stub(program, says=lines_to(length), status=status)
     return Sessions(loop.repo, loop.runner)
+
+
+def given_red_checks(loop, *lengths):
+    return given_checks_that_say(loop, *lengths, status=1)
 
 
 def test_red_checks_past_the_total_are_each_named_and_get_an_equal_share_of_it(loop, runner):
@@ -3077,8 +3081,12 @@ def test_the_fix_is_handed_the_name_of_each_check_behind_a_red_prebuild(loop, ru
     assert all("error CS1002" in given_by(prompt, name) for name in ("prove one", "prove two"))
 
 
+def file_named_in(prompt):
+    return Path(re.search(r"The whole output is in (.+\.out)\.", prompt).group(1))
+
+
 def file_named_to_the_fix(runner):
-    return Path(re.search(r"The whole output is in (.+\.out)\.", fix_prompt_after_red(runner)).group(1))
+    return file_named_in(fix_prompt_after_red(runner))
 
 
 def test_the_fix_is_handed_the_full_path_of_the_file_that_holds_the_whole_output(loop, runner):
@@ -3133,16 +3141,27 @@ def may_read_the_log_folder(loop, call):
     return read_rule(loop.records()) in rules_given(call)
 
 
-def test_the_fix_alone_may_read_the_run_s_log_folder(loop, runner):
+def test_the_fix_and_the_finish_alone_may_read_the_run_s_log_folder(loop, runner):
     given_the_tracker_holds(loop, ONE_OPEN_TICKET)
     given_sessions_that_report(loop)
-    given_a_suite_red_on_every_run(runner)
 
     ran = loop.run(SPEC)
 
     assert ran.status == 1
     commands = {call[-1].split("\n")[0] for call in step_calls(runner) if may_read_the_log_folder(loop, call)}
-    assert commands == {"/skillworks:implement 168 --fix"}
+    assert commands == {"/skillworks:implement 168 --fix", "/skillworks:implement 168 --finish"}
+
+
+def test_a_nudge_of_the_finish_may_read_the_run_s_log_folder(loop, runner):
+    tracker = given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    sessions = given_sessions_that_report(loop)
+    sessions.then[FINISH] = committed(runner)
+    sessions.when_nudged[FINISH] = closed(tracker)
+
+    loop.run(SPEC)
+
+    [nudge] = nudge_calls(runner)
+    assert may_read_the_log_folder(loop, nudge)
 
 
 def test_the_fix_step_before_the_suite_is_told_of_no_failure(loop, runner):
@@ -3514,6 +3533,113 @@ def test_the_finishing_step_is_handed_the_run_that_passed_and_not_the_one_that_f
     assert ran.status == 1
     assert "the solution passed" in finish_prompt(runner)
     assert "a Span test failed" not in finish_prompt(runner)
+
+
+def test_the_finishing_step_is_handed_the_name_of_a_check_that_said_nothing(loop, runner):
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    given_checks_that_say(loop, 0, 100, status=0)
+
+    ran = loop.run(SPEC)
+
+    assert ran.status == 1
+    assert (given_by(finish_prompt(runner), "part-0"), given_by(finish_prompt(runner), "part-1")) == (
+        "", lines_to(100))
+
+
+def test_a_long_green_check_is_cut_to_its_limit_and_says_how_much_is_missing(loop, runner):
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    given_checks_that_say(loop, 50000, status=0)
+
+    ran = loop.run(SPEC)
+
+    assert ran.status == 1
+    handed = given_by(finish_prompt(runner), "part-0")
+    start, missing, end = MISSING.split(handed)
+    assert len(handed) <= 20000
+    assert lines_to(50000).startswith(start) and lines_to(50000).endswith(end)
+    assert int(missing) == 50000 - len(start) - len(end)
+
+
+def test_a_green_check_at_its_limit_reaches_the_finishing_step_unchanged(loop, runner):
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    given_checks_that_say(loop, 20000, status=0)
+
+    ran = loop.run(SPEC)
+
+    assert ran.status == 1
+    assert given_by(finish_prompt(runner), "part-0") == lines_to(20000)
+
+
+def test_green_checks_past_the_total_are_each_named_and_stay_inside_it(loop, runner):
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    given_checks_that_say(loop, *[30000] * 8, status=0)
+
+    ran = loop.run(SPEC)
+
+    assert ran.status == 1
+    lengths = [len(given_by(finish_prompt(runner), "part-{}".format(at))) for at in range(8)]
+    assert (min(lengths) > 12400, sum(lengths) <= 100000) == (True, True)
+
+
+def test_the_finishing_step_is_handed_the_full_path_of_the_file_that_holds_the_whole_output(loop, runner):
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    given_checks_that_say(loop, 150000, status=0)
+
+    ran = loop.run(SPEC)
+
+    assert ran.status == 1
+    named = file_named_in(finish_prompt(runner))
+    assert named.is_absolute()
+    assert lines_to(150000) in named.read_text(encoding="utf-8")
+
+
+# Every check flakes, because one that passed the first time would leave only its Proof's short line.
+def given_a_suite_past_every_limit_whose_checks_all_flake(loop):
+    sessions = given_checks_that_say(loop, *[30000] * 8, status=0, runs=2)
+    for at in range(8):
+        loop.runner.refuse("part-{}".format(at), "a test failed", times=1)
+    return sessions
+
+
+def test_a_suite_past_every_limit_hands_the_finishing_step_every_flake_whole(loop, runner):
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    given_a_suite_past_every_limit_whose_checks_all_flake(loop)
+
+    ran = loop.run(SPEC)
+
+    assert ran.status == 1
+    kept = {file.as_posix() for file in flake_files(loop, "suite")}
+    _, flakes = finish_prompt(runner).split("\n## Flakes\n")
+    handed = dict(re.findall(r"^- (part-\d): (.+)$", flakes, re.MULTILINE))
+    assert MISSING.search(finish_prompt(runner))
+    assert (sorted(handed), set(handed.values())) == (["part-{}".format(at) for at in range(8)], kept)
+
+
+def test_a_suite_past_every_limit_leaves_the_list_at_the_end_of_the_log_whole(loop):
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    sessions = given_a_suite_past_every_limit_whose_checks_all_flake(loop)
+    wrote = [opening + " " + "a long reason " * 3000 + "ends here."
+             for opening in ("DEPARTS", "CHOSE", "HAND CHECK")]
+    given_a_spec_axis_that_says(sessions, *wrote)
+
+    ran = loop.run(SPEC)
+
+    assert ran.status == 1
+    header = "LIST  this run wrote 1 Departure, made 1 Choice and named 1 Hand check"
+    assert lines_under(loop, header) == ["      #168 spec         " + line for line in wrote]
+
+
+def test_a_suite_past_every_limit_leaves_every_flake_named_in_the_log_and_the_note(loop):
+    tracker = given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    given_a_suite_past_every_limit_whose_checks_all_flake(loop)
+
+    ran = loop.run(SPEC)
+
+    assert ran.status == 1
+    [note] = tracker.notes
+    kept = [file.as_posix() for file in flake_files(loop, "suite")]
+    assert len(kept) == 8
+    assert all(file in note and file in "\n".join(flake_lines(loop)) for file in kept)
 
 
 # --- the Denials a stop names -----------------------------------------------

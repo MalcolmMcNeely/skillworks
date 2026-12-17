@@ -190,7 +190,7 @@ STEPS = (
             "suite-can-run suite-green", False, session=False),
        Step("finish", PLUGIN + "implement {} --finish",
             "no-error command-loaded new-commit ticket-trailer tree-clean ticket-closed", True,
-            told=TOLD_TO_FINISH))
+            told=TOLD_TO_FINISH, reads_log_folder=True))
 )
 
 # A check that proves the work was done. One that proves the Session could run never earns a Nudge.
@@ -497,6 +497,11 @@ def handed(heading, preface, lines):
     return "\n\n## {}\n\n{}\n\n{}\n".format(heading, preface, "\n".join(lines))
 
 
+def checks_report(checks):
+    return "\n".join("### {}\n\n{}\n".format(each.check, said) for each, said in zip(
+        checks, held_to_the_limits([each.said for each in checks])))
+
+
 def contradicts_said(verdict):
     return verdict.item + (": " + verdict.reason if verdict.reason else "")
 
@@ -786,14 +791,21 @@ class Loop:
             said += "\nThe {} axis {}.\n".format(axis, self.edit_of(ticket, axis))
         return said, ""
 
-    def suite_report(self):
+    def suite_report(self, ticket):
         if self.green_suite is None:
             return ""
         return ("\n\n## The suite passed\n\nThe driver ran the whole suite and read the result, so "
                 "run no tests yourself. Name what follows in the Closing note: the checks that "
                 "ran as what proved the work, and each check whose line says it did not run beside "
-                "the Proof it names, which an earlier pass on the same inputs made.\n\n{}\n{}").format(
-                    self.green_suite.said.rstrip("\n"), self.flakes_report())
+                "the Proof it names, which an earlier pass on the same inputs made. Each check "
+                "follows, with what it said. {} Read it there when you need what a cut took."
+                "\n\n{}{}").format(
+                    self.where_the_whole_output_is(ticket), checks_report(self.green_suite.each_said),
+                    self.flakes_report())
+
+    def where_the_whole_output_is(self, ticket):
+        return ("Where a check said too much, a line says how many characters are missing. The whole "
+                "output is in {}.").format(self.step_file(ticket, "suite", "out").as_posix())
 
     def flakes_report(self):
         if not self.flakes:
@@ -813,7 +825,7 @@ class Loop:
         asked = (self.asks(step, ticket) + (SUITE_AFTER_RED if after_red else SUITE_IN_TRIALS)
                  + "\n\n" + step.told)
         if step.name == "finish":
-            return asked + self.suite_report(), ""
+            return asked + self.suite_report(ticket), ""
         if step.name == "spec":
             return asked + self.build_departures(ticket), ""
         if step.name != "fix":
@@ -829,14 +841,11 @@ class Loop:
         return said, ""
 
     def red_report(self, ticket):
-        red = [each for each in self.red_suite.each_said if each.red]
         return ("\n\n## The suite went red\n\nThe driver ran it as often as the Suite file asks, and "
-                "it went red every time. Each red check follows, with what it said. Where a check "
-                "said too much, a line says how many characters are missing. The whole output is in "
-                "{}. Read it there when the cause is not below.\n\n{}").format(
-                    self.step_file(ticket, "suite", "out").as_posix(),
-                    "\n".join("### {}\n\n{}\n".format(each.check, said) for each, said in zip(
-                        red, held_to_the_limits([each.said for each in red]))))
+                "it went red every time. Each red check follows, with what it said. {} Read it there "
+                "when the cause is not below.\n\n{}").format(
+                    self.where_the_whole_output_is(ticket),
+                    checks_report([each for each in self.red_suite.each_said if each.red]))
 
     # Handed on, so the list at the end of the run shows a line the fix carries forward only once.
     def build_lines(self, ticket):
