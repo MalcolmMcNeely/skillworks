@@ -232,6 +232,33 @@ Every loop Session loads the Team plugin through the Sidecar's `.claude/settings
 `team@<repo name>-skillworks` and allows `Skill(team:*)`. That rule lets a Team skill that asks for
 tools of its own, with `allowed-tools`, run in the loop with no denial.
 
+### What it may hold
+
+The Team plugin may hold every part of a plugin that works beside the Plugin:
+
+- skills, in `skills/`;
+- slash commands, in `commands/`;
+- agents, in `agents/`;
+- `bin` scripts, in `bin/`, with names no Plugin command uses;
+- hooks;
+- MCP servers;
+- LSP servers;
+- mods.
+
+Four parts stop every run, and a Session you start yourself warns on each one.
+[Stops](stops.md) shows the line each one prints.
+
+- **An output style.** The Plugin forces its own style, so the team's never applies. Put what it says
+  in a rule in the Sidecar's `docs/skillworks/rules/`.
+- **A `settings.json` that names an `agent`.** That agent would take over every Session, the loop's
+  steps too. Keep the agent in `agents/`, and a Session calls it by name.
+- **A workflow.** Setup turns workflows off, so it never runs. Write its steps as a Team skill.
+- **Rules.** Claude Code does not read rules from a plugin. Put them in the Sidecar's
+  `docs/skillworks/rules/`.
+
+A `bin` script with the same name as a Plugin command stops the run too, because one of the two would
+run in place of the other. Rename the Team script.
+
 A monitor in the Team plugin starts only in a Session you start yourself, and never in the loop.
 
 A worktree you make by hand on Windows gets no Team plugin, as it gets no Plugin. The loop's own

@@ -265,13 +265,56 @@ with local scope:
 ABORT team@shop-skillworks is not installed on this machine, so no Session of the run would have the team's skills. Run: claude plugin install team@shop-skillworks --scope local
 ```
 
-`skillworks-preflight` stops the same way for both, with `FAIL` in place of `ABORT`. Setup's own
-preflight checks neither, because setup makes the Team plugin and installs it after its preflight. With
-Steering in the repo, no check looks for a Team plugin.
+**A Team plugin part that cannot work.** Between those two checks, the script looks inside the Team
+plugin. Four parts stop the loop, because each one either never works or takes a Session over. Each
+line names the part, why, and what to use instead.
 
-A Session you start yourself does not stop on either fault. It starts, and it warns you with the same
-fix. The warning says to start a new Session after the install, because a Session loads its plugins
-when it starts.
+An output style, in `output-styles/` or named by `outputStyles` in the manifest. The Plugin forces its
+own style, so the team's style never applies. Put what it says in a rule in the Sidecar's
+`docs/skillworks/rules/`, and delete the style:
+
+```
+ABORT the Team plugin holds an output style at C:/code/shop-skillworks/plugins/team/output-styles/, which never applies, because the Plugin forces its own. Put what the style says in a rule in the Sidecar's docs/skillworks/rules/ instead.
+```
+
+A `settings.json` that names an `agent`. That agent would run every Session, the loop's steps too.
+Take the `agent` key out. Keep the agent in `agents/`, so a Session can call it by name:
+
+```
+ABORT the Team plugin's settings file C:/code/shop-skillworks/plugins/team/settings.json names the agent reviewer, which would take over every Session. Take the agent key out, and keep the agent in C:/code/shop-skillworks/plugins/team/agents/ for a Session to call by name.
+```
+
+A workflow, in `workflows/`. Setup turns workflows off, so it never runs. Write its steps as a Team
+skill:
+
+```
+ABORT the Team plugin holds a workflow at C:/code/shop-skillworks/plugins/team/workflows/, which never runs, because setup turns workflows off. Write its steps as a Team skill in C:/code/shop-skillworks/plugins/team/skills/ instead.
+```
+
+Rules, in `rules/`. Claude Code does not read rules from a plugin. Move them to the Sidecar's
+`docs/skillworks/rules/`:
+
+```
+ABORT the Team plugin holds rules at C:/code/shop-skillworks/plugins/team/rules/, which Claude Code never reads from a plugin. Move them to the Sidecar's docs/skillworks/rules/ instead.
+```
+
+**A Team `bin` script named as a Plugin command.** A script in the Team plugin's `bin/` with the same
+name as a Plugin command, such as `tracker-show`, would run in place of the Plugin's, or the Plugin's in
+place of it. A name that matches once its extension is dropped, such as `tracker-show.sh`, counts too.
+The fix is to rename the Team script:
+
+```
+ABORT the Team plugin's bin script C:/code/shop-skillworks/plugins/team/bin/tracker-show has the same name as the Plugin command tracker-show, so one of the two would run in place of the other. Rename the Team script.
+```
+
+`skillworks-preflight` stops the same way for each stop in this section, with `FAIL` in place of
+`ABORT`. Setup's own preflight checks none of them, because setup makes the Team plugin and installs
+it after its preflight. With Steering in the repo, no check looks for a Team plugin.
+
+A Session you start yourself does not stop on a missing Team plugin, a Team plugin not installed, or
+any of the four parts. It starts, and it warns you with the same fix. The warning about the install
+says to start a new Session after it, because a Session loads its plugins when it starts. Only the run
+checks the `bin` names.
 
 **An old `"target-branch": "spec"`.** PR mode was called spec mode, and its value was `"spec"`.
 Before any ticket, and before a dry run prints its plan, the script reads `target-branch`, and it

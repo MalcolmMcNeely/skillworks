@@ -264,6 +264,41 @@ test("a Session whose Team plugin is named by the Sidecar's Marketplace is told 
   assert.match(warned.toPerson, /Run: claude plugin install team@shop-skillworks --scope local/);
 });
 
+const TEAM_PART_WARNINGS = [
+  ["an output style", { "plugins/team/output-styles/terse.md": "Say little.\n" }, (team) =>
+    `the Team plugin holds an output style at ${team}/output-styles/, which never applies, because the Plugin ` +
+    "forces its own. Put what the style says in a rule in the Sidecar's docs/skillworks/rules/ instead."],
+  ["an output style named by its manifest", {
+    [TEAM_MANIFEST]: '{"name": "team", "outputStyles": "./styles/terse.md"}',
+    "plugins/team/styles/terse.md": "Say little.\n",
+  }, (team) =>
+    `the Team plugin holds an output style at ${team}/styles/terse.md, which never applies, because the Plugin ` +
+    "forces its own. Put what the style says in a rule in the Sidecar's docs/skillworks/rules/ instead."],
+  ["a settings file that names an agent", { "plugins/team/settings.json": '{"agent": "reviewer"}' }, (team) =>
+    `the Team plugin's settings file ${team}/settings.json names the agent reviewer, which would take over every ` +
+    `Session. Take the agent key out, and keep the agent in ${team}/agents/ for a Session to call by name.`],
+  ["a workflow", { "plugins/team/workflows/release.md": "Ship it.\n" }, (team) =>
+    `the Team plugin holds a workflow at ${team}/workflows/, which never runs, because setup turns workflows off. ` +
+    `Write its steps as a Team skill in ${team}/skills/ instead.`],
+  ["rules", { "plugins/team/rules/sql.md": "Name every column.\n" }, (team) =>
+    `the Team plugin holds rules at ${team}/rules/, which Claude Code never reads from a plugin. Move them to the ` +
+    "Sidecar's docs/skillworks/rules/ instead."],
+];
+
+for (const [name, files, warning] of TEAM_PART_WARNINGS) {
+  test(`a Session whose Team plugin holds ${name} is warned with what to use instead, and still starts`, async () => {
+    // Arrange
+    await sidecarSteering();
+    for (const [path, text] of Object.entries(files)) await inSidecar(path, text);
+
+    // Act
+    const warned = await warnedOf(work);
+
+    // Assert
+    assert.deepEqual(warned, toBoth(`WARNING: ${warning(`${shown(sidecar)}/plugins/team`)}`));
+  });
+}
+
 test("a Session in a worktree whose own CLAUDE.local.md alone has the import is warned of the main checkout's", async () => {
   // Arrange
   await sidecarSteering();

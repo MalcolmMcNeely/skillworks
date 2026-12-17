@@ -8,7 +8,7 @@ import sys
 from configuration.checks import check_configuration
 from configuration.installed_plugins import listed_plugins, plugins_for
 from configuration.plugin_pin import check_plugin_pin
-from configuration.team_plugin import missing_team_plugin, team_plugin_id
+from configuration.team_plugin import team_plugin_fault, team_plugin_id
 from layers.layers import repo_steering_of
 from output.streams import speaking_any_character
 from runner import Subprocess
@@ -158,9 +158,9 @@ class Preflight:
     def check_team_plugin(self, listed):
         if self.sidecar is None:
             return
-        missing = missing_team_plugin(self.sidecar, main_checkout_of(self.runner, self.top), lambda: listed)
-        if missing:
-            raise refusal(missing)
+        fault = team_plugin_fault(self.sidecar, main_checkout_of(self.runner, self.top), lambda: listed)
+        if fault:
+            raise refusal(fault)
         ok(self.out, "{} installed, from {}/".format(team_plugin_id(self.sidecar), (self.sidecar / FOLDER).as_posix()))
 
     # A missing limit means 30, so a team that never set one is never stopped.

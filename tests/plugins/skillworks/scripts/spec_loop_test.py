@@ -8649,6 +8649,21 @@ def test_a_run_whose_team_plugin_is_not_installed_stops_before_any_ticket_with_t
             "team's skills. Run: claude plugin install team@work-skillworks --scope local") in said(ran)
 
 
+@pytest.mark.parametrize("flags", [(), ("--dry-run",)])
+def test_a_run_whose_team_plugin_holds_rules_stops_before_any_ticket_and_says_where_they_go(loop, flags):
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    sidecar = given_a_plain_sidecar_below_a_git_repo(loop)
+    rules = sidecar / "plugins" / "team" / "rules" / "sql.md"
+    rules.parent.mkdir(parents=True)
+    rules.write_text("Name every column.\n", encoding="utf-8")
+
+    ran = loop.run(SPEC, *flags)
+
+    assert (ran.status, "START" in ran.out, "DRY" in ran.out) == (1, False, False), said(ran)
+    assert ("ABORT the Team plugin holds rules at {}/plugins/team/rules/, which Claude Code never reads from a "
+            "plugin. Move them to the Sidecar's docs/skillworks/rules/ instead.".format(sidecar.as_posix())) in said(ran)
+
+
 def test_a_run_whose_team_plugin_is_there_and_installed_goes_on_to_its_plan(loop):
     given_the_tracker_holds(loop, ONE_OPEN_TICKET)
     given_a_plain_sidecar_below_a_git_repo(loop)

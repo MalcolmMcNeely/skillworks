@@ -1565,6 +1565,76 @@ def test_setups_own_preflight_is_not_stopped_by_a_team_plugin_it_has_still_to_wr
     assert ran.status == 0, said(ran)
 
 
+def in_team_plugin(work, files):
+    for name, text in files.items():
+        path = team_plugin_folder(work) / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8", newline="\n")
+
+
+TEAM_PART_STOPS = [
+    ({"output-styles/terse.md": "---\nname: terse\n---\nSay little.\n"},
+     "the Team plugin holds an output style at {team}/output-styles/, which never applies, because the Plugin "
+     "forces its own. Put what the style says in a rule in the Sidecar's docs/skillworks/rules/ instead."),
+    ({".claude-plugin/plugin.json": '{"name": "team", "outputStyles": "./styles/terse.md"}',
+      "styles/terse.md": "Say little.\n"},
+     "the Team plugin holds an output style at {team}/styles/terse.md, which never applies, because the Plugin "
+     "forces its own. Put what the style says in a rule in the Sidecar's docs/skillworks/rules/ instead."),
+    ({"settings.json": '{"agent": "reviewer"}'},
+     "the Team plugin's settings file {team}/settings.json names the agent reviewer, which would take over every "
+     "Session. Take the agent key out, and keep the agent in {team}/agents/ for a Session to call by name."),
+    ({"workflows/release.md": "Ship it.\n"},
+     "the Team plugin holds a workflow at {team}/workflows/, which never runs, because setup turns workflows off. "
+     "Write its steps as a Team skill in {team}/skills/ instead."),
+    ({"rules/sql.md": "Name every column.\n"},
+     "the Team plugin holds rules at {team}/rules/, which Claude Code never reads from a plugin. Move them to the "
+     "Sidecar's docs/skillworks/rules/ instead."),
+]
+
+
+@pytest.mark.parametrize("files, stop", TEAM_PART_STOPS,
+                         ids=["output style", "output style in the manifest", "settings agent", "workflow", "rules"])
+def test_under_sidecar_steering_a_team_plugin_part_that_cannot_work_fails_and_says_what_to_use(work, files, stop):
+    under_sidecar_steering(work)
+    in_team_plugin(work, files)
+
+    ran = preflight(work)
+
+    assert (ran.status, ran.err) == (1, "FAIL  " + stop.format(team=team_plugin_folder(work).as_posix()) + "\n"), \
+        said(ran)
+
+
+def test_under_sidecar_steering_a_team_bin_script_named_as_a_plugin_command_fails_and_names_both(work):
+    under_sidecar_steering(work)
+    in_team_plugin(work, {"bin/tracker-show": "#!/bin/sh\necho mine\n"})
+
+    ran = preflight(work)
+
+    assert (ran.status, ran.err) == (1, (
+        "FAIL  the Team plugin's bin script {}/bin/tracker-show has the same name as the Plugin command "
+        "tracker-show, so one of the two would run in place of the other. Rename the Team script.\n".format(
+            team_plugin_folder(work).as_posix()))), said(ran)
+
+
+def test_under_sidecar_steering_a_team_plugin_holding_every_part_that_works_passes(work):
+    under_sidecar_steering(work)
+    in_team_plugin(work, {
+        "skills/review-sql/SKILL.md": "---\nname: review-sql\ndescription: Review SQL.\n---\nRead it.\n",
+        "commands/standup.md": "Say what changed.\n",
+        "agents/reviewer.md": "---\nname: reviewer\ndescription: Reviews.\n---\nReview.\n",
+        "bin/team-report": "#!/bin/sh\necho report\n",
+        "hooks/hooks.json": '{"hooks": {}}',
+        ".mcp.json": '{"mcpServers": {}}',
+        ".lsp.json": "{}",
+        "mods/band.mjs": "export default {};\n",
+        "settings.json": '{"env": {}}',
+    })
+
+    ran = preflight(work)
+
+    assert ran.status == 0, said(ran)
+
+
 def test_steering_in_the_repo_is_never_stopped_for_a_team_plugin(work):
     ran = preflight(work)
 
