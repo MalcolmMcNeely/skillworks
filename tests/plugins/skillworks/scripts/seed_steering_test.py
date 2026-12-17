@@ -2560,10 +2560,55 @@ def test_setup_installs_the_plugin_from_the_repo_s_marketplace_at_each_scope(sco
     assert "claude plugin install skillworks@<repo name>-skillworks {}".format(scope) in step
 
 
-def test_setup_writes_no_read_rule_for_a_plugin_folder_outside_the_repo():
+def test_setup_writes_a_full_path_read_rule_for_the_team_plugin_alone():
     text = (SETUP / "SKILL.md").read_text(encoding="utf-8")
 
-    assert ("Read(//" in text, "outside the repo, a read rule" in text) == (False, False)
+    assert (re.findall(r"Read\(//[^)]*\)", text), "outside the repo, a read rule" in text) == (
+        ["Read(//<the Sidecar in full>/plugins/team/**)", "Read(//c/Projects/shop-skillworks/plugins/team/**)"],
+        False)
+
+
+def team_settings_part():
+    step = " ".join(setup_section("### 6. Write the settings").split())
+    return step.split("Under Sidecar Steering, the main checkout's `.claude/settings.local.json` turns on", 1)[1]
+
+
+def test_setup_turns_the_team_plugin_on_and_allows_its_skills_in_the_main_checkouts_local_settings():
+    assert ("`team@<repo name>-skillworks` beside the Plugin too, and adds `Skill(team:*)` to "
+            "`permissions.allow`") in team_settings_part()
+
+
+def test_setup_writes_the_team_plugins_full_path_read_rule_to_the_main_checkouts_local_settings_alone():
+    part = team_settings_part()
+
+    assert ("`Read(//<the Sidecar in full>/plugins/team/**)`" in part,
+            "Write this rule to the main checkout's `.claude/settings.local.json` alone, and never to the "
+            "Sidecar's `.claude/settings.json`" in part) == (True, True)
+
+
+def test_setup_reads_the_two_team_rules_out_with_the_allowlist_in_one_pass_before_it_writes():
+    step = " ".join(setup_section("### 6. Write the settings").split())
+    read_out = step.split("Read the allowlist out loud to the user before writing", 1)[1].split("Then write the file", 1)[0]
+
+    assert ("Under Sidecar Steering, read out the two new rules among the allowlist, in the same pass: "
+            "`Skill(team:*)`, and the Team plugin's read rule") in read_out
+
+
+def test_setup_installs_the_team_plugin_with_local_scope_after_the_add():
+    step = setup_section("### 6. Write the settings")
+    add = step.find("claude plugin marketplace add <the Marketplace's folder>")
+    blocks = re.findall(r"```bash\n(.*?)```", step, re.S)
+
+    assert (-1 < add < step.find("claude plugin install team@<repo name>-skillworks --scope local"),
+            "".join(blocks).count("claude plugin install team@<repo name>-skillworks --scope local")) == (True, 1)
+
+
+def test_setup_prints_the_team_plugins_install_command_when_its_install_fails():
+    step = " ".join(setup_section("### 6. Write the settings").split())
+    part = step.split("If the add or the install fails", 1)[1]
+
+    assert ("When the Team plugin's install fails, do the same with the one command "
+            "`claude plugin install team@<repo name>-skillworks --scope local`") in part
 
 
 def test_setup_runs_the_plugin_install_once():
@@ -2717,8 +2762,9 @@ def test_the_steering_page_says_each_member_updates_the_plugin_after_the_pin_mov
             "claude plugin marketplace remove" in part, "set-plugin-" + "commit" in part) == (True, False, False)
 
 
-def test_the_setup_page_names_no_read_rule_for_a_plugin_folder_outside_the_repo():
-    assert "Read(//" not in SETUP_PAGE.read_text(encoding="utf-8")
+def test_the_setup_page_names_a_full_path_read_rule_for_the_team_plugin_alone():
+    assert re.findall(r"Read\(//[^)]*\)", SETUP_PAGE.read_text(encoding="utf-8")) == [
+        "Read(//c/Projects/shop-skillworks/plugins/team/**)"]
 
 
 def test_the_allowlist_keeps_the_pull_request_commands_a_review_reads_with():
@@ -2853,6 +2899,14 @@ def test_the_setup_page_says_setup_makes_the_team_plugin_and_a_team_already_unde
     assert ("Under Sidecar Steering, setup also makes the [Team plugin]" in part,
             "turns it on for the loop" in part,
             "A team already under Sidecar Steering runs setup again before its next run" in part) == (
+        True, True, True)
+
+
+def test_the_setup_page_says_setup_installs_the_team_plugin_and_writes_its_two_rules_in_the_main_checkout():
+    part = setup_page_part("## Sidecar Steering")
+
+    assert ("claude plugin install team@<repo name>-skillworks --scope local" in part,
+            "`Skill(team:*)`" in part, "`Read(//c/Projects/shop-skillworks/plugins/team/**)`" in part) == (
         True, True, True)
 
 

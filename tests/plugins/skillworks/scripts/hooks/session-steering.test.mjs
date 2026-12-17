@@ -673,6 +673,32 @@ test("a merge of the team's shared settings points the main checkout at the Mark
     JSON.stringify(merged));
 });
 
+test("a pull that brings the Team plugin turns it on and allows its skills, and keeps the member's own read rule for it", async () => {
+  // Arrange
+  const ownReadRule = "Read(//c/Projects/work-skillworks/plugins/team/**)";
+  await steeringRepo({ ...TEAM_STEERING, [SHARED_SETTINGS]: JSON.stringify(TEAM_SETTINGS) });
+  await mkdir(dirname(LOCAL_SETTINGS()), { recursive: true });
+  await writeFile(LOCAL_SETTINGS(), JSON.stringify({ permissions: { allow: [ownReadRule] } }, null, 2));
+  await teammatePushes({
+    [SHARED_SETTINGS]: JSON.stringify({
+      ...NEWER_SETTINGS,
+      permissions: { ...NEWER_SETTINGS.permissions, allow: [...NEWER_SETTINGS.permissions.allow, "Skill(team:*)"] },
+      enabledPlugins: { "skillworks@work-skillworks": true, "team@work-skillworks": true },
+    }),
+  });
+
+  // Act
+  await contextFor(work);
+
+  // Assert
+  const merged = await localSettings();
+  assert.deepEqual(
+    [merged.enabledPlugins["team@work-skillworks"], merged.permissions.allow.includes("Skill(team:*)"),
+      merged.permissions.allow.includes(ownReadRule)],
+    [true, true, true],
+    JSON.stringify(merged));
+});
+
 test("a Session whose pull changed the team's shared settings is told the change applies from the next Session", async () => {
   // Arrange
   await settingsRepo();

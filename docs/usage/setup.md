@@ -234,6 +234,21 @@ the Team plugin in the Sidecar's Marketplace, and turns it on for the loop in th
 plugin keeps it as it is. A team already under Sidecar Steering runs setup again before its next run,
 so its Sidecar gains the Team plugin.
 
+Setup turns the Team plugin on for your own Sessions too, in `.claude/settings.local.json` in your
+main checkout, and installs it on your machine with
+`claude plugin install team@<repo name>-skillworks --scope local`. It writes two rules there, and
+reads them out with the rest of the allowlist before it writes:
+
+- `Skill(team:*)`, so a Team skill that asks for tools of its own runs with no prompt. The Sidecar's
+  `.claude/settings.json` holds it too, for the loop.
+- One read rule for the Team plugin's folder, by its full path on your machine, such as
+  `Read(//c/Projects/shop-skillworks/plugins/team/**)`. A Team skill reads its extra files with no
+  prompt. This rule sits in your local settings alone, because a full path belongs to one machine.
+  The loop needs none.
+
+When the install fails, setup prints the one command to run after you restart Claude Code. A pull
+that changes the Sidecar's settings keeps your read rule.
+
 One step is left after setup: start `claude` in your main checkout and approve the external import.
 Claude Code asks once for each repo. Setup never approves it for you, and finishes without it.
 [Approve the import](the-loop/sidecar-steering.md#approve-the-import) says what to do after a refusal.

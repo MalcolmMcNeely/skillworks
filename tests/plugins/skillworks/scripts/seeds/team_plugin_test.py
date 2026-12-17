@@ -1,8 +1,14 @@
 import io
 import json
 
+import pytest
+
 import seed_steering
+from claude_code.real_claude import the_real_claude, the_stand_in_answers
 from conftest import Ran, git, write_steering
+from runner import Subprocess
+from seeds.team_plugin import SETUP
+from session.start import read_rule
 
 MANIFEST = "plugins/team/.claude-plugin/plugin.json"
 
@@ -140,3 +146,101 @@ def test_a_new_sidecar_gets_a_team_plugin_named_team_with_no_version_and_a_readm
     manifest = json.loads((sidecar_of(repo) / MANIFEST).read_text(encoding="utf-8"))
     assert (ran.status, manifest["name"], "version" in manifest, (sidecar_of(repo) / README).is_file()) == (
         0, "team", False, True), ran.err
+
+
+PROMPT = "Say that the stand-in heard you."
+
+LOCAL_SETTINGS = ".claude/settings.local.json"
+
+TEAM_SKILL_BODY = "The team's greeting skill ran."
+
+CLIENT_SKILL_BODY = "The client's greeting skill ran."
+
+CHECKLIST = "The team's checklist says to greet everyone."
+
+
+def write_skill(folder, description, body):
+    write(folder / "SKILL.md", "---\nname: greet\ndescription: {}\n---\n\n{}\n".format(description, body))
+
+
+def set_up_the_main_checkout_as_setup_does(repo, runner):
+    assert seed_steering.main([repo.work.as_posix(), "--sidecar-steering"], Subprocess(), io.StringIO(),
+                              io.StringIO()) == 0
+    sidecar = sidecar_of(repo)
+    name = "{}-skillworks".format(repo.work.name)
+    write(sidecar / MARKETPLACE, (SETUP / MARKETPLACE).read_text(encoding="utf-8").replace(
+        "<repo name>", repo.work.name).replace("<the commit at the tip of Skillworks main>", "0" * 40))
+    settings = {
+        "permissions": {"allow": ["Skill(team:*)", read_rule(sidecar / "plugins" / "team")]},
+        "extraKnownMarketplaces": {name: {"source": {"source": "directory", "path": "../" + sidecar.name}}},
+        "enabledPlugins": {"team@" + name: True},
+    }
+    write(repo.work / LOCAL_SETTINGS, json.dumps(settings))
+    for command in (["claude", "plugin", "marketplace", "add", sidecar.as_posix(), "--scope", "local"],
+                    ["claude", "plugin", "install", "team@" + name, "--scope", "local"]):
+        ran = runner.run(command, repo.work.as_posix())
+        assert ran.status == 0, ran.out + ran.err
+    # The add writes the Sidecar's absolute path, and setup writes the relative one back.
+    write(repo.work / LOCAL_SETTINGS, json.dumps(settings))
+    return sidecar
+
+
+class MainCheckoutSession:
+    def __init__(self, repo, api, runner, sidecar):
+        self.repo = repo
+        self.api = api
+        self.runner = runner
+        self.team_skill = sidecar / "plugins" / "team" / "skills" / "greet"
+
+    def run(self):
+        ran = self.runner.run(["claude", "-p", "--output-format", "json"], self.repo.work.as_posix(), stdin=PROMPT)
+        assert ran.status == 0, "claude did not end well:\n" + ran.out + ran.err
+        return [json.dumps([request.get("system"), request["messages"], request.get("tools")])
+                for request in self.api.requests if request.get("tools")]
+
+    def results_of(self, tool):
+        messages = [request for request in self.api.requests if request.get("tools")][-1]["messages"]
+        blocks = [block for message in messages if isinstance(message["content"], list)
+                  for block in message["content"]]
+        called = {block["id"]: block["name"] for block in blocks if block.get("type") == "tool_use"}
+        return [(block.get("is_error", False), json.dumps(block["content"]))
+                for block in blocks if block.get("type") == "tool_result" and called.get(block["tool_use_id"]) == tool]
+
+
+@pytest.fixture
+def main_checkout_session(repo, tmp_path, monkeypatch):
+    with the_stand_in_answers(tmp_path, tmp_path / "config", monkeypatch) as api:
+        runner = the_real_claude(Subprocess())
+        yield MainCheckoutSession(repo, api, runner, set_up_the_main_checkout_as_setup_does(repo, runner))
+
+
+def test_a_session_in_the_main_checkout_lists_a_team_skill_and_runs_it(main_checkout_session):
+    write_skill(main_checkout_session.team_skill, "Greets the team.", TEAM_SKILL_BODY)
+    main_checkout_session.api.calls_next("Skill", {"skill": "team:greet"})
+
+    sent = main_checkout_session.run()
+
+    assert ("team:greet" in sent[0], any(TEAM_SKILL_BODY in text for text in sent[1:])) == (True, True)
+
+
+def test_a_team_skill_reads_its_own_extra_file_in_the_main_checkout_with_no_prompt(main_checkout_session):
+    write_skill(main_checkout_session.team_skill, "Greets the team.", TEAM_SKILL_BODY)
+    write(main_checkout_session.team_skill / "checklist.md", CHECKLIST + "\n")
+    main_checkout_session.api.calls_next("Skill", {"skill": "team:greet"})
+    main_checkout_session.api.reads_next((main_checkout_session.team_skill / "checklist.md").as_posix())
+
+    main_checkout_session.run()
+
+    answered = main_checkout_session.results_of("Read")
+    assert [(is_error, CHECKLIST in content) for is_error, content in answered] == [(False, True)], answered
+
+
+def test_a_client_skill_with_the_bare_name_of_a_team_skill_keeps_its_bare_name(main_checkout_session):
+    write_skill(main_checkout_session.team_skill, "Greets the team.", TEAM_SKILL_BODY)
+    write_skill(main_checkout_session.repo.work / ".claude" / "skills" / "greet", "Greets the client.",
+                CLIENT_SKILL_BODY)
+    main_checkout_session.api.calls_next("Skill", {"skill": "greet"})
+
+    sent = main_checkout_session.run()
+
+    assert any(CLIENT_SKILL_BODY in text for text in sent[1:]), sent[-1]
