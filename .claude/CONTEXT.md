@@ -258,6 +258,11 @@ machine as on a quiet one, so a test that acts while the code runs first waits o
 the code is where the act needs it.
 _Avoid_: Ordering, interleaving, timing
 
+**Path rule**:
+A rule in the Steering that names the files it is about. It Loads when a Session touches one of them,
+and not at the start, whether the Steering sits in the repo or in the Sidecar.
+_Avoid_: Scoped rule, conditional rule, lazy rule
+
 **Position**:
 Where a running loop is now: the spec, the ticket, the step it is on, and how far through the run it
 has come. The driver writes over it each time the loop moves on, so it holds the present and nothing
