@@ -33,9 +33,6 @@ class RepoSteering:
     def steering(self):
         return self.sidecar or self.repo
 
-    def layers(self):
-        return [self.repo] + ([self.sidecar] if self.sidecar else [])
-
     # Neither copy may win, because the one that won would hide the newer edits in the other.
     def loop_file_in_both(self):
         repo_copy = self.repo.root / LOOP_FILE

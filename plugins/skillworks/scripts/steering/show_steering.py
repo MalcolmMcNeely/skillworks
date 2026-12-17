@@ -81,9 +81,12 @@ def labelled_file(file, layer, home):
     return Section(ALWAYS, layer.label, shown_path(file.path, layer, home), read(Path(file.path)))
 
 
-def rules(rule_files, folder, prefix, label):
-    found = [Rule(label, prefix + rule.name, Path(folder, rule.name), read(Path(folder, rule.name)), rule)
-             for rule in rule_files]
+def rules(rule_files, layer, folder):
+    found = []
+    for rule in rule_files:
+        path = "{}/{}".format(folder, rule.name)
+        file = layer.root / path
+        found.append(Rule(layer.label, layer.prefix + path, file, read(file), rule))
     return [rule for rule in found if rule.text is not None]
 
 
@@ -95,9 +98,9 @@ def layers_loaded(runner, repo_steering, home, path):
     of_steering = steering_loads(runner, steering.root, home, files, in_sidecar=repo_steering.sidecar is not None)
     # A rule of the Steering with no paths loads through its import alone, so the walk of the imports finds it.
     with_paths = [rule for rule in of_steering.rules if rule.kind != ALWAYS]
-    all_rules = (rules(of_user.rules, user.root / "rules", user.prefix + "rules/", user.label)
-                 + rules(of_repo.rules, repo.root / CLAUDE_CODE_RULES, CLAUDE_CODE_RULES + "/", repo.label)
-                 + rules(with_paths, steering.root / RULES_FOLDER, steering.prefix + RULES_FOLDER + "/", steering.label))
+    all_rules = (rules(of_user.rules, user, "rules")
+                 + rules(of_repo.rules, repo, CLAUDE_CODE_RULES)
+                 + rules(with_paths, steering, RULES_FOLDER))
     walks = [(user, of_user.files), (repo, of_repo.files)]
     if repo_steering.sidecar:
         walks.append((repo_steering.sidecar, of_steering.files))

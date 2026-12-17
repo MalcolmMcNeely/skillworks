@@ -112,7 +112,7 @@ class Preflight:
     def check_rules(self):
         if not (self.repo_steering.steering.root / RULES_FOLDER).is_dir():
             return
-        checked = check_rules(self.runner, self.top)
+        checked = check_rules(self.runner, self.repo_steering)
         if checked.missing:
             raise refusal(checked.missing)
         ok(self.out, "CLAUDE.md imports every rule {}in {}".format(

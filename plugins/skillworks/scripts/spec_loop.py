@@ -1191,7 +1191,8 @@ class Loop:
             record.unlink(missing_ok=True)
 
     def preflight(self):
-        in_both = repo_steering_of(self.root).loop_file_in_both()
+        repo_steering = repo_steering_of(self.root)
+        in_both = repo_steering.loop_file_in_both()
         if in_both:
             raise stop("ABORT " + in_both)
         self.tracker = tracker_for(self.runner, self.root, self.spec, self.clock)
@@ -1201,7 +1202,7 @@ class Loop:
         missing = missing_steering(self.root)
         if missing:
             raise stop("ABORT " + missing)
-        rules = self.checked_rules()
+        rules = self.checked_rules(repo_steering)
         missing = rules.missing or missing_adr_folder(self.root) or self.missing_rules_load()
         if missing:
             raise stop("ABORT " + missing)
@@ -1221,9 +1222,9 @@ class Loop:
 
         self.read_spec_tickets()
 
-    def checked_rules(self):
+    def checked_rules(self, repo_steering):
         try:
-            return check_rules(self.runner, self.root)
+            return check_rules(self.runner, repo_steering)
         except Stop as stopped:
             raise abort_from(stopped)
 

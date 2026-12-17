@@ -2,7 +2,7 @@
 
 from typing import NamedTuple
 
-from layers.layers import STEERING_FOLDER, repo_steering_of
+from layers.layers import STEERING_FOLDER
 from steering.rules.rule_files import ALWAYS, BOTH, PATH_RULE, steering_rules
 from stop import refusal
 
@@ -15,13 +15,13 @@ class CheckedRules(NamedTuple):
     has_path_rules: bool
 
 
-def check_rules(runner, top):
-    repo_steering = repo_steering_of(top)
+def check_rules(runner, repo_steering):
     root = repo_steering.steering.root
     if not (root / RULES_FOLDER).is_dir():
         return CheckedRules(None, [], False)
     # Under Sidecar Steering the rules sit in the Sidecar, and the files they name are still the repo's.
-    rules = steering_rules(runner, root, tracked_files(runner, top), in_sidecar=repo_steering.sidecar is not None)
+    tracked = tracked_files(runner, repo_steering.repo.root)
+    rules = steering_rules(runner, root, tracked, in_sidecar=repo_steering.sidecar is not None)
     return CheckedRules(missing_import(rules), [said for rule in rules for said in warnings_about(rule)],
                         any(rule.kind == PATH_RULE for rule in rules))
 

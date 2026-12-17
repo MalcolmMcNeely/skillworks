@@ -1,9 +1,9 @@
-import { execFileSync, spawn } from "node:child_process";
-import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { readdir, readFile, rm, utimes } from "node:fs/promises";
+import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { git, repoWithWorktree, startHook, write } from "./hook-runs.mjs";
 
 const PLUGIN = join(import.meta.dirname, "..", "..", "..", "..", "..", "plugins", "skillworks");
 
@@ -29,32 +29,13 @@ let nested;
 let sidecar;
 let machine;
 
-function git(where, ...args) {
-  return execFileSync("git", ["-C", where, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", ...args],
-    { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-}
-
 beforeEach(async () => {
-  temp = await mkdtemp(join(tmpdir(), "session-path-rules-"));
-  work = join(temp, "work");
-  sidecar = join(temp, "work-skillworks");
-  machine = join(temp, "machine");
-  execFileSync("git", ["init", "--quiet", work]);
-  git(work, "commit", "--quiet", "--allow-empty", "-m", "Base");
-  nested = join(work, ".spec-loop", "nested", "job");
-  git(work, "worktree", "add", "--quiet", "-b", "job", nested);
+  ({ temp, work, nested, sidecar, machine } = await repoWithWorktree("session-path-rules-"));
 });
 
 afterEach(async () => {
   await rm(temp, { recursive: true, force: true });
 });
-
-async function write(root, name, text = "x\n") {
-  const path = join(root, name);
-  await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, text);
-  return path;
-}
 
 function clocksRule(root, { paths = "src/*.cs", title = "# Clocks" } = {}) {
   return write(root, `${RULES}/clocks.md`, `---\npaths: ${paths}\n# When it loads\n---\n\n${title}\n\n${CLOCKS}\n`);
@@ -65,24 +46,18 @@ async function sidecarSteering() {
 }
 
 function run(script, payload, marks = {}) {
-  return new Promise((done, fail) => {
-    const env = {
-      ...process.env,
+  const { child, ended } = startHook(script, {
+    cwd: temp,
+    marks: {
       CLAUDE_PROJECT_DIR: "",
       SKILLWORKS_LOOP_SESSION: "",
       CLAUDE_PLUGIN_DATA: machine,
       CLAUDE_CONFIG_DIR: join(temp, "claude-config"),
       ...marks,
-    };
-    const child = spawn(process.execPath, [script], { cwd: temp, env });
-    let out = "";
-    let err = "";
-    child.stdout.on("data", (chunk) => (out += chunk));
-    child.stderr.on("data", (chunk) => (err += chunk));
-    child.on("error", fail);
-    child.on("close", (status) => done({ status, out, err }));
-    child.stdin.end(JSON.stringify(payload));
+    },
   });
+  child.stdin.end(JSON.stringify(payload));
+  return ended;
 }
 
 function contextIn(ran, event) {

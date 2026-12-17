@@ -1,10 +1,9 @@
-import { execFileSync, spawn } from "node:child_process";
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, realpath, rm, symlink } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { attributes, collector, recordsIn, refusingEndpoint } from "../telemetry/collector.mjs";
+import { git, repoAt, repoWithWorktree, startHook, write } from "./hook-runs.mjs";
 
 const PLUGIN = join(import.meta.dirname, "..", "..", "..", "..", "..", "plugins", "skillworks");
 
@@ -27,24 +26,8 @@ let sidecar;
 let machine;
 let store;
 
-function git(where, ...args) {
-  return execFileSync("git", ["-C", where, ...args], { encoding: "utf8" });
-}
-
-async function repoAt(path) {
-  execFileSync("git", ["init", "--quiet", path]);
-  git(path, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
-    "commit", "--quiet", "--allow-empty", "-m", "Base");
-}
-
 beforeEach(async () => {
-  temp = await mkdtemp(join(tmpdir(), "path-rules-"));
-  work = join(temp, "work");
-  sidecar = join(temp, "work-skillworks");
-  machine = join(temp, "machine");
-  await repoAt(work);
-  nested = join(work, ".spec-loop", "nested", "job");
-  git(work, "worktree", "add", "--quiet", "-b", "job", nested);
+  ({ temp, work, nested, sidecar, machine } = await repoWithWorktree("path-rules-"));
 });
 
 afterEach(async () => {
@@ -52,13 +35,6 @@ afterEach(async () => {
   store = undefined;
   await rm(temp, { recursive: true, force: true });
 });
-
-async function write(root, name, text = "x\n") {
-  const path = join(root, name);
-  await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, text);
-  return path;
-}
 
 function pathRule(root, name, paths, text) {
   return write(root, `${RULES}/${name}`, `---\npaths: ${paths}\n---\n\n# A rule\n\n${text}\n`);
@@ -72,18 +48,10 @@ const NOT_THIS_SESSION = {
   OTEL_RESOURCE_ATTRIBUTES: "",
 };
 
-function started({ marks = {}, args = [], stdio = "pipe" } = {}) {
-  const env = { ...process.env, ...NOT_THIS_SESSION, CLAUDE_PLUGIN_DATA: machine, ...marks };
-  const child = spawn(process.execPath, [...args, SCRIPT], { cwd: temp, env, stdio });
-  let out = "";
-  let err = "";
-  child.stdout.on("data", (chunk) => (out += chunk));
-  child.stderr.on("data", (chunk) => (err += chunk));
-  const ended = new Promise((done, fail) => {
-    child.on("error", fail);
-    child.on("close", (status) => done({ status, out, err }));
+function started({ marks, ...asked } = {}) {
+  return startHook(SCRIPT, {
+    cwd: temp, marks: { ...NOT_THIS_SESSION, CLAUDE_PLUGIN_DATA: machine, ...marks }, ...asked,
   });
-  return { child, ended };
 }
 
 function payloadOf(tool, input, { cwd = work, session = SESSION, agent } = {}) {
@@ -566,11 +534,11 @@ test("a file in a worktree does not match by the folders above the worktree", as
 for (const [said, place] of [
   ["beside the repo", async () => temp],
   ["in another repo", async () => {
-    await repoAt(join(temp, "other"));
+    repoAt(join(temp, "other"));
     return join(temp, "other");
   }],
   ["in another repo inside this one", async () => {
-    await repoAt(join(work, "vendor"));
+    repoAt(join(work, "vendor"));
     return join(work, "vendor");
   }],
 ]) {
@@ -618,7 +586,7 @@ test("a file reached through a link that leaves the repo brings nothing", async 
 
 test("a path with spaces matches", async () => {
   const spaced = join(temp, "my shop");
-  await repoAt(spaced);
+  repoAt(spaced);
   await pathRule(spaced, "clocks.md", "my code/*.cs", CLOCKS);
 
   assert.ok((await contextFor(await write(spaced, "my code/a b.cs"), { cwd: spaced })).includes(CLOCKS));
