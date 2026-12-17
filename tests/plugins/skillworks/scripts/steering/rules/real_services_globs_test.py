@@ -2,7 +2,8 @@
 
 import pytest
 
-from real_services_globs import loaded_by_claude_code, matched_in_the_steering, write, write_the_same_rules_in_both
+from marked_files import write
+from real_services_globs import loaded_by_claude_code, matched_in_the_steering, write_the_same_rules_in_both
 
 PATHS = {
     "any-depth": '"**/*.cs"',

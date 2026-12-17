@@ -64,7 +64,8 @@ files need can be a [Path rule](#path-rules) instead. `determinism.md` ships as 
 The preflight checks that each rule in `docs/skillworks/rules/` with no `paths:` still has its import.
 Without that check, one deleted line would turn a rule off without a word. A new rule with no `paths:`
 needs a new import line in `CLAUDE.md`, or the preflight stops. The loop runs the same check, so it stops
-too, before any ticket runs.
+too, before any ticket runs. The check follows imports as Claude Code does: an import in a file that
+`CLAUDE.md` imports counts, and one inside code does not.
 
 ## Path rules
 

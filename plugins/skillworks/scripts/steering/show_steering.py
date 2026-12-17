@@ -1,6 +1,5 @@
 import json
 import os
-import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -9,7 +8,7 @@ from layers.layers import Layer, repo_steering_of
 from output.streams import speaking_any_character
 from runner import Subprocess
 from steering.rule_check import RULES_FOLDER
-from steering.rules.rule_files import ALWAYS, PATH_RULE, RuleFile, claude_code_rules, steering_rules
+from steering.rules.rule_files import ALWAYS, PATH_RULE, ROOT_FILE, RuleFile, claude_code_loads, steering_loads
 from steering.steering_file import folder_files, top
 from stop import Stop, misuse
 
@@ -19,19 +18,9 @@ HOW_TO = "Name a step to see the Steering it reads: show-steering <step>\n"
 
 STEP_MAP = "https://github.com/MalcolmMcNeely/skillworks/blob/main/docs/usage/the-loop/step-map.md"
 
-# Claude Code follows imports this many hops deep, so a file nested past it reaches no step.
-IMPORT_HOPS = 5
-
-# Claude Code reads an import with this pattern, so the two agree on what loads.
-IMPORT = re.compile(r"(?:^|(?<=\s))@((?:[^\s\\]|\\ )+)", re.MULTILINE)
-
-FENCE_OPEN = re.compile(r"^\s*(`{3,}|~{3,})")
-
-CODE_SPAN = re.compile(r"(`+)(?:(?!\1).)+?\1", re.DOTALL)
-
 ON_DEMAND = "on demand"
 
-ROOT_FILE = "CLAUDE.md"
+USER = "user"
 
 CLAUDE_CODE_RULES = ".claude/rules"
 
@@ -77,23 +66,6 @@ def read(path):
         return None
 
 
-def outside_code(text):
-    kept, fence = [], None
-    for line in text.splitlines():
-        opened = FENCE_OPEN.match(line)
-        if fence is None and opened:
-            fence = opened.group(1)
-        elif fence is not None and line.strip().startswith(fence[0] * len(fence)):
-            fence = None
-        elif fence is None:
-            kept.append(line)
-    return CODE_SPAN.sub(" ", "\n".join(kept))
-
-
-def imports_of(text):
-    return [name.replace("\\ ", " ").split("#")[0] for name in IMPORT.findall(outside_code(text))]
-
-
 def shown_path(path, layer, home):
     for root, prefix in ((layer.root, layer.prefix), (Path(home), "~/")):
         try:
@@ -103,27 +75,10 @@ def shown_path(path, layer, home):
     return Path(path).as_posix()
 
 
-# Claude Code resolves an import from the folder of the file that holds it, and ~/ from the home folder.
-def resolved(name, holder, layer, home):
-    if name.startswith("~/"):
-        path = Path(os.path.normpath(Path(home, name[2:])))
-        return path, shown_path(path, Layer(Path(home), "~/", "user"), home), "user"
-    path = Path(os.path.normpath(Path(holder.parent, name)))
-    return path, shown_path(path, layer, home), layer.label
-
-
-def walked(path, shown_as, label, layer, home, hops, seen):
-    key = key_of(path)
-    if key in seen:
-        return []
-    seen.add(key)
-    text = read(path)
-    found = [Section(ALWAYS, label, shown_as, text)]
-    if text is None or hops == 0:
-        return found
-    for name in imports_of(text):
-        found += walked(*resolved(name, path, layer, home), layer, home, hops - 1, seen)
-    return found
+def labelled_file(file, layer, home):
+    if file.from_home:
+        layer = Layer(Path(home), "~/", USER)
+    return Section(ALWAYS, layer.label, shown_path(file.path, layer, home), read(Path(file.path)))
 
 
 def rules(rule_files, folder, prefix, label):
@@ -132,33 +87,37 @@ def rules(rule_files, folder, prefix, label):
     return [rule for rule in found if rule.text is not None]
 
 
-def all_rules_of(runner, repo_steering, home, path):
-    user, repo, steering = Path(home, ".claude"), repo_steering.repo, repo_steering.steering
+def layers_loaded(runner, repo_steering, home, path):
+    user, repo, steering = Layer(Path(home, ".claude"), "~/.claude/", USER), repo_steering.repo, repo_steering.steering
     files = [] if path is None else [path]
+    of_user = claude_code_loads(runner, user.root / "rules", user.root / ROOT_FILE, home, files)
+    of_repo = claude_code_loads(runner, repo.root / CLAUDE_CODE_RULES, repo.root / ROOT_FILE, home, files)
+    of_steering = steering_loads(runner, steering.root, home, files, in_sidecar=repo_steering.sidecar is not None)
     # A rule of the Steering with no paths loads through its import alone, so the walk of the imports finds it.
-    with_paths = [rule for rule in steering_rules(runner, steering.root, files) if rule.kind != ALWAYS]
-    return (rules(claude_code_rules(runner, user / "rules", user / ROOT_FILE, files),
-                  user / "rules", "~/.claude/rules/", "user")
-            + rules(claude_code_rules(runner, repo.root / CLAUDE_CODE_RULES, repo.root / ROOT_FILE, files),
-                    repo.root / CLAUDE_CODE_RULES, CLAUDE_CODE_RULES + "/", repo.label)
-            + rules(with_paths, steering.root / RULES_FOLDER, steering.prefix + RULES_FOLDER + "/", steering.label))
+    with_paths = [rule for rule in of_steering.rules if rule.kind != ALWAYS]
+    all_rules = (rules(of_user.rules, user.root / "rules", user.prefix + "rules/", user.label)
+                 + rules(of_repo.rules, repo.root / CLAUDE_CODE_RULES, CLAUDE_CODE_RULES + "/", repo.label)
+                 + rules(with_paths, steering.root / RULES_FOLDER, steering.prefix + RULES_FOLDER + "/", steering.label))
+    walks = [(user, of_user.files), (repo, of_repo.files)]
+    if repo_steering.sidecar:
+        walks.append((repo_steering.sidecar, of_steering.files))
+    return walks, all_rules
 
 
 def key_of(path):
     return os.path.normcase(os.path.normpath(path))
 
 
-def always(repo_steering, home, all_rules):
-    seen = set()
-    found = []
-    for layer in [Layer(Path(home, ".claude"), "~/.claude/", "user")] + repo_steering.layers():
-        found += walked(Path(layer.root, ROOT_FILE), layer.prefix + ROOT_FILE, layer.label, layer, home,
-                        IMPORT_HOPS, seen)
+# One file can load in two Layers.
+def always(walks, home, all_rules):
+    found = {}
+    for layer, files in walks:
+        for file in files:
+            found.setdefault(key_of(file.path), labelled_file(file, layer, home))
         for rule in all_rules:
-            if rule.label == layer.label and rule.rule_file.kind != PATH_RULE and key_of(rule.file) not in seen:
-                seen.add(key_of(rule.file))
-                found.append(Section(ALWAYS, layer.label, rule.path, rule.text))
-    return found
+            if rule.label == layer.label and rule.rule_file.kind != PATH_RULE and not rule.rule_file.imported:
+                found.setdefault(key_of(rule.file), Section(ALWAYS, layer.label, rule.path, rule.text))
+    return list(found.values())
 
 
 def may_load(all_rules):
@@ -238,8 +197,8 @@ def main(argv, runner, out, err, where=None, home=None):
             out.write("{} is not a step.\n\n".format(argv[0]) + step_list(all_steps))
             return 1
         repo_steering = repo_steering_of(repo)
-        all_rules = all_rules_of(runner, repo_steering, home, path)
-        sections = always(repo_steering, home, all_rules) + on_demand(step["on-demand"], repo_steering.steering)
+        walks, all_rules = layers_loaded(runner, repo_steering, home, path)
+        sections = always(walks, home, all_rules) + on_demand(step["on-demand"], repo_steering.steering)
         out.write(shown(step["name"], sections))
         out.write(may_load(all_rules) if path is None else loaded_by(all_rules, path))
         return 0

@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 
+import { readImports } from "../../../../../../plugins/skillworks/scripts/steering/rules/imports.mjs";
 import { matches, rulesIn, steeringRules } from "../../../../../../plugins/skillworks/scripts/steering/rules/rule-files.mjs";
 
 const RULES = "docs/skillworks/rules";
@@ -39,10 +40,28 @@ test("each rule is sorted into always loaded, Path rule, or both", async () => {
   await write(`${RULES}/plain.md`, "# Plain\n");
 
   assert.deepEqual(steeringRules(root), [
-    { name: "both.md", kind: "both", globs: ["src/**"] },
-    { name: "path.md", kind: "path", globs: ["docs/**"] },
-    { name: "plain.md", kind: "always", globs: [] },
+    { name: "both.md", kind: "both", globs: ["src/**"], imported: true },
+    { name: "path.md", kind: "path", globs: ["docs/**"], imported: false },
+    { name: "plain.md", kind: "always", globs: [], imported: true },
   ]);
+});
+
+test("a rule with no paths and no import is not imported", async () => {
+  await write("CLAUDE.md", "# Repo\n");
+  await write(`${RULES}/plain.md`, "# Plain\n");
+
+  assert.deepEqual(steeringRules(root), [{ name: "plain.md", kind: "always", globs: [], imported: false }]);
+});
+
+test("a rule five imports away from CLAUDE.md is not imported, and one four away is", async () => {
+  await write("CLAUDE.md", "@l1.md\n");
+  for (const level of [1, 2]) await write(`l${level}.md`, `@l${level + 1}.md\n`);
+  await write("l3.md", `@${RULES}/a-fourth.md\n`);
+  await write(`${RULES}/a-fourth.md`, "@b-fifth.md\n");
+  await write(`${RULES}/b-fifth.md`, "# Fifth\n");
+
+  assert.deepEqual(steeringRules(root).map(({ name, imported }) => [name, imported]),
+    [["a-fourth.md", true], ["b-fifth.md", false]]);
 });
 
 test("a rule in a folder beneath the Steering's rules folder is no rule of the Steering", async () => {
@@ -58,8 +77,10 @@ test("a repo with no rules folder has no rules", () => {
 test("a rule in a folder beneath a .claude/rules folder is listed by its path", async () => {
   await write(".claude/rules/web/api.md", "---\npaths: src/**\n---\n");
 
-  assert.deepEqual(rulesIn(join(root, ".claude/rules"), { claudeMd: join(root, "CLAUDE.md"), deep: true }),
-    [{ name: "web/api.md", kind: "path", globs: ["src/**"] }]);
+  const imports = readImports(join(root, "CLAUDE.md"));
+
+  assert.deepEqual(rulesIn(join(root, ".claude/rules"), { imports, deep: true }),
+    [{ name: "web/api.md", kind: "path", globs: ["src/**"], imported: false }]);
 });
 
 test("a rule that a file CLAUDE.md imports brings in is imported too", async () => {

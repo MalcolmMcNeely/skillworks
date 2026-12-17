@@ -385,7 +385,7 @@ def test_the_users_claude_md_and_its_imports_show_first_labelled_user(repo, home
     )), ran.err
 
 
-def test_an_import_deeper_than_5_levels_is_left_out(repo, home):
+def test_an_import_deeper_than_4_levels_is_left_out(repo, home):
     write(repo.work, "CLAUDE.md", "@l1.md\n")
     for level in range(1, 7):
         write(repo.work, "l{}.md".format(level), "@l{}.md\n".format(level + 1))
@@ -401,7 +401,6 @@ def test_an_import_deeper_than_5_levels_is_left_out(repo, home):
         "  always     [repo]     l2.md\n"
         "  always     [repo]     l3.md\n"
         "  always     [repo]     l4.md\n"
-        "  always     [repo]     l5.md\n"
     )), ran.err
 
 
@@ -451,6 +450,34 @@ def test_an_import_from_the_home_folder_shows_as_a_user_file(repo, home):
         "  always     [user]     ~/.claude/CLAUDE.md  missing\n"
         "  always     [repo]     CLAUDE.md\n"
         "  always     [user]     ~/.claude/mine.md\n"
+    )), ran.err
+
+
+def test_a_path_rule_imported_from_the_home_folder_shows_as_always_loaded_alone(repo, home):
+    write(home, ".claude/CLAUDE.md", "@~/.claude/rules/web.md\n")
+    write(home, ".claude/rules/web.md", WEB_RULE)
+
+    ran = show("gate", where=repo.work, home=home)
+
+    assert (always_files_shown(ran.out, "user"), may_load_in(ran.out)) == (
+        ["~/.claude/CLAUDE.md", "~/.claude/rules/web.md"], []), ran.err
+
+
+def test_a_file_that_the_user_and_the_repo_both_import_shows_once(repo, home):
+    write(home, ".claude/CLAUDE.md", "@mine.md\n")
+    write(home, ".claude/mine.md", "Mine\n")
+    write(repo.work, "CLAUDE.md", "@~/.claude/mine.md\n@docs/a.md\n")
+    write(repo.work, "docs/a.md", "A\n")
+
+    ran = show("gate", where=repo.work, home=home)
+
+    assert (ran.status, file_list(ran.out)) == (0, (
+        "The Steering the gate step reads:\n"
+        "\n"
+        "  always     [user]     ~/.claude/CLAUDE.md\n"
+        "  always     [user]     ~/.claude/mine.md\n"
+        "  always     [repo]     CLAUDE.md\n"
+        "  always     [repo]     docs/a.md\n"
     )), ran.err
 
 
@@ -633,7 +660,7 @@ def test_path_shows_the_path_rules_of_the_steering_that_match_a_file_in_a_dot_fo
 
 def test_a_machine_with_no_node_is_told_that_the_rules_need_it(repo, home):
     runner = RecordingRunner()
-    runner.refuse("list-rules.mjs", "node: not found")
+    runner.refuse("list-loads.mjs", "node: not found")
     err = io.StringIO()
 
     status = show_steering.main(["gate"], runner, io.StringIO(), err, str(repo.work), home)
@@ -647,7 +674,7 @@ def always_files_shown(out, label):
             if line.startswith("  always     [{}]".format(label)) and not line.endswith("missing")]
 
 
-def test_the_always_walk_follows_the_sidecars_imports_outside_code_once_each_and_five_hops_deep(repo, home):
+def test_the_always_walk_follows_the_sidecars_imports_outside_code_once_each_and_three_hops_deep(repo, home):
     sidecar = repo.work.parent / "work-skillworks"
     write(sidecar, "docs/skillworks/loop.json", '{"tracker": "files", "target-branch": "pr"}\n')
     write(sidecar, "CLAUDE.md", "# Team\n\n@docs/a.md\n  @docs/b.md  \n@docs/gone.md\n@l1.md\n")
@@ -661,7 +688,7 @@ def test_the_always_walk_follows_the_sidecars_imports_outside_code_once_each_and
     ran = show("gate", where=repo.work, home=home)
 
     assert always_files_shown(ran.out, "Sidecar") == [
-        "CLAUDE.md", "docs/a.md", "docs/b.md", "docs/c.md", "l1.md", "l2.md", "l3.md", "l4.md", "l5.md"], ran.err
+        "CLAUDE.md", "docs/a.md", "docs/b.md", "docs/c.md", "l1.md", "l2.md", "l3.md"], ran.err
 
 
 def test_a_folder_outside_a_git_repository_is_turned_down(tmp_path):

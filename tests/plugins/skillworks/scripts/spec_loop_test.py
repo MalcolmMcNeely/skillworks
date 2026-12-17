@@ -638,7 +638,7 @@ def test_a_run_warns_of_a_path_rule_too_big_to_send_before_its_first_ticket_and_
 
 def test_a_machine_with_no_node_stops_the_run_before_any_ticket(loop, runner):
     given_the_tracker_holds(loop, ONE_OPEN_TICKET)
-    runner.refuse("list-rules.mjs", "node: not found")
+    runner.refuse("list-loads.mjs", "node: not found")
 
     ran = loop.run(SPEC, "--dry-run")
 

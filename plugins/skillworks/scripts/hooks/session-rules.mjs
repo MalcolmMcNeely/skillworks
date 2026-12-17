@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { checkoutOf } from "../checkouts/checkout.mjs";
-import { steeringRoot } from "../layers/steering-folder.mjs";
+import { sidecarSteering } from "../layers/steering-folder.mjs";
 import { RULES_FOLDER, steeringRules, titleOf } from "../steering/rules/rule-files.mjs";
 import { linesThatFit, sizeWarning } from "../steering/rules/sent-text.mjs";
 
@@ -13,8 +13,9 @@ export function sessionPathRules(cwd) {
   // A command can move the Session to another folder, and its imported rules still come from where it started.
   const session = checkoutOf(process.env.CLAUDE_PROJECT_DIR || cwd);
   if (session === undefined) return { rules: [] };
-  const steering = steeringRoot(session.root);
-  const rules = steeringRules(steering)
+  const sidecar = sidecarSteering(session.root);
+  const steering = sidecar ?? session.root;
+  const rules = steeringRules(steering, { inSidecar: sidecar !== undefined })
     .filter(({ kind }) => kind === "path")
     .map((rule) => ({ ...rule, path: join(steering, RULES_FOLDER, rule.name).replaceAll("\\", "/") }));
   return { repo: session.repo, steering, rules };

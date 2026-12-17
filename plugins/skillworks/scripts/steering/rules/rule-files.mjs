@@ -2,11 +2,10 @@
 
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { realPath } from "../../checkouts/real-path.mjs";
 import { STEERING_FOLDER } from "../../layers/steering-folder.mjs";
 import { globsOf, titleOf } from "./frontmatter.mjs";
 import { matcherOf, matches, namesEveryFile } from "./globs.mjs";
-import { importedBy, textOf } from "./imports.mjs";
+import { readImports, textOf } from "./imports.mjs";
 
 export { matcherOf, matches, titleOf };
 
@@ -25,16 +24,16 @@ function kindOf(globs, isImported) {
   return isImported ? "both" : "path";
 }
 
-export function rulesIn(folder, { claudeMd, deep = false }) {
-  const imported = importedBy(claudeMd);
+export function rulesIn(folder, { imports, deep = false }) {
   return namesIn(folder, deep).map((name) => {
     const file = join(folder, name);
     const named = globsOf(textOf(file));
     const globs = namesEveryFile(named) ? [] : named;
-    return { name, kind: kindOf(globs, imported.has(realPath(file))), globs };
+    const imported = imports.isImported(file);
+    return { name, kind: kindOf(globs, imported), globs, imported };
   });
 }
 
-export function steeringRules(root) {
-  return rulesIn(join(root, RULES_FOLDER), { claudeMd: join(root, "CLAUDE.md") });
+export function steeringRules(root, { inSidecar, imports = readImports(join(root, "CLAUDE.md"), { inSidecar }) } = {}) {
+  return rulesIn(join(root, RULES_FOLDER), { imports });
 }

@@ -85,14 +85,15 @@ The script tests come in two sets, told apart by one flag on the same path. The 
 the fast set, which answers for `gh` and `claude` through the Runner and starts no model session. It
 is the set a landing runs, so landing is never gated on a login.
 
-One file in the fast set, `sidecar/rules_load_test.py`, starts the real `claude`. It proves that
+Two files in the fast set start the real `claude`. `sidecar/rules_load_test.py` proves that
 Claude Code loads the Sidecar's rules in full, and once, and that a Path rule there comes only when the
-Session reads a file it names. A stand-in on your machine answers for the
-model's API, so the test needs no login and spends no tokens. It gives `claude` a config folder of its
+Session reads a file it names. `steering/rules/imports_test.py` proves that `show-steering` lists the
+files a `CLAUDE.md` imports as Claude Code loads them. A stand-in on your machine answers for the
+model's API, so the tests need no login and spend no tokens. They give `claude` a config folder of its
 own. The Linux image holds Claude Code at one exact version, and the Dockerfile names it. To test a
 newer Claude Code, raise that version: the Dockerfile is an input of the check, so the tests run
-again. Run by hand on your own machine, the test needs `claude` on PATH and tests the version you
-have. With no `claude` it fails, and it never skips.
+again. Run by hand on your own machine, the tests need `claude` on PATH and test the version you
+have. With no `claude` they fail, and they never skip.
 
 The other set starts the real `gh` and the real `claude` against the real services, far enough to
 prove each one accepts the argument lines the driver builds for it and no further. It also starts

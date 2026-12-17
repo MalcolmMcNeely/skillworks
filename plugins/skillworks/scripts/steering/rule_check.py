@@ -2,8 +2,8 @@
 
 from typing import NamedTuple
 
+from layers.layers import STEERING_FOLDER, repo_steering_of
 from steering.rules.rule_files import ALWAYS, BOTH, PATH_RULE, steering_rules
-from steering.steering_file import STEERING_FOLDER, steering_root
 from stop import refusal
 
 RULES_FOLDER = STEERING_FOLDER + "/rules"
@@ -16,12 +16,13 @@ class CheckedRules(NamedTuple):
 
 
 def check_rules(runner, top):
-    root = steering_root(top)
+    repo_steering = repo_steering_of(top)
+    root = repo_steering.steering.root
     if not (root / RULES_FOLDER).is_dir():
         return CheckedRules(None, [], False)
     # Under Sidecar Steering the rules sit in the Sidecar, and the files they name are still the repo's.
-    rules = steering_rules(runner, root, tracked_files(runner, top))
-    return CheckedRules(missing_import(root, rules), [said for rule in rules for said in warnings_about(rule)],
+    rules = steering_rules(runner, root, tracked_files(runner, top), in_sidecar=repo_steering.sidecar is not None)
+    return CheckedRules(missing_import(rules), [said for rule in rules for said in warnings_about(rule)],
                         any(rule.kind == PATH_RULE for rule in rules))
 
 
@@ -34,16 +35,12 @@ def tracked_files(runner, top):
 
 
 # A rule with no paths: loads only through its @ import in CLAUDE.md, so a deleted line turns it off in silence.
-def missing_import(root, rules):
-    try:
-        imports = {line.strip() for line in (root / "CLAUDE.md").read_text(encoding="utf-8").splitlines()}
-    except OSError:
-        imports = set()
+def missing_import(rules):
     for rule in rules:
-        line = "@{}/{}".format(RULES_FOLDER, rule.name)
-        if rule.kind == ALWAYS and line not in imports:
-            return ("{}/{} has no import in CLAUDE.md, so it does not load into a session. "
-                    "Add this line to CLAUDE.md: {}".format(RULES_FOLDER, rule.name, line))
+        if rule.kind == ALWAYS and not rule.imported:
+            named = "{}/{}".format(RULES_FOLDER, rule.name)
+            return ("{} has no import in CLAUDE.md, so it does not load into a session. "
+                    "Add this line to CLAUDE.md: @{}".format(named, named))
     return None
 
 

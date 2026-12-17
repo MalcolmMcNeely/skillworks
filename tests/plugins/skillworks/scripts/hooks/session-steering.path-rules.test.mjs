@@ -149,7 +149,17 @@ for (const [place, where] of [["the main checkout", () => work], ["a worktree", 
   }
 }
 
-test("the list gives each rule a line of its own, with all its globs", async () => {
+test("a Path rule in the Sidecar that its imports are too deep to load is in the list", async () => {
+  await sidecarSteering();
+  await clocksRule(sidecar);
+  await write(sidecar, "CLAUDE.md", "@l1.md\n");
+  for (const level of [1, 2]) await write(sidecar, `l${level}.md`, `@l${level + 1}.md\n`);
+  await write(sidecar, "l3.md", `@${RULES}/clocks.md\n`);
+
+  assert.deepEqual(await rulesListedIn(await contextAtStart()), CLOCKS_LISTED);
+});
+
+test("the list gives each rule a line of its own, with all its globs",async () => {
   await clocksRule(work, { paths: "src/*.{cs,ts}, tests/**" });
   await write(work, `${RULES}/routes.md`, `---\npaths: src/*.ts\n---\n# Routes\n\n${CLOCKS}\n`);
 
