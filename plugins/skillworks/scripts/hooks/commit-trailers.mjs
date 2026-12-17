@@ -6,9 +6,9 @@ import { dirname, join, resolve } from "node:path";
 import { text } from "node:stream/consumers";
 import { setTimeout as wait } from "node:timers/promises";
 import { promisify } from "node:util";
+import { LOOP_FILE, sidecarSteering, steeringRoot } from "../layers/steering-folder.mjs";
 import { baseName, COMMIT_IN_TEXT, GIT_OPTIONS_WITH_VALUE, placeAfterCommit } from "./git-grammar.mjs";
 import { powerShellCommits } from "./powershell-commits.mjs";
-import { LOOP_FILE, sidecarSteering, steeringRoot } from "./steering-folder.mjs";
 
 const SESSION_KEY = "Skillworks-Session";
 

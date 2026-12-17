@@ -1,6 +1,6 @@
 import { text } from "node:stream/consumers";
+import { loopFileInBoth, sidecarSteering } from "../layers/steering-folder.mjs";
 import { rulesFault } from "../sidecar/rules-load.mjs";
-import { loopFileInBoth, sidecarSteering } from "./steering-folder.mjs";
 import { mergeSharedSettings, sharedSettingsText } from "./shared-settings.mjs";
 import { pullSteering } from "./steering-pull.mjs";
 

@@ -1,7 +1,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { LOOP_FILE } from "./steering-folder.mjs";
+import { LOOP_FILE } from "../layers/steering-folder.mjs";
 
 // The driver pulls once for a whole run, so a Session of the run reads the commit the run holds.
 export const LOOP_SESSION_VARIABLE = "SKILLWORKS_LOOP_SESSION";

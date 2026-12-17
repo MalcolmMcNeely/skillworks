@@ -12,17 +12,38 @@ REPLY = {
     "content": [], "stop_reason": None, "stop_sequence": None,
     "usage": {"input_tokens": 1, "output_tokens": 1},
 }
-SAID = {"type": "text", "text": "Done."}
-ENDED = {"stop_reason": "end_turn", "stop_sequence": None}
 
-STREAMED = (
-    {"type": "message_start", "message": REPLY},
-    {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}},
-    {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": SAID["text"]}},
-    {"type": "content_block_stop", "index": 0},
-    {"type": "message_delta", "delta": ENDED, "usage": {"output_tokens": 1}},
-    {"type": "message_stop"},
-)
+
+def stopped_for(why):
+    return {"stop_reason": why, "stop_sequence": None}
+
+
+class Said:
+    block = {"type": "text", "text": "Done."}
+    ended = stopped_for("end_turn")
+    opening = {"type": "text", "text": ""}
+    delta = {"type": "text_delta", "text": block["text"]}
+
+
+class ReadsAFile:
+    ended = stopped_for("tool_use")
+
+    def __init__(self, path):
+        called = {"type": "tool_use", "id": "toolu_standin", "name": "Read"}
+        self.block = {**called, "input": {"file_path": path}}
+        self.opening = {**called, "input": {}}
+        self.delta = {"type": "input_json_delta", "partial_json": json.dumps(self.block["input"])}
+
+
+def streamed(said):
+    return (
+        {"type": "message_start", "message": REPLY},
+        {"type": "content_block_start", "index": 0, "content_block": said.opening},
+        {"type": "content_block_delta", "index": 0, "delta": said.delta},
+        {"type": "content_block_stop", "index": 0},
+        {"type": "message_delta", "delta": said.ended, "usage": {"output_tokens": 1}},
+        {"type": "message_stop"},
+    )
 
 
 class Answering(BaseHTTPRequestHandler):
@@ -33,11 +54,14 @@ class Answering(BaseHTTPRequestHandler):
             return
         request = json.loads(body)
         self.server.requests.append(request)
+        # A request that offers no tools is a side question, and it cannot read a file.
+        reads = self.server.reads if request.get("tools") else []
+        said = ReadsAFile(reads.pop(0)) if reads else Said
         if request.get("stream"):
             self.answer(200, "text/event-stream", "".join(
-                "event: {}\ndata: {}\n\n".format(event["type"], json.dumps(event)) for event in STREAMED))
+                "event: {}\ndata: {}\n\n".format(event["type"], json.dumps(event)) for event in streamed(said)))
         else:
-            self.answer(200, "application/json", json.dumps({**REPLY, **ENDED, "content": [SAID]}))
+            self.answer(200, "application/json", json.dumps({**REPLY, **said.ended, "content": [said.block]}))
 
     def do_GET(self):
         self.answer(404, "application/json", "{}")
@@ -65,12 +89,17 @@ class ModelApi:
     def __init__(self, server):
         self.url = "http://127.0.0.1:{}".format(server.server_address[1])
         self.requests = server.requests
+        self.reads = server.reads
+
+    def reads_next(self, path):
+        self.reads.append(path)
 
 
 @contextlib.contextmanager
 def model_api():
     with ThreadingHTTPServer(("127.0.0.1", 0), Answering) as server:
         server.requests = []
+        server.reads = []
         serving = threading.Thread(target=server.serve_forever)
         serving.start()
         try:

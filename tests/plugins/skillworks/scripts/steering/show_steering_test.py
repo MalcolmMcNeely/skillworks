@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import Ran, Repo, launch
+from conftest import Ran, RecordingRunner, Repo, launch
 from runner import Subprocess
 from steering import show_steering
 
@@ -575,6 +575,71 @@ def test_path_with_no_matching_rule_says_so_and_exits_with_0(repo, home):
         "\n"
         "No path rule matches src/web/page.tsx.\n"
     )), ran.err
+
+
+def may_load_in(out):
+    return out.partition("\nMay load:\n\n")[2].splitlines()
+
+
+def test_the_path_rules_of_the_repos_steering_are_listed_under_may_load(repo, home):
+    write(repo.work, "docs/skillworks/rules/api.md", API_RULE)
+    write(repo.work, "docs/skillworks/rules/broken.md", "---\npaths: \"src/**\n---\n")
+    write(repo.work, "docs/skillworks/rules/deep/web.md", WEB_RULE)
+
+    ran = show("gate", where=repo.work, home=home)
+
+    assert may_load_in(ran.out) == [
+        "  [repo]     docs/skillworks/rules/api.md  src/api/**/*.ts, tests/api/**"], ran.err
+
+
+def test_under_sidecar_steering_the_sidecars_path_rules_are_listed_and_not_the_repos(repo, home):
+    sidecar = repo.work.parent / "work-skillworks"
+    write(sidecar, "docs/skillworks/loop.json", '{"tracker": "files", "target-branch": "pr"}\n')
+    write(sidecar, "docs/skillworks/rules/web.md", WEB_RULE)
+    write(repo.work, "docs/skillworks/rules/api.md", API_RULE)
+
+    ran = show("gate", where=repo.work, home=home)
+
+    assert may_load_in(ran.out) == ["  [Sidecar]  docs/skillworks/rules/web.md  src/**/*.{ts,tsx}"], ran.err
+
+
+def test_a_rule_with_both_paths_and_an_import_shows_as_always_loaded_alone(repo, home):
+    write(repo.work, "CLAUDE.md", "@docs/skillworks/rules/api.md\n")
+    write(repo.work, "docs/skillworks/rules/api.md", API_RULE)
+
+    ran = show("gate", "--path", "src/api/orders.ts", where=repo.work, home=home)
+
+    assert (always_files_shown(ran.out, "repo"), ran.out.splitlines()[-1]) == (
+        ["CLAUDE.md", "docs/skillworks/rules/api.md"], "No path rule matches src/api/orders.ts."), ran.err
+
+
+def test_path_shows_the_path_rules_of_the_steering_that_match_a_file_in_a_dot_folder(repo, home):
+    write(repo.work, "docs/skillworks/rules/code.md", "---\npaths: '**/*.cs'\n---\n\nPlain code.\n")
+    write(repo.work, "docs/skillworks/rules/api.md", API_RULE)
+
+    ran = show("gate", "--path", ".github/a.cs", where=repo.work, home=home)
+
+    assert ran.out.partition("\nA read of ")[2] == (
+        ".github/a.cs loads:\n"
+        "\n"
+        "==> [repo] docs/skillworks/rules/code.md <==\n"
+        "---\n"
+        "paths: '**/*.cs'\n"
+        "---\n"
+        "\n"
+        "Plain code.\n"
+    ), ran.err
+
+
+def test_a_machine_with_no_node_is_told_that_the_rules_need_it(repo, home):
+    runner = RecordingRunner()
+    runner.refuse("list-rules.mjs", "node: not found")
+    err = io.StringIO()
+
+    status = show_steering.main(["gate"], runner, io.StringIO(), err, str(repo.work), home)
+
+    assert (status, err.getvalue()) == (
+        1, "FAIL  node could not read the rules, so the Steering cannot be shown: node: not found\n")
 
 
 def always_files_shown(out, label):

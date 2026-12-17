@@ -7,10 +7,10 @@ import os
 import pytest
 
 import spec_loop
+from claude_code.real_claude import the_real_claude, the_stand_in_answers
 from clock.held_clock import HeldClock
 from conftest import (PLUGIN, RecordingRunner, git, given_the_sidecars_rules_load, no_wait, sidecar_steering,
                       write_approval)
-from model_api import model_api
 from runner import Subprocess
 from steering.rule_imports import RULES_FOLDER
 
@@ -24,9 +24,6 @@ LONG = RULE_LINE * 220
 
 NOT_LOADED = "WARNING: the team's rules did not load"
 
-# A Session that runs these tests sets names like these, and they would leak into the one under test.
-INHERITED = ("CLAUDE", "ANTHROPIC", "OTEL_", "SKILLWORKS_")
-
 
 def end_of(rule):
     return "This is the end of the {} rule.".format(rule)
@@ -36,13 +33,6 @@ def write_rule(sidecar, rule, end):
     path = sidecar / RULES_FOLDER / (rule + ".md")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("# The {} rule\n\n{}\n{}\n".format(rule, LONG, end), encoding="utf-8", newline="\n")
-
-
-def the_real_claude(runner):
-    if not runner.found("claude"):
-        pytest.fail("claude is not on PATH, and this test starts the real Claude Code. Install Claude Code, or run "
-                    "the test as a Trial in the script tests' image, which holds it.")
-    return runner
 
 
 class Started:
@@ -80,24 +70,8 @@ class Started:
 
 @pytest.fixture
 def started(repo, tmp_path, monkeypatch):
-    # Claude Code loads no CLAUDE.md from a scratchpad of its own, so every case would fail with no reason given.
-    assert not {"claude", "scratchpad"} & {part.lower() for part in tmp_path.parts}, (
-        "{} looks like a Claude Code scratchpad. Run the tests with another temp folder.".format(tmp_path))
-    for name in [name for name in os.environ if name.upper().startswith(INHERITED)]:
-        monkeypatch.delenv(name)
     config = tmp_path / "config"
-    with model_api() as api:
-        for name, value in {
-            "CLAUDE_CONFIG_DIR": config.as_posix(),
-            "ANTHROPIC_BASE_URL": api.url,
-            "ANTHROPIC_API_KEY": "no-real-key",
-            "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
-            "DISABLE_AUTOUPDATER": "1",
-            "HTTP_PROXY": api.url, "http_proxy": api.url,
-            "HTTPS_PROXY": api.url, "https_proxy": api.url,
-            "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1",
-        }.items():
-            monkeypatch.setenv(name, value)
+    with the_stand_in_answers(tmp_path, config, monkeypatch) as api:
         held = Started(repo, config, api)
         (held.sidecar / "CLAUDE.md").write_text(
             "# Repo\n\n" + "".join("@{}/{}.md\n".format(RULES_FOLDER, rule) for rule in RULES),

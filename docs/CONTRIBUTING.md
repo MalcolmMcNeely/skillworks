@@ -98,8 +98,9 @@ prove each one accepts the argument lines the driver builds for it and no furthe
 `claude` with the Plugin, to prove the Plugin forces its output style and resolves a `skillworks:`
 skill. That session asks for a model the API does not offer, so no model answers. One more session,
 on Haiku, makes a commit in a throwaway repository, to prove the Plugin's hook names the Session in
-it. That is the one model session the set starts. It needs both programs on PATH. It changes no
-issue, and it takes under a minute:
+it. That is the one model session the set starts. The set also starts `claude` with the stand-in for
+the model, to prove that a glob in a `.claude/rules/` folder and in the Steering matches the same
+files. It needs both programs on PATH. It changes no issue, and it takes under a minute:
 
 ```
 uv run --with pytest --with filelock pytest tests/plugins/skillworks/scripts --real-services

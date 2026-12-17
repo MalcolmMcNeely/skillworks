@@ -8,6 +8,8 @@ from pathlib import Path
 from layers.layers import Layer, repo_steering_of
 from output.streams import speaking_any_character
 from runner import Subprocess
+from steering.rule_imports import RULES_FOLDER
+from steering.rules.rule_files import ALWAYS, PATH_RULE, RuleFile, claude_code_rules, steering_rules
 from steering.steering_file import folder_files, top
 from stop import Stop, misuse
 
@@ -27,13 +29,11 @@ FENCE_OPEN = re.compile(r"^\s*(`{3,}|~{3,})")
 
 CODE_SPAN = re.compile(r"(`+)(?:(?!\1).)+?\1", re.DOTALL)
 
-ALWAYS = "always"
-
 ON_DEMAND = "on demand"
 
-FENCE = "---"
-
 ROOT_FILE = "CLAUDE.md"
+
+CLAUDE_CODE_RULES = ".claude/rules"
 
 
 @dataclass(frozen=True)
@@ -50,7 +50,7 @@ class Rule:
     path: str
     file: Path
     text: str | None
-    globs: list
+    rule_file: RuleFile
 
 
 def steps():
@@ -126,99 +126,21 @@ def walked(path, shown_as, label, layer, home, hops, seen):
     return found
 
 
-def unquoted(value):
-    return value.strip().strip("\"'")
+def rules(rule_files, folder, prefix, label):
+    found = [Rule(label, prefix + rule.name, Path(folder, rule.name), read(Path(folder, rule.name)), rule)
+             for rule in rule_files]
+    return [rule for rule in found if rule.text is not None]
 
 
-# A comma inside braces belongs to the glob, as in src/**/*.{ts,tsx}, so only a comma outside them splits.
-def split_outside_braces(value):
-    parts, depth, start = [], 0, 0
-    for at, character in enumerate(value):
-        depth += {"{": 1, "}": -1}.get(character, 0)
-        if character == "," and depth == 0:
-            parts.append(value[start:at])
-            start = at + 1
-    return parts + [value[start:]]
-
-
-def inline_globs(value):
-    value = value.strip()
-    if value.startswith("[") and value.endswith("]"):
-        value = value[1:-1]
-    return [unquoted(part) for part in split_outside_braces(value) if unquoted(part)]
-
-
-def globs_of(text):
-    lines = text.replace("\r\n", "\n").split("\n")
-    if lines[0].strip() != FENCE:
-        return []
-    globs, listing = [], False
-    for line in lines[1:]:
-        if line.strip() == FENCE:
-            return globs
-        if listing and line.lstrip().startswith("- "):
-            globs.append(unquoted(line.lstrip()[2:]))
-            continue
-        key, _, value = line.partition(":")
-        listing = key.strip() == "paths" and not value.strip()
-        if key.strip() == "paths" and value.strip():
-            globs += inline_globs(value)
-    return []
-
-
-def glob_pattern(glob):
-    out, at = [], 0
-    while at < len(glob):
-        if glob.startswith("**/", at):
-            out.append("(?:.*/)?")
-            at += 3
-        elif glob.startswith("**", at):
-            out.append(".*")
-            at += 2
-        elif glob[at] == "*":
-            out.append("[^/]*")
-            at += 1
-        elif glob[at] == "?":
-            out.append("[^/]")
-            at += 1
-        elif glob[at] == "{" and closing_brace(glob, at) is not None:
-            end = closing_brace(glob, at)
-            out.append("(?:{})".format("|".join(
-                glob_pattern(part) for part in split_outside_braces(glob[at + 1:end]))))
-            at = end + 1
-        else:
-            out.append(re.escape(glob[at]))
-            at += 1
-    return "".join(out)
-
-
-def closing_brace(glob, start):
-    depth = 0
-    for at in range(start, len(glob)):
-        depth += {"{": 1, "}": -1}.get(glob[at], 0)
-        if depth == 0:
-            return at
-    return None
-
-
-def matches(rule, path):
-    return any(re.fullmatch(glob_pattern(glob), path) for glob in rule.globs)
-
-
-def rules(folder, prefix, label):
-    if not folder.is_dir():
-        return []
-    found = []
-    for path in sorted(folder.rglob("*.md"), key=lambda path: path.relative_to(folder).as_posix()):
-        text = read(path)
-        if text is not None:
-            found.append(Rule(label, prefix + path.relative_to(folder).as_posix(), path, text, globs_of(text)))
-    return found
-
-
-def path_rules(repo, home):
-    return (rules(Path(home, ".claude", "rules"), "~/.claude/rules/", "user")
-            + rules(Path(repo, ".claude", "rules"), ".claude/rules/", "repo"))
+def all_rules_of(runner, repo_steering, home, path):
+    user, repo, steering = Path(home, ".claude"), repo_steering.repo, repo_steering.steering
+    # A rule of the Steering with no paths loads through its import alone, so the walk of the imports finds it.
+    with_paths = [rule for rule in steering_rules(runner, steering.root, path) if rule.kind != ALWAYS]
+    return (rules(claude_code_rules(runner, user / "rules", user / ROOT_FILE, path),
+                  user / "rules", "~/.claude/rules/", "user")
+            + rules(claude_code_rules(runner, repo.root / CLAUDE_CODE_RULES, repo.root / ROOT_FILE, path),
+                    repo.root / CLAUDE_CODE_RULES, CLAUDE_CODE_RULES + "/", repo.label)
+            + rules(with_paths, steering.root / RULES_FOLDER, steering.prefix + RULES_FOLDER + "/", steering.label))
 
 
 def key_of(path):
@@ -232,23 +154,22 @@ def always(repo_steering, home, all_rules):
         found += walked(Path(layer.root, ROOT_FILE), layer.prefix + ROOT_FILE, layer.label, layer, home,
                         IMPORT_HOPS, seen)
         for rule in all_rules:
-            if rule.label == layer.label and not rule.globs and key_of(rule.file) not in seen:
+            if rule.label == layer.label and rule.rule_file.kind != PATH_RULE and key_of(rule.file) not in seen:
                 seen.add(key_of(rule.file))
                 found.append(Section(ALWAYS, layer.label, rule.path, rule.text))
     return found
 
 
 def may_load(all_rules):
-    listed = [rule for rule in all_rules if rule.globs]
+    listed = [rule for rule in all_rules if rule.rule_file.kind == PATH_RULE]
     if not listed:
         return ""
     return "\nMay load:\n\n" + "".join("  {:<9}  {}  {}\n".format(
-        "[{}]".format(rule.label), rule.path, ", ".join(rule.globs)) for rule in listed)
+        "[{}]".format(rule.label), rule.path, ", ".join(rule.rule_file.globs)) for rule in listed)
 
 
 def loaded_by(all_rules, path):
-    path = path.replace("\\", "/").removeprefix("./")
-    loaded = [rule for rule in all_rules if rule.globs and matches(rule, path)]
+    loaded = [rule for rule in all_rules if rule.rule_file.kind == PATH_RULE and rule.rule_file.matches]
     if not loaded:
         return "\nNo path rule matches {}.\n".format(path)
     return "\nA read of {} loads:\n".format(path) + "".join(
@@ -298,7 +219,7 @@ def without_path(argv):
     at = argv.index("--path")
     if at + 1 >= len(argv) or at == 0:
         raise misuse("Usage: show-steering <step> --path <file>\n")
-    return argv[:at] + argv[at + 2:], argv[at + 1]
+    return argv[:at] + argv[at + 2:], argv[at + 1].replace("\\", "/").removeprefix("./")
 
 
 def main(argv, runner, out, err, where=None, home=None):
@@ -316,7 +237,7 @@ def main(argv, runner, out, err, where=None, home=None):
             out.write("{} is not a step.\n\n".format(argv[0]) + step_list(all_steps))
             return 1
         repo_steering = repo_steering_of(repo)
-        all_rules = path_rules(repo_steering.repo.root, home)
+        all_rules = all_rules_of(runner, repo_steering, home, path)
         sections = always(repo_steering, home, all_rules) + on_demand(step["on-demand"], repo_steering.steering)
         out.write(shown(step["name"], sections))
         out.write(may_load(all_rules) if path is None else loaded_by(all_rules, path))
