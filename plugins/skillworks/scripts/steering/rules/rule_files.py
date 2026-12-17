@@ -21,6 +21,7 @@ class RuleFile:
     kind: str
     globs: list
     matches: bool
+    size_warning: str | None
 
 
 def rules_from_node(runner, files, *asked):

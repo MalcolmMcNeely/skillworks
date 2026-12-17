@@ -328,6 +328,94 @@ test("a rule sent before does not hold back another that the next file brings", 
   assert.deepEqual([CLOCKS, ROUTES].map((text) => context.includes(text)), [false, true]);
 });
 
+const END = "This is the end of the rule.";
+
+// The last line is there to show a cut: a rule that anything cuts loses it.
+function ruleOfSize(root, name, size, paths = "src/*.cs") {
+  const opening = `---\npaths: ${paths}\n---\n\n# ${name}\n\n`;
+  const ending = `\n${name}: ${END}\n`;
+  return write(root, `${RULES}/${name}`, opening + "x".repeat(size - opening.length - ending.length) + ending);
+}
+
+function isWhole(context, name) {
+  return context.includes(`# ${name}\n`) && context.includes(`${name}: ${END}`);
+}
+
+// Only a path that Claude can open helps it, so each named path is followed and read.
+async function namedIn(context) {
+  const named = context.split("\n").map((line) => /^- (\S.*\.md)$/.exec(line)?.[1]).filter(Boolean);
+  return Promise.all(named.map(async (path) => /^# (.+)$/m.exec(await readFile(path, "utf8"))[1]));
+}
+
+const READ_NOW = /Read each of these files now/;
+
+async function wordsAroundARule() {
+  await ruleOfSize(work, "clocks.md", 1000);
+  return (await contextFor(await write(work, "src/a.cs"), { session: "another Session" })).length - 1000;
+}
+
+test("a rule that makes a text of 10,000 characters is sent whole", async () => {
+  await ruleOfSize(work, "clocks.md", 10_000 - await wordsAroundARule());
+
+  const context = await contextFor(await write(work, "src/a.cs"));
+
+  assert.deepEqual([context.length, isWhole(context, "clocks.md")], [10_000, true]);
+});
+
+test("a rule that makes a text of 10,001 characters is named for Claude to read now, and no piece of it is sent", async () => {
+  await ruleOfSize(work, "clocks.md", 10_001 - await wordsAroundARule());
+
+  const context = await contextFor(await write(work, "src/a.cs"));
+
+  assert.match(context, READ_NOW);
+  assert.deepEqual([await namedIn(context), context.includes("xxx")], [["clocks.md"], false]);
+});
+
+for (const [said, sizes, named] of [
+  ["two rules that fit together are both sent", { "a.md": 4900, "b.md": 4900 }, []],
+  ["of three rules too big together, the ones that fit are sent whole and the other is named",
+    { "a.md": 4000, "b.md": 5000, "c.md": 4000 }, ["b.md"]],
+  ["a rule too big on its own does not hold back one that fits", { "a.md": 12_000, "b.md": 9000 }, ["a.md"]],
+  ["rules that are each too big are all named", { "a.md": 12_000, "b.md": 11_000 }, ["a.md", "b.md"]],
+]) {
+  test(said, async () => {
+    for (const [name, size] of Object.entries(sizes)) await ruleOfSize(work, name, size);
+
+    const context = await contextFor(await write(work, "src/a.cs"));
+
+    assert.ok(context.length <= 10_000);
+    assert.deepEqual([Object.keys(sizes).filter((name) => isWhole(context, name)), await namedIn(context)],
+      [Object.keys(sizes).filter((name) => !named.includes(name)), named]);
+  });
+}
+
+test("a rule the hook named is not named again, and not sent, on the next match", async () => {
+  await ruleOfSize(work, "a.md", 6000);
+  await ruleOfSize(work, "b.md", 6000);
+  await contextFor(await write(work, "src/a.cs"));
+
+  assert.equal(await contextFor(await write(work, "src/b.cs")), "");
+});
+
+test("a rule the hook named in a Session is named again in its subagent", async () => {
+  await ruleOfSize(work, "a.md", 12_000);
+  const file = await write(work, "src/a.cs");
+  await contextFor(file);
+
+  assert.deepEqual(await namedIn(await contextFor(file, { agent: "a1b2" })), ["a.md"]);
+});
+
+test("more names than fit leave a text Claude Code does not cut, which says how many are missing and where", async () => {
+  const names = Array.from({ length: 120 }, (_, at) => `${"long-name-".repeat(10)}${at}.md`);
+  for (const name of names) await ruleOfSize(work, name, 10_500);
+
+  const context = await contextFor(await write(work, "src/a.cs"));
+
+  const missing = Number(/^- And (\d+) more in \S.*\/docs\/skillworks\/rules\b/m.exec(context)?.[1]);
+  assert.ok(context.length <= 10_000);
+  assert.equal((await namedIn(context)).length + missing, 120);
+});
+
 const RULE_TEXT = `---\npaths: "**/*"\n---\n\n# A rule\n\n${CLOCKS}\n`;
 
 const NUMBERED = RULE_TEXT.trimEnd().split("\n").map((line, at) => `     ${at + 1}\t${line}`).join("\n");

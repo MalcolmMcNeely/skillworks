@@ -1,10 +1,13 @@
 import { text } from "node:stream/consumers";
 import { loopFileInBoth, sidecarSteering } from "../layers/steering-folder.mjs";
 import { rulesFault } from "../sidecar/rules-load.mjs";
+import { MOST_CHARACTERS } from "../steering/rules/sent-text.mjs";
 import { forgetSentRules, removeOldState } from "./sent-rules.mjs";
-import { pathRuleList } from "./session-rules.mjs";
+import { pathRuleList, sessionPathRules, sizeWarnings } from "./session-rules.mjs";
 import { mergeSharedSettings, sharedSettingsText } from "./shared-settings.mjs";
 import { pullSteering } from "./steering-pull.mjs";
+
+const BETWEEN = "\n\n";
 
 // One part that fails must not take the others with it, and Claude Code writes stderr to its debug log.
 async function orReason(what, part) {
@@ -39,6 +42,10 @@ async function pullSidecar(where) {
   return { toModel, toPerson: [...faults, settings.said].filter(Boolean) };
 }
 
+function roomAfter(notices) {
+  return MOST_CHARACTERS - notices.filter(Boolean).map((said) => said + BETWEEN).join("").length;
+}
+
 async function answerTo(payload) {
   const { hook_event_name: event, source, agent_id: agent } = payload;
   const where = typeof payload.cwd === "string" ? payload.cwd : process.cwd();
@@ -50,13 +57,19 @@ async function answerTo(payload) {
   if (isSession) await orReason("The state of old Sessions was not removed", () => removeOldState(payload));
   const { toModel = [], toPerson = [] } =
     (isSession && await orReason("The Sidecar's Steering was not read", () => pullSidecar(where))) || {};
-  // The list comes last, so it holds the rules the pull brought.
-  const list = await orReason("The list of Path rules did not load", () => pathRuleList(where));
-  const context = [...toModel, list].filter(Boolean).join("\n\n");
+  // The rules are read last, so the list holds the ones the pull brought.
+  const { warnings, list } = (await orReason("The list of Path rules did not load", () => {
+    const given = sessionPathRules(where);
+    // Half, so the warnings never push out the list.
+    const ofSize = isSession ? sizeWarnings(given, roomAfter(toModel) / 2) : undefined;
+    return { warnings: ofSize, list: pathRuleList(given, roomAfter([...toModel, ofSize])) };
+  })) || {};
+  const context = [...toModel, warnings, list].filter(Boolean).join(BETWEEN);
   if (context === "") return undefined;
+  const said = [...toPerson, warnings].filter(Boolean);
   return {
     hookSpecificOutput: { hookEventName: event, additionalContext: context },
-    ...(toPerson.length > 0 ? { systemMessage: toPerson.join("\n") } : {}),
+    ...(said.length > 0 ? { systemMessage: said.join("\n") } : {}),
   };
 }
 

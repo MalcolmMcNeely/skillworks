@@ -618,6 +618,21 @@ def test_a_run_warns_of_each_wrong_path_rule_before_its_first_ticket_and_goes_on
     assert ran.out.index("words.md has both") < ran.out.index("#168")
 
 
+def test_a_run_warns_of_a_path_rule_too_big_to_send_before_its_first_ticket_and_goes_on(loop):
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    given_sessions_that_report(loop)
+    given_a_rule(loop, "api.md", "base.txt")
+    rule = loop.repo.work / "docs" / "skillworks" / "rules" / "api.md"
+    rule.write_text(rule.read_text(encoding="utf-8").ljust(12000, "x"), encoding="utf-8", newline="\n")
+
+    ran = loop.run(SPEC)
+
+    warned = rule_warnings(ran)
+    assert len(warned) == 1, said(ran)
+    assert warned[0].startswith("WARN  docs/skillworks/rules/api.md is too big to send: it has 12000 characters, ")
+    assert ran.out.index("too big to send") < ran.out.index("#168")
+
+
 def test_a_machine_with_no_node_stops_the_run_before_any_ticket(loop, runner):
     given_the_tracker_holds(loop, ONE_OPEN_TICKET)
     runner.refuse("list-rules.mjs", "node: not found")

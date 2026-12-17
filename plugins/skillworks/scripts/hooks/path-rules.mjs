@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
-import { relative, resolve, sep } from "node:path";
+import { dirname, relative, resolve, sep } from "node:path";
 import { text } from "node:stream/consumers";
 import { checkoutOf } from "../checkouts/checkout.mjs";
 import { realPath } from "../checkouts/real-path.mjs";
 import { matches } from "../steering/rules/rule-files.mjs";
+import { linesThatFit, ruleAsSent, textThatFits } from "../steering/rules/sent-text.mjs";
 import { claimRule } from "./sent-rules.mjs";
 import { sessionPathRules } from "./session-rules.mjs";
 import { fileReadBy } from "./shell-read.mjs";
@@ -50,18 +51,31 @@ function claimRulesToSend(payload) {
   if (file === undefined) return [];
   return rules
     .filter(({ globs }) => matches(globs, file))
-    .map((rule) => ({
-      name: rule.name,
-      said: `The team's rule ${rule.path} is about ${file}:\n\n${readFileSync(rule.path, "utf8")}`,
+    .map(({ name, path: rulePath }) => ({
+      name, path: rulePath, text: ruleAsSent(name, readFileSync(rulePath, "utf8")),
     }))
     .filter(({ name }) => claimRule(payload, name));
+}
+
+function namesToRead(rules) {
+  return linesThatFit(
+    ["These rules of the team are about the file you touched, and they are too big to send here. " +
+      "Read each of these files now, before you do anything else:"],
+    rules.map(({ path }) => `- ${path}`),
+    (count) => `- And ${count} more in ${dirname(rules[0].path)}, each with paths: that name the file you touched.`,
+  );
+}
+
+function contextOf(rules) {
+  return textThatFits(rules, (kept, left) =>
+    [...kept.map(({ text: said }) => said), ...(left.length === 0 ? [] : [namesToRead(left)])].join("\n\n"));
 }
 
 try {
   const given = claimRulesToSend(JSON.parse(await text(process.stdin)));
   if (given.length > 0) {
     process.stdout.write(JSON.stringify({
-      hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: given.map(({ said }) => said).join("\n\n") },
+      hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: contextOf(given) },
     }));
   }
 } catch (fault) {

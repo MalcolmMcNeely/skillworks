@@ -722,6 +722,42 @@ def test_a_path_rule_that_matches_no_tracked_file_is_warned_of_and_stops_nothing
         "Change its paths:, which now says: src/**, lib/*.cs"]), said(ran)
 
 
+def path_rule_of_size(top, name, paths, size):
+    path_rule(top, name, paths)
+    path = top / "docs" / "skillworks" / "rules" / name
+    held = path.read_text(encoding="utf-8")
+    path.write_text(held + "x" * (size - len(held)), encoding="utf-8", newline="\n")
+
+
+def test_a_path_rule_too_big_to_send_is_warned_of_with_its_size_and_its_fix_and_stops_nothing(work):
+    path_rule_of_size(work.repo, "api.md", "src/*.cs", 12000)
+    path_rule_of_size(work.repo, "small.md", "src/*.cs", 9000)
+    tracked_file(work, "src/a.cs")
+
+    ran = preflight(work)
+
+    warned = warnings_about_rules(ran)
+    assert (ran.status, len(warned)) == (0, 1), said(ran)
+    assert warned[0].startswith("warn  docs/skillworks/rules/api.md is too big to send: it has 12000 characters, ")
+    assert warned[0].endswith("Split the rule, or make it always load: delete its paths: and add this line to "
+                              "CLAUDE.md: @docs/skillworks/rules/api.md")
+
+
+def test_a_path_rule_too_big_to_send_that_matches_no_file_brings_both_warnings(work):
+    path_rule_of_size(work.repo, "api.md", "src/*.cs", 12000)
+
+    warned = warnings_about_rules(preflight(work))
+
+    assert [("matches no file" in line, "too big to send" in line) for line in warned] == [(True, False), (False, True)]
+
+
+def test_a_big_rule_with_both_paths_and_an_import_is_not_warned_of_its_size(work):
+    path_rule_of_size(work.repo, "api.md", "src/*.cs", 12000)
+    claude_md(work, "@docs/skillworks/rules/api.md")
+
+    assert ["too big to send" in line for line in warnings_about_rules(preflight(work))] == [False]
+
+
 def test_a_path_rule_is_matched_from_the_top_of_the_repo_when_preflight_runs_below_it(work):
     path_rule(work.repo, "api.md", "src/*.cs")
     tracked_file(work, "src/a.cs")

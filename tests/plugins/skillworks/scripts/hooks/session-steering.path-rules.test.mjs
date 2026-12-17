@@ -189,6 +189,106 @@ for (const [said, arrange] of [
   }
 }
 
+function ruleOfSize(root, name, size, paths = "src/*.cs") {
+  const opening = `---\npaths: ${paths}\n---\n\n# ${name}\n\n${CLOCKS}\n\n`;
+  return write(root, `${RULES}/${name}`, `${opening}${"x".repeat(size - opening.length - 1)}\n`);
+}
+
+const TOO_BIG = /docs\/skillworks\/rules\/(\S+) is too big to send: it has (\d+) characters, and at most (\d+) fit\./g;
+
+async function warningsAtStart(asked) {
+  const ran = await start(asked);
+  const context = contextIn(ran, "SessionStart");
+  const toPerson = ran.out === "" ? "" : JSON.parse(ran.out).systemMessage ?? "";
+  const found = (said) => [...said.matchAll(TOO_BIG)].map(([, name, size]) => `${name} ${size}`);
+  return { context, toPerson, person: found(toPerson), model: found(context) };
+}
+
+for (const [whose, steeringIn] of [["the repo", () => work], ["the Sidecar", () => sidecar]]) {
+  test(`the person and the model are warned at the start of each Path rule in ${whose} too big to send`, async () => {
+    if (whose === "the Sidecar") await sidecarSteering();
+    await ruleOfSize(steeringIn(), "big.md", 12_000);
+    await ruleOfSize(steeringIn(), "bigger.md", 13_000);
+    await ruleOfSize(steeringIn(), "small.md", 300);
+
+    const { person, model } = await warningsAtStart();
+
+    assert.deepEqual({ person, model },
+      { person: ["big.md 12000", "bigger.md 13000"], model: ["big.md 12000", "bigger.md 13000"] });
+  });
+}
+
+test("the warning of a rule too big to send says to split it or to make it always load", async () => {
+  await ruleOfSize(work, "big.md", 12_000);
+
+  assert.match((await warningsAtStart()).toPerson,
+    /^WARNING: .+ Split the rule, or make it always load: delete its paths: and add this line to CLAUDE\.md: @docs\/skillworks\/rules\/big\.md$/);
+});
+
+for (const [said, arrange] of [
+  ["a rule with both paths and an import", () => write(work, "CLAUDE.md", `# Repo\n\n@${RULES}/big.md\n`)],
+  ["a rule with no paths", () => write(work, `${RULES}/big.md`, "x".repeat(12_000))],
+]) {
+  test(`${said} brings no warning of its size, because no hook sends it`, async () => {
+    await ruleOfSize(work, "big.md", 12_000);
+    await arrange();
+
+    assert.deepEqual((await warningsAtStart()).person, []);
+  });
+}
+
+test("a subagent that starts is not warned of a rule too big to send", async () => {
+  await ruleOfSize(work, "big.md", 12_000);
+
+  assert.doesNotMatch(await contextOfSubagent(), /too big to send/);
+});
+
+for (const [said, over, warned, isSent] of [
+  ["the biggest rule that brings no warning is sent on its own", 0, [], true],
+  ["a rule one character bigger brings the warning, and is not sent", 1, ["big.md"], false],
+]) {
+  test(said, async () => {
+    await ruleOfSize(work, "big.md", 12_000);
+    const most = Number([...(await warningsAtStart()).toPerson.matchAll(TOO_BIG)][0][3]);
+
+    await ruleOfSize(work, "big.md", most + over);
+
+    const { person } = await warningsAtStart();
+    assert.deepEqual([person.map((held) => held.split(" ")[0]), await bringsTheRule()], [warned, isSent]);
+  });
+}
+
+for (const [who, contextOf] of [["a Session", contextAtStart], ["a subagent", contextOfSubagent]]) {
+  test(`${who} with a list of Path rules too long to send gets the lines that fit, and the count and folder of the rest`, async () => {
+    for (let at = 0; at < 150; at += 1) await ruleOfSize(work, `rule-${at}.md`, 300, "src/**/*.cs, tests/**/*.cs");
+
+    const context = await contextOf();
+
+    const missing = Number(/^- And (\d+) more in \S.*\/docs\/skillworks\/rules\b/m.exec(context)?.[1]);
+    assert.ok(context.length <= 10_000);
+    assert.deepEqual([context.includes(SENTENCE), (await rulesListedIn(context)).length + missing], [true, 150]);
+  });
+}
+
+test("a rule with globs too long to list does not take the other rules off the list", async () => {
+  await clocksRule(work);
+  await ruleOfSize(work, "wide.md", 13_000, `src/${"a".repeat(12_000)}.cs`);
+
+  const context = await contextOfSubagent();
+
+  assert.deepEqual([await rulesListedIn(context), context.includes("- And 1 more in ")], [CLOCKS_LISTED, true]);
+});
+
+test("many rules too big to send leave a text Claude Code does not cut, with their count and the list", async () => {
+  for (let at = 0; at < 60; at += 1) await ruleOfSize(work, `rule-${at}.md`, 12_000);
+
+  const { context, toPerson, person } = await warningsAtStart();
+
+  const missing = Number(/^WARNING: (\d+) more Path rules are too big to send\b/m.exec(toPerson)?.[1]);
+  assert.ok(context.length <= 10_000 && toPerson.length <= 10_000);
+  assert.deepEqual([person.length + missing, context.includes(SENTENCE)], [60, true]);
+});
+
 async function steeringRepoWithANewRule() {
   const shared = join(temp, "steering.git");
   const teammate = join(temp, "teammate");

@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { checkoutOf } from "../checkouts/checkout.mjs";
 import { steeringRoot } from "../layers/steering-folder.mjs";
 import { RULES_FOLDER, steeringRules, titleOf } from "../steering/rules/rule-files.mjs";
+import { linesThatFit, sizeWarning } from "../steering/rules/sent-text.mjs";
 
 // A real model read the rule before its first write in every run with these words, so a new wording needs new runs.
 const SENTENCE =
@@ -15,14 +16,23 @@ export function sessionPathRules(cwd) {
   const steering = steeringRoot(session.root);
   const rules = steeringRules(steering)
     .filter(({ kind }) => kind === "path")
-    .map(({ name, globs }) => ({ name, globs, path: join(steering, RULES_FOLDER, name).replaceAll("\\", "/") }));
-  return { repo: session.repo, rules };
+    .map((rule) => ({ ...rule, path: join(steering, RULES_FOLDER, rule.name).replaceAll("\\", "/") }));
+  return { repo: session.repo, steering, rules };
 }
 
-export function pathRuleList(cwd) {
-  const { rules } = sessionPathRules(cwd);
+export function pathRuleList({ rules }, most) {
   if (rules.length === 0) return undefined;
   const lines = rules.map(({ name, globs, path }) =>
     `- ${titleOf(readFileSync(path, "utf8")) ?? name}: ${path} (${globs.join(", ")})`);
-  return `${SENTENCE}\n\n${lines.join("\n")}`;
+  const sayMore = (count) => `- And ${count} more in ${dirname(rules[0].path)}, too long to list here. ` +
+    "The paths: at the top of each rule there names its files.";
+  return linesThatFit([SENTENCE, ""], lines, sayMore, most);
+}
+
+export function sizeWarnings({ steering, rules }, most) {
+  const warnings = rules.map((rule) => sizeWarning(steering, rule)).filter(Boolean);
+  if (warnings.length === 0) return undefined;
+  const sayMore = (count) =>
+    `WARNING: ${count} more Path rules are too big to send. Run skillworks-preflight --check-only to see each one.`;
+  return linesThatFit([], warnings.map((warning) => `WARNING: ${warning}`), sayMore, most);
 }

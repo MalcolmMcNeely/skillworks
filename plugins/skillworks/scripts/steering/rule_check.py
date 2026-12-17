@@ -21,7 +21,7 @@ def check_rules(runner, top):
         return CheckedRules(None, [], False)
     # Under Sidecar Steering the rules sit in the Sidecar, and the files they name are still the repo's.
     rules = steering_rules(runner, root, tracked_files(runner, top))
-    return CheckedRules(missing_import(root, rules), [said for said in map(warning_about, rules) if said],
+    return CheckedRules(missing_import(root, rules), [said for rule in rules for said in warnings_about(rule)],
                         any(rule.kind == PATH_RULE for rule in rules))
 
 
@@ -47,12 +47,13 @@ def missing_import(root, rules):
     return None
 
 
-def warning_about(rule):
+def warnings_about(rule):
     named = "{}/{}".format(RULES_FOLDER, rule.name)
     if rule.kind == BOTH:
-        return ("{} has both paths: and an import, so it loads at the start of every session. "
-                "Delete either its import line or its paths:.".format(named))
+        yield ("{} has both paths: and an import, so it loads at the start of every session. "
+               "Delete either its import line or its paths:.".format(named))
     if rule.kind == PATH_RULE and not rule.matches:
-        return ("{} matches no file that git tracks in the repo, so no file there loads it. "
-                "Change its paths:, which now says: {}".format(named, ", ".join(rule.globs)))
-    return None
+        yield ("{} matches no file that git tracks in the repo, so no file there loads it. "
+               "Change its paths:, which now says: {}".format(named, ", ".join(rule.globs)))
+    if rule.size_warning:
+        yield rule.size_warning

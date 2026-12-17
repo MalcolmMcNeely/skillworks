@@ -175,6 +175,21 @@ def test_a_path_rule_that_a_session_read_in_full_does_not_come_again_with_a_file
     assert [sent.count(PATH_RULE_LINE) for sent in requests] == [0, 1, 1, 1]
 
 
+@pytest.mark.parametrize("over, comes_whole", [(0, True), (1, False)])
+def test_the_biggest_path_rule_that_is_sent_is_the_biggest_one_claude_code_does_not_cut(
+        started_with_a_path_rule, over, comes_whole):
+    rule = started_with_a_path_rule.sidecar / RULES_FOLDER / "source.md"
+    opening = "---\npaths: src/*.cs\n---\n\n# Source\n\n"
+    around = len("The team's rule docs/skillworks/rules/source.md is about the file you touched:\n\n")
+    size = 10000 - around + over
+    ending = "\n" + PATH_RULE_LINE
+    rule.write_text(opening + "x" * (size - len(opening) - len(ending)) + ending, encoding="utf-8", newline="\n")
+
+    last = started_with_a_path_rule.requests_in_the_main_checkout()[-1]
+
+    assert (last.count(PATH_RULE_LINE), "Read each of these files now" in last) == (int(comes_whole), not comes_whole)
+
+
 def test_a_path_rule_that_cannot_load_lets_the_read_go_on_and_says_why_in_the_debug_log(
         started_with_a_path_rule, tmp_path):
     # A file in place of any folder higher up would stop Claude Code from starting the hook.

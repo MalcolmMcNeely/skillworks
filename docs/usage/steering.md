@@ -107,6 +107,14 @@ not read.
 
 A shell command that changes a file, such as `sed -i`, does not bring a rule.
 
+Claude Code cuts a hook's text above 10,000 characters, so a rule is sent whole or not at all. When the rules
+that match are too big together, Claude gets the ones that fit. It gets the path of each other one, and is
+told to read that file now. A rule too big on its own comes as a path too. A rule Claude got as a path counts
+as sent, so it does not come again on the next match.
+
+A list of Path rules too long to send at the start gives the lines that fit. Its last line says how many
+rules are missing and which folder holds them.
+
 ### When to keep a rule always loaded
 
 Keep a rule with no `paths:` when Claude needs it before it makes a file. A Path rule can load after the
@@ -116,12 +124,14 @@ name it, stays always loaded.
 ### When a Path rule is wrong
 
 The preflight and the loop warn about a Path rule that is wrong, and carry on. The loop warns before its
-first ticket. The preflight's line starts with `warn`, and the loop's with `WARN`.
+first ticket. The preflight's line starts with `warn`, and the loop's with `WARN`. A rule that is too big to
+send also brings a line that starts with `WARNING` at the start of each Session, which you and Claude both see.
 
 | The warning says | What it means | What to do |
 |---|---|---|
 | `has both paths: and an import` | The import loads the rule at the start of every Session, so its `paths:` does nothing. | Delete the import line to make it a Path rule. Delete `paths:` to keep it always loaded. |
 | `matches no file that git tracks in the repo` | The globs name no file in the repo, so no file there loads the rule. Under Sidecar Steering too, the files are the repo's and not the Sidecar's. | Change its `paths:`. When the files do not exist yet, the warning goes away once git tracks one. |
+| `is too big to send` | The rule has more characters than fit in one hook's text. The warning gives its size and the most that fit. Claude gets its path to read, and not its text. | Split it into smaller rules, each with its own `paths:`. Or make it always load: delete its `paths:` and add the import line the warning gives. |
 
 A rule whose frontmatter cannot be read counts as a rule with no `paths:`. So does one whose `paths:` is
 empty or names every file, such as `**`. With no import it stops the preflight and the loop, so a typing
