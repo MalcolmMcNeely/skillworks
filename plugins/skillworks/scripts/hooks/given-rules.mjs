@@ -10,7 +10,7 @@ const OLD_MS = 30 * 24 * 60 * 60 * 1000;
 function stateFolder() {
   const held = process.env.CLAUDE_PLUGIN_DATA ||
     join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "plugins", "data", "skillworks");
-  return join(held, "sent-rules");
+  return join(held, "given-rules");
 }
 
 // An id comes from outside, so it is hashed and can never name a folder of its own choice.
@@ -32,7 +32,7 @@ export function claimRule(context, name) {
   }
 }
 
-export function forgetSentRules(context) {
+export function forgetGivenRules(context) {
   rmSync(contextFolder(context), { recursive: true, force: true });
 }
 

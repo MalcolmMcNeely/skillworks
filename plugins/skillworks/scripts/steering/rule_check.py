@@ -3,7 +3,7 @@
 from typing import NamedTuple
 
 from layers.layers import STEERING_FOLDER
-from steering.rules.rule_files import ALWAYS, BOTH, PATH_RULE, steering_rules
+from steering.rules.loads import ALWAYS, BOTH, PATH_RULE, steering_rules
 from stop import refusal
 
 RULES_FOLDER = STEERING_FOLDER + "/rules"

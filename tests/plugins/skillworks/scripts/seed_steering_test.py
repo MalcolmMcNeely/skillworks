@@ -10,7 +10,7 @@ from conftest import PLUGIN, ROOT, Ran, Repo, git, launch, sidecar_steering, wri
 from count.deepening_ticket import TITLE as DEEPENING_TITLE
 from count.simplify_ticket import TITLE as SIMPLIFY_TITLE
 from seeds import agent_skills
-from steering.rules.rule_files import PATH_RULE, steering_rules
+from steering.rules.loads import PATH_RULE, steering_rules
 from suite import Suite
 from tracker.files import CLOSING_NOTE
 from tracker.reading import DEEPENING_REPORT, DRIFT_REPORT, NAME_REPORT, SIMPLIFY_REPORT

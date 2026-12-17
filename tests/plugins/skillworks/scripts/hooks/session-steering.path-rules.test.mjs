@@ -390,7 +390,7 @@ test("a fault in the list lets a subagent start, with the reason in the debug lo
 
 test("a state folder that cannot be read does not keep the list from a Session", async () => {
   await clocksRule(work);
-  await write(machine, "sent-rules", "A file in place of the folder.\n");
+  await write(machine, "given-rules", "A file in place of the folder.\n");
 
   const ran = await start();
 

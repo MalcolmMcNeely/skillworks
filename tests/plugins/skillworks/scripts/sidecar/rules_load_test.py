@@ -193,7 +193,7 @@ def test_the_biggest_path_rule_that_is_sent_is_the_biggest_one_claude_code_does_
 def test_a_path_rule_that_cannot_load_lets_the_read_go_on_and_says_why_in_the_debug_log(
         started_with_a_path_rule, tmp_path):
     # A file in place of any folder higher up would stop Claude Code from starting the hook.
-    state = started_with_a_path_rule.config / "plugins" / "data" / "skillworks-inline" / "sent-rules"
+    state = started_with_a_path_rule.config / "plugins" / "data" / "skillworks-inline" / "given-rules"
     state.parent.mkdir(parents=True)
     state.write_text("", encoding="utf-8")
     log = tmp_path / "debug.log"

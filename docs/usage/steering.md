@@ -111,7 +111,7 @@ A shell command that changes a file, such as `sed -i`, does not bring a rule.
 Claude Code cuts a hook's text above 10,000 characters, so a rule is sent whole or not at all. When the rules
 that match are too big together, Claude gets the ones that fit. It gets the path of each other one, and is
 told to read that file now. A rule too big on its own comes as a path too. A rule Claude got as a path counts
-as sent, so it does not come again on the next match.
+as given, so it does not come again on the next match.
 
 A list of Path rules too long to send at the start gives the lines that fit. Its last line says how many
 rules are missing and which folder holds them.

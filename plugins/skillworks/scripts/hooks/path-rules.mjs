@@ -5,8 +5,8 @@ import { checkoutOf } from "../checkouts/checkout.mjs";
 import { realPath } from "../checkouts/real-path.mjs";
 import { matches } from "../steering/rules/rule-files.mjs";
 import { fitText, linesThatFit, ruleAsSent } from "../steering/rules/sent-text.mjs";
+import { claimRule } from "./given-rules.mjs";
 import { sendRuleRecords } from "./records/rule-records.mjs";
-import { claimRule } from "./sent-rules.mjs";
 import { sessionPathRules } from "./session-rules.mjs";
 import { fileReadBy } from "./shell-read.mjs";
 

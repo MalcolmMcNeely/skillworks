@@ -8,7 +8,7 @@ from layers.layers import Layer, repo_steering_of
 from output.streams import speaking_any_character
 from runner import Subprocess
 from steering.rule_check import RULES_FOLDER
-from steering.rules.rule_files import ALWAYS, PATH_RULE, ROOT_FILE, RuleFile, claude_code_loads, steering_loads
+from steering.rules.loads import ALWAYS, PATH_RULE, ROOT_FILE, RuleFile, claude_code_loads, steering_loads
 from steering.steering_file import folder_files, top
 from stop import Stop, misuse
 

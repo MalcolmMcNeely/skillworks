@@ -410,7 +410,7 @@ function shellReadOf(tool, command, stdout) {
   return { ...JSON.parse(payloadOf(tool, { command })), tool_response: { stdout, stderr: "", interrupted: false } };
 }
 
-for (const [said, readIn, isSent] of [
+for (const [said, readIn, isGiven] of [
   ["a full Read", (path) => readOf(path, RULE_TEXT), true],
   ["a full Read of a rule with Windows line ends", (path) => readOf(path, RULE_TEXT.replaceAll("\n", "\r\n")), true],
   ["a full cat in Bash", (path) => shellReadOf("Bash", `cat '${path}'`, RULE_TEXT.trimEnd()), true],
@@ -421,14 +421,14 @@ for (const [said, readIn, isSent] of [
   ["a head that cuts the last line", (path) => shellReadOf("Bash", `head -c 60 '${path}'`, RULE_TEXT.slice(0, -5)), false],
   ["a Read that answers with no text", (path) => ({ ...JSON.parse(inputOf(path)), tool_response: { type: "file_unchanged" } }), false],
 ]) {
-  test(`${said} of a Path rule's own file ${isSent ? "counts" : "does not count"} as sent`, async () => {
+  test(`${said} of a Path rule's own file ${isGiven ? "counts" : "does not count"} as given`, async () => {
     await sidecarSteering();
     const rule = await write(sidecar, `${RULES}/clocks.md`, RULE_TEXT);
 
     const atTheRead = contextIn(await run(JSON.stringify(readIn(rule))));
 
     const atAMatch = await contextFor(await write(work, "src/a.cs"));
-    assert.deepEqual([atTheRead, atAMatch.includes(CLOCKS)], ["", !isSent]);
+    assert.deepEqual([atTheRead, atAMatch.includes(CLOCKS)], ["", !isGiven]);
   });
 }
 

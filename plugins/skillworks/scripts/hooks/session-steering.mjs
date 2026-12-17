@@ -2,7 +2,7 @@ import { text } from "node:stream/consumers";
 import { loopFileInBoth, sidecarSteering } from "../layers/steering-folder.mjs";
 import { rulesFault } from "../sidecar/rules-load.mjs";
 import { MOST_CHARACTERS } from "../steering/rules/sent-text.mjs";
-import { forgetSentRules, removeOldState } from "./sent-rules.mjs";
+import { forgetGivenRules, removeOldState } from "./given-rules.mjs";
 import { pathRuleList, sessionPathRules, sizeWarnings } from "./session-rules.mjs";
 import { mergeSharedSettings, sharedSettingsText } from "./shared-settings.mjs";
 import { pullSteering } from "./steering-pull.mjs";
@@ -50,7 +50,7 @@ async function answerTo(payload) {
   const { hook_event_name: event, source, agent_id: agent } = payload;
   const where = typeof payload.cwd === "string" ? payload.cwd : process.cwd();
   if (source === "compact") {
-    await orReason("The Path rules sent before the compaction were not forgotten", () => forgetSentRules(payload));
+    await orReason("The Path rules given before the compaction were not forgotten", () => forgetGivenRules(payload));
   }
   // Claude Code fires SessionStart inside a subagent too, once that subagent compacts.
   const isSession = event === "SessionStart" && agent === undefined;
