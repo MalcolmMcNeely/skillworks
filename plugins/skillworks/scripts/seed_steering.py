@@ -15,7 +15,7 @@ from sidecar.local_import import LOCAL_INSTRUCTIONS_FILE, add_import, holds_impo
 from sidecar.locator import main_checkout_of, sidecar_of
 from sidecar.sidecar import exclude_lock
 from steering.co_authored_by import with_member
-from steering.rule_imports import RULES_FOLDER
+from steering.rule_check import RULES_FOLDER
 from steering.settings.settings_files import LOCAL_SETTINGS_FILE
 from steering.steering_file import STEERING_FOLDER, sidecar_steering, steering_root
 from steering.target_branch import PR_MODE

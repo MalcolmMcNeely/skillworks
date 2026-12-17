@@ -660,6 +660,78 @@ def test_rules_with_no_claude_md_fail(work):
     assert "Add this line to CLAUDE.md: @docs/skillworks/rules/words.md" in ran.err
 
 
+def path_rule(top, name, paths):
+    folder = top / "docs" / "skillworks" / "rules"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / name).write_text("---\npaths: {}\n---\n\n# A rule\n".format(paths), encoding="utf-8", newline="\n")
+
+
+def tracked_file(work, name):
+    path = work.repo / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("held\n", encoding="utf-8", newline="\n")
+    git(work.repo, "add", name)
+
+
+def warnings_about_rules(ran):
+    return [line for line in ran.out.splitlines() if line.startswith("warn  docs/skillworks/rules/")]
+
+
+def test_a_path_rule_with_no_import_passes_with_no_warning(work):
+    rules(work, "words.md")
+    claude_md(work, "@docs/skillworks/rules/words.md")
+    path_rule(work.repo, "api.md", "src/**/*.cs")
+    tracked_file(work, "src/Orders/Café.cs")
+
+    ran = preflight(work)
+
+    assert (ran.status, warnings_about_rules(ran)) == (0, []), said(ran)
+    assert "ok    CLAUDE.md imports every rule with no paths: in docs/skillworks/rules" in ran.out
+
+
+def test_a_rule_whose_frontmatter_is_broken_and_has_no_import_fails(work):
+    path_rule(work.repo, "api.md", '"src/*.cs')
+
+    ran = preflight(work)
+
+    assert ran.status == 1, said(ran)
+    assert "FAIL  docs/skillworks/rules/api.md has no import in CLAUDE.md" in ran.err
+
+
+def test_a_rule_with_both_paths_and_an_import_is_warned_of_and_stops_nothing(work):
+    path_rule(work.repo, "api.md", "src/**")
+    claude_md(work, "@docs/skillworks/rules/api.md")
+
+    ran = preflight(work)
+
+    assert (ran.status, warnings_about_rules(ran)) == (0, [
+        "warn  docs/skillworks/rules/api.md has both paths: and an import, so it loads at the start of every session. "
+        "Delete either its import line or its paths:."]), said(ran)
+
+
+def test_a_path_rule_that_matches_no_tracked_file_is_warned_of_and_stops_nothing(work):
+    path_rule(work.repo, "api.md", "src/**, lib/*.cs")
+    tracked_file(work, "docs/readme.md")
+    (work.repo / "lib").mkdir()
+    (work.repo / "lib" / "untracked.cs").write_text("held\n", encoding="utf-8")
+
+    ran = preflight(work)
+
+    assert (ran.status, warnings_about_rules(ran)) == (0, [
+        "warn  docs/skillworks/rules/api.md matches no file that git tracks in the repo, so no file there loads it. "
+        "Change its paths:, which now says: src/**, lib/*.cs"]), said(ran)
+
+
+def test_a_path_rule_is_matched_from_the_top_of_the_repo_when_preflight_runs_below_it(work):
+    path_rule(work.repo, "api.md", "src/*.cs")
+    tracked_file(work, "src/a.cs")
+    (work.repo / "docs" / "deep").mkdir()
+
+    ran = preflight(work, where=work.repo / "docs" / "deep")
+
+    assert (ran.status, warnings_about_rules(ran)) == (0, []), said(ran)
+
+
 def test_a_repo_with_no_rules_folder_passes(work):
     ran = preflight(work)
 
@@ -1008,6 +1080,22 @@ def under_sidecar_steering(work):
     work.serve(GITLAB, "main")
     sidecar_steering(work, "pr", "files")
     work.runner.hide("gh")
+
+
+def test_under_sidecar_steering_a_path_rule_is_matched_against_the_repos_files_and_not_the_sidecars(work):
+    under_sidecar_steering(work)
+    sidecar = work.root / "work-skillworks"
+    git(work.root, "init", "--quiet", sidecar.as_posix())
+    (sidecar / "held.py").write_text("held\n", encoding="utf-8")
+    git(sidecar, "add", "held.py")
+    tracked_file(work, "src/a.cs")
+    path_rule(sidecar, "api.md", "src/*.cs")
+    path_rule(sidecar, "scripts.md", "*.py")
+
+    ran = preflight(work)
+
+    assert (ran.status, [line.split()[1] for line in warnings_about_rules(ran)]) == (
+        0, ["docs/skillworks/rules/scripts.md"]), said(ran)
 
 
 def test_under_sidecar_steering_memory_off_in_the_sidecars_settings_draws_no_warning(work):

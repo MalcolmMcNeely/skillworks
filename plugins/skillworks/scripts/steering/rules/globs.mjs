@@ -103,15 +103,22 @@ function isOutside(file) {
   return file === "" || file.split("/").includes("..") || isAbsolute(file) || win32.isAbsolute(file);
 }
 
-export function matches(globs, file) {
-  if (isOutside(file)) return false;
+// The globs are read once, because a check can put every file of a large repo to them.
+export function matcherOf(globs) {
   const rules = patternsOf(globs).map(ruleOf).filter(Boolean);
-  const parts = file.split("/");
-  // A folder that matches takes every file beneath it, and no later ! gives one of them back.
-  return parts.some((_, at) => {
-    const path = parts.slice(0, at + 1).join("/");
-    const isFolder = at < parts.length - 1;
-    return rules.reduce((matched, { refuses, expression, foldersOnly }) =>
-      (isFolder || !foldersOnly) && expression.test(path) ? !refuses : matched, false);
-  });
+  return (file) => {
+    if (isOutside(file)) return false;
+    const parts = file.split("/");
+    // A folder that matches takes every file beneath it, and no later ! gives one of them back.
+    return parts.some((_, at) => {
+      const path = parts.slice(0, at + 1).join("/");
+      const isFolder = at < parts.length - 1;
+      return rules.reduce((matched, { refuses, expression, foldersOnly }) =>
+        (isFolder || !foldersOnly) && expression.test(path) ? !refuses : matched, false);
+    });
+  };
+}
+
+export function matches(globs, file) {
+  return matcherOf(globs)(file);
 }

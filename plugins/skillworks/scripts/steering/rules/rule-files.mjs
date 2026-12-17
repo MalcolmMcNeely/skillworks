@@ -5,10 +5,10 @@ import { join } from "node:path";
 import { realPath } from "../../checkouts/real-path.mjs";
 import { STEERING_FOLDER } from "../../layers/steering-folder.mjs";
 import { globsOf, titleOf } from "./frontmatter.mjs";
-import { matches, namesEveryFile } from "./globs.mjs";
+import { matcherOf, matches, namesEveryFile } from "./globs.mjs";
 import { importedBy, textOf } from "./imports.mjs";
 
-export { matches, titleOf };
+export { matcherOf, matches, titleOf };
 
 export const RULES_FOLDER = `${STEERING_FOLDER}/rules`;
 

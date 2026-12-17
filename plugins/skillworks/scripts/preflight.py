@@ -16,7 +16,7 @@ from sidecar.locator import main_checkout_of
 from sidecar.pull import MOST_PULL_SECONDS, PULL_SECONDS_KEY, is_pull_limit
 from sidecar.rules_load import missing_approval, missing_sidecar_import
 from steering.adr_folder import adr_folder
-from steering.rule_imports import RULES_FOLDER, missing_import
+from steering.rule_check import RULES_FOLDER, check_rules
 from steering.target_branch import LOOP_FILE, PR_MODE, settings, target_setting, tracker_setting
 from stop import Stop, misuse, refusal
 
@@ -81,7 +81,7 @@ class Preflight:
         if in_both:
             raise refusal(in_both)
 
-        self.check_rule_imports()
+        self.check_rules()
         self.tracker = tracker_setting(self.top)
         self.target = target_setting(self.top)
         self.check_sidecar_steering(in_setup)
@@ -109,13 +109,16 @@ class Preflight:
         if not only_checking:
             self.out.write("\nReady. Next: the rest of /skillworks:skillworks-setup.\n")
 
-    def check_rule_imports(self):
+    def check_rules(self):
         if not (self.repo_steering.steering.root / RULES_FOLDER).is_dir():
             return
-        missing = missing_import(self.top)
-        if missing:
-            raise refusal(missing)
-        ok(self.out, "CLAUDE.md imports every rule in " + RULES_FOLDER)
+        checked = check_rules(self.runner, self.top)
+        if checked.missing:
+            raise refusal(checked.missing)
+        ok(self.out, "CLAUDE.md imports every rule {}in {}".format(
+            "with no paths: " if checked.has_path_rules else "", RULES_FOLDER))
+        for said in checked.warnings:
+            warn(self.out, said)
 
     def check_sidecar_steering(self, in_setup):
         self.sidecar = sidecar = self.repo_steering.sidecar.root if self.repo_steering.sidecar else None

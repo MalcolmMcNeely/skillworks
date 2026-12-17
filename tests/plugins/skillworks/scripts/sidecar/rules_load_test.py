@@ -12,7 +12,7 @@ from clock.held_clock import HeldClock
 from conftest import (PLUGIN, RecordingRunner, git, given_the_sidecars_rules_load, no_wait, sidecar_steering,
                       write_approval)
 from runner import Subprocess
-from steering.rule_imports import RULES_FOLDER
+from steering.rule_check import RULES_FOLDER
 
 SPEC = "7"
 PROMPT = "Say that the stand-in heard you."

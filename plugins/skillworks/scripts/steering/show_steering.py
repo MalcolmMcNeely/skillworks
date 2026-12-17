@@ -8,7 +8,7 @@ from pathlib import Path
 from layers.layers import Layer, repo_steering_of
 from output.streams import speaking_any_character
 from runner import Subprocess
-from steering.rule_imports import RULES_FOLDER
+from steering.rule_check import RULES_FOLDER
 from steering.rules.rule_files import ALWAYS, PATH_RULE, RuleFile, claude_code_rules, steering_rules
 from steering.steering_file import folder_files, top
 from stop import Stop, misuse
@@ -134,11 +134,12 @@ def rules(rule_files, folder, prefix, label):
 
 def all_rules_of(runner, repo_steering, home, path):
     user, repo, steering = Path(home, ".claude"), repo_steering.repo, repo_steering.steering
+    files = [] if path is None else [path]
     # A rule of the Steering with no paths loads through its import alone, so the walk of the imports finds it.
-    with_paths = [rule for rule in steering_rules(runner, steering.root, path) if rule.kind != ALWAYS]
-    return (rules(claude_code_rules(runner, user / "rules", user / ROOT_FILE, path),
+    with_paths = [rule for rule in steering_rules(runner, steering.root, files) if rule.kind != ALWAYS]
+    return (rules(claude_code_rules(runner, user / "rules", user / ROOT_FILE, files),
                   user / "rules", "~/.claude/rules/", "user")
-            + rules(claude_code_rules(runner, repo.root / CLAUDE_CODE_RULES, repo.root / ROOT_FILE, path),
+            + rules(claude_code_rules(runner, repo.root / CLAUDE_CODE_RULES, repo.root / ROOT_FILE, files),
                     repo.root / CLAUDE_CODE_RULES, CLAUDE_CODE_RULES + "/", repo.label)
             + rules(with_paths, steering.root / RULES_FOLDER, steering.prefix + RULES_FOLDER + "/", steering.label))
 

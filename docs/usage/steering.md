@@ -46,8 +46,8 @@ the file and says to run setup.
 
 ## What always loads
 
-Some Steering has to be in every Session from the start. The rules are that kind. `CLAUDE.md` loads
-each one with an `@` import:
+Some Steering has to be in every Session from the start. A rule with no `paths:` is that kind. `CLAUDE.md`
+loads each one with an `@` import:
 
 ```markdown
 @docs/skillworks/rules/comments.md
@@ -59,11 +59,73 @@ each one with an `@` import:
 
 So `comments.md`, `determinism.md`, `file-placement.md`, `testing.md` and `words.md` load into every
 Session, and into every step of the loop. Keep them short, because every Session pays for each line.
+A rule that only some files need can be a [Path rule](#path-rules) instead.
 
-The preflight checks that each rule in `docs/skillworks/rules/` still has its import. Without that check,
-one deleted line would turn a rule off without a word. A new rule you add to the folder needs a new
-import line in `CLAUDE.md`, or the preflight stops. The loop runs the same check, so it stops too,
-before any ticket runs.
+The preflight checks that each rule in `docs/skillworks/rules/` with no `paths:` still has its import.
+Without that check, one deleted line would turn a rule off without a word. A new rule with no `paths:`
+needs a new import line in `CLAUDE.md`, or the preflight stops. The loop runs the same check, so it stops
+too, before any ticket runs.
+
+## Path rules
+
+A Path rule names the files it is about, and loads when a Session touches one of them. A Session that
+never touches one does not pay for the rule's text. It works the same when the Steering sits in the repo
+and when it sits in the Sidecar.
+
+To make a rule in `docs/skillworks/rules/` a Path rule:
+
+1. Write `paths:` in the frontmatter, at the very top of the file. It takes a list, or one string with
+   commas between the globs:
+
+   ```markdown
+   ---
+   paths:
+     - "src/**/*.cs"
+     - "tests/**/*.cs"
+   ---
+
+   # The API
+   ```
+
+2. Delete the rule's import line from `CLAUDE.md`.
+
+The globs mean what they mean in a Claude Code rule with `paths:`, and they match from the top of the
+repo. Put quotes around each glob in a list, because YAML cannot read one that starts with `*` without
+them. `show-steering <step> --path <file>` says which Path rules match a file.
+
+Only a rule file directly in `docs/skillworks/rules/` can be a Path rule. One in a folder beneath it is
+not read.
+
+### What Claude sees
+
+- **At the start**, one line for each Path rule: its title, its file and its globs. One sentence tells
+  Claude to read a rule before it writes a file the rule names. Each subagent gets the same list.
+- **On a match**, the rule's text, beside the result of the tool. A match is a read, an edit or a write of
+  a file the globs name. It is also a shell command that only reads one such file, with `cat`, `head`,
+  `tail` or `Get-Content`. The text comes once for the Session and once for each subagent, however many
+  files match. After compaction it comes again on the next match.
+
+A shell command that changes a file, such as `sed -i`, does not bring a rule.
+
+### When to keep a rule always loaded
+
+Keep a rule with no `paths:` when Claude needs it before it makes a file. A Path rule can load after the
+first write, and then Claude has to correct the file. So a rule that says where a file goes, or how to
+name it, stays always loaded.
+
+### When a Path rule is wrong
+
+The preflight and the loop warn about a Path rule that is wrong, and carry on. The loop warns before its
+first ticket. The preflight's line starts with `warn`, and the loop's with `WARN`.
+
+| The warning says | What it means | What to do |
+|---|---|---|
+| `has both paths: and an import` | The import loads the rule at the start of every Session, so its `paths:` does nothing. | Delete the import line to make it a Path rule. Delete `paths:` to keep it always loaded. |
+| `matches no file that git tracks in the repo` | The globs name no file in the repo, so no file there loads the rule. Under Sidecar Steering too, the files are the repo's and not the Sidecar's. | Change its `paths:`. When the files do not exist yet, the warning goes away once git tracks one. |
+
+A rule whose frontmatter cannot be read counts as a rule with no `paths:`. So does one whose `paths:` is
+empty or names every file, such as `**`. With no import it stops the preflight and the loop, so a typing
+mistake never turns a rule off without a word. Mend the frontmatter, or add the import line.
 
 ## What loads on demand
 
@@ -117,8 +179,8 @@ and for a breach of a rule marked hard. A judgement call may be left, with the r
 review's report and in the ticket's Closing note.
 
 A check that should also shape the build goes in a rule in `docs/skillworks/rules/`, and not in a review
-file. A rule loads into every Session, so the build reads it too. A review file is read only by its
-review.
+file. A rule with no `paths:` loads into every Session, and a [Path rule](#path-rules) loads when the build
+touches a file it names, so the build reads it too. A review file is read only by its review.
 
 ## The Surfaces file
 
@@ -163,7 +225,7 @@ These files stay where a tool or a design places them.
 
 | File | What it does | What reads it | What your team can change |
 |---|---|---|---|
-| `CLAUDE.md` | Loads into every Session. Setup adds an `## Agent skills` block that points at the tracker docs and the domain docs, and imports each rule. | Claude Code, at the start of every Session. | Anything outside the block. Inside the block, your edits are kept: a rerun of setup merges them with the newer block. Keep one import for each rule. |
+| `CLAUDE.md` | Loads into every Session. Setup adds an `## Agent skills` block that points at the tracker docs and the domain docs, and imports each rule. | Claude Code, at the start of every Session. | Anything outside the block. Inside the block, your edits are kept: a rerun of setup merges them with the newer block. Keep one import for each rule with no `paths:`, and none for a [Path rule](#path-rules). |
 | `.claude/settings.json` | Holds the Plugin's Marketplace, the allowlist the loop needs to run with nobody watching, the read rule `Read(~/.claude/plugins/**)`, so a skill can read its own files, `"autoMemoryEnabled": false`, and the prompt cache keys `promptCacheTtl` and `subagentPromptCacheTtl`, each `"1h"`, so each ticket reads its prompt from a warm cache. Four keys turn off features Skillworks never uses: `autoCompactEnabled` and `idleCompaction` are `false`, and `disableWorkflows` and `disableClaudeAiConnectors` are `true`. `permissions.deny` lists the tools Skillworks never calls, such as the plan mode tools, so they cost no context. | Claude Code, for every Session in the repo. | The allowlist: add each tool your Suite runs, such as a build or a test runner. A Session with nobody watching cannot ask you, so a missing entry is a Denial. Auto-memory, off by default: set `autoMemoryEnabled` to `true` and memory files on each machine steer the loop, so it runs differently from one machine to the next. The cache keys: a value your team sets is kept. Auto-compaction, idle compaction, workflows and the claude.ai connectors, off by default: to get a feature back, set its key to the other value. The deny list: to get a tool back, delete its deny line. |
 | `CONTEXT.md`, or `CONTEXT-MAP.md` and one `CONTEXT.md` per context | Your glossary: the words your repo uses, and the words that lost under _Avoid_. | The grill writes it as words settle. The reviews and the drift check judge names by it. The Name check reads it beside the spec's commits, to find each name whose meaning moved and each concept two tickets named two ways. | All of it. It is your domain. |
 | The folder `adr-folder` names, `docs/adr/` by default | Your decisions, one file each, with the options you turned down. | The grill writes an ADR as a decision settles. The `architecture` review reads the ADRs that touch the change. | All of it. Write a new ADR to change a decision, rather than editing an old one. |

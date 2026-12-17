@@ -22,7 +22,7 @@ sys.path.insert(0, str(SCRIPTS))
 
 from runner import Ran, Subprocess
 from seed_steering import PLACES, SEEDS
-from steering.rule_imports import RULES_FOLDER
+from steering.rule_check import RULES_FOLDER
 from steering.target_branch import LOOP_FILE
 from suite import SUITE_FILE
 

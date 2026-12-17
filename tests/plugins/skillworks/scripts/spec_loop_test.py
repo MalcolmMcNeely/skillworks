@@ -573,6 +573,61 @@ def test_a_rule_with_no_import_stops_the_dry_run_naming_the_rule_and_the_line_to
             "Add this line to CLAUDE.md: @docs/skillworks/rules/words.md") in said(ran)
 
 
+def given_a_rule(loop, name, paths):
+    (loop.repo.work / "docs" / "skillworks" / "rules" / name).write_text(
+        "---\npaths: {}\n---\n\n# A rule\n".format(paths), encoding="utf-8", newline="\n")
+
+
+def rule_warnings(ran):
+    return [unstamped(line) for line in ran.out.splitlines() if "WARN  docs/skillworks/rules/" in line]
+
+
+def test_a_run_whose_rules_are_all_right_warns_of_none(loop):
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    given_a_rule(loop, "api.md", "base.txt")
+
+    ran = loop.run(SPEC, "--dry-run")
+
+    assert (ran.status, rule_warnings(ran)) == (0, []), said(ran)
+
+
+def test_a_rule_with_broken_frontmatter_and_no_import_stops_the_dry_run(loop):
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    given_a_rule(loop, "api.md", '"base.txt')
+
+    ran = loop.run(SPEC, "--dry-run")
+
+    assert ran.status == 1
+    assert "ABORT docs/skillworks/rules/api.md has no import in CLAUDE.md" in said(ran)
+
+
+def test_a_run_warns_of_each_wrong_path_rule_before_its_first_ticket_and_goes_on(loop):
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    given_sessions_that_report(loop)
+    given_a_rule(loop, "api.md", "src/**/*.cs")
+    given_a_rule(loop, "words.md", "base.txt")
+
+    ran = loop.run(SPEC)
+
+    assert rule_warnings(ran) == [
+        "WARN  docs/skillworks/rules/api.md matches no file that git tracks in the repo, so no file there loads it. "
+        "Change its paths:, which now says: src/**/*.cs",
+        "WARN  docs/skillworks/rules/words.md has both paths: and an import, so it loads at the start of every "
+        "session. Delete either its import line or its paths:.",
+    ], said(ran)
+    assert ran.out.index("words.md has both") < ran.out.index("#168")
+
+
+def test_a_machine_with_no_node_stops_the_run_before_any_ticket(loop, runner):
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    runner.refuse("list-rules.mjs", "node: not found")
+
+    ran = loop.run(SPEC, "--dry-run")
+
+    assert ran.status == 1
+    assert "ABORT node could not read the rules: node: not found" in said(ran)
+
+
 def test_a_missing_steering_file_stops_the_dry_run_naming_the_file_and_setup(loop):
     given_the_tracker_holds(loop, ONE_OPEN_TICKET)
     (loop.repo.work / "docs" / "skillworks" / "review-standards.md").unlink()

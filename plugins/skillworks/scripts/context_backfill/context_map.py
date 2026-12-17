@@ -4,7 +4,7 @@ import re
 from pathlib import PurePosixPath
 
 from steering.adr_folder import DOMAIN_FILE, adr_folder
-from steering.rule_imports import RULES_FOLDER
+from steering.rule_check import RULES_FOLDER
 from steering.steering_file import steering_root
 from steering.yaml_block import last_yaml_span
 from stop import refusal

@@ -639,7 +639,7 @@ def test_a_machine_with_no_node_is_told_that_the_rules_need_it(repo, home):
     status = show_steering.main(["gate"], runner, io.StringIO(), err, str(repo.work), home)
 
     assert (status, err.getvalue()) == (
-        1, "FAIL  node could not read the rules, so the Steering cannot be shown: node: not found\n")
+        1, "FAIL  node could not read the rules: node: not found\n")
 
 
 def always_files_shown(out, label):

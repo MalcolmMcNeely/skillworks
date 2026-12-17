@@ -71,7 +71,7 @@ from sidecar.sidecar_git import head_commit
 from steering.adr_folder import missing_adr_folder
 from steering.steering_file import LOOP_FILE, STEERING_FOLDER, sidecar_steering, steering_root
 from steering.readme_surface import readme_surface_of
-from steering.rule_imports import missing_import
+from steering.rule_check import check_rules
 from steering.target_branch import in_pr_mode, target_branch_for, tracker_for
 from step_times.step_times import kept
 from stop import MISUSED, REFUSED, Stop, is_a_number, misuse
@@ -300,6 +300,10 @@ def step_named(name):
 # Not `refusal`: that writes straight to stderr, and what the loop says goes to the log too.
 def stop(said):
     return Stop(REFUSED, said)
+
+
+def abort_from(refused):
+    return stop("ABORT " + refused.said.removeprefix("FAIL  ").rstrip())
 
 
 # The stop that came first is still why the loop ended, so a later one carries it along.
@@ -1194,10 +1198,15 @@ class Loop:
         self.pr_mode = in_pr_mode(self.root)
         if not self.runner.found("claude"):
             raise stop("ABORT claude is not on PATH")
-        missing = (missing_steering(self.root) or missing_import(self.root) or missing_adr_folder(self.root)
-                   or self.missing_rules_load())
+        missing = missing_steering(self.root)
         if missing:
             raise stop("ABORT " + missing)
+        rules = self.checked_rules()
+        missing = rules.missing or missing_adr_folder(self.root) or self.missing_rules_load()
+        if missing:
+            raise stop("ABORT " + missing)
+        for said in rules.warnings:
+            self.say("WARN  " + said)
         self.check_the_pin()
         reason = self.tracker.connect()
         if reason:
@@ -1211,6 +1220,12 @@ class Loop:
             raise stop("ABORT spec {} is {}. The loop needs it open.".format(self.spec_named(), state))
 
         self.read_spec_tickets()
+
+    def checked_rules(self):
+        try:
+            return check_rules(self.runner, self.root)
+        except Stop as stopped:
+            raise abort_from(stopped)
 
     # The loop's worktrees sit inside the main checkout, so its import and its approval serve every Session.
     def missing_rules_load(self):
@@ -1227,7 +1242,7 @@ class Loop:
             check_plugin_pin(self.runner, lambda: installed_plugins(self.runner, self.root), self.root, said,
                              sidecar_steering(self.root))
         except Stop as stopped:
-            raise stop("ABORT " + stopped.said.removeprefix("FAIL  ").rstrip())
+            raise abort_from(stopped)
         for line in said.getvalue().splitlines():
             self.say("PIN   " + line.removeprefix("ok    "))
 

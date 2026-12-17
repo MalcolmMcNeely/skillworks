@@ -63,8 +63,9 @@ Were you already under Sidecar Steering before setup wrote this import? Then run
 
 ## When the rules do not load
 
-Claude Code loads the team's rules, through the import in `CLAUDE.local.md`. The Plugin's SessionStart
-hook sends no rule. It [pulls the Steering repo](#when-a-session-pulls), says where the Sidecar is, and
+Claude Code loads each rule with no `paths:`, through the import in `CLAUDE.local.md`.
+[Path rules](../steering.md#path-rules) work from the Sidecar too, and the Plugin's hooks load them. The
+Plugin's SessionStart hook [pulls the Steering repo](#when-a-session-pulls), says where the Sidecar is, and
 warns when the rules cannot load. You and Claude both get the warning, and the Session still starts:
 
 | The warning says | What to do |

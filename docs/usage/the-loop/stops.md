@@ -168,9 +168,12 @@ branch, the commit and the ticket, with a tab between them. The list is a plain 
 Sidecar never commits it, so it has no history to read.
 
 **A rule with no import.** Before any ticket, and before a dry run prints its plan, the script checks
-that `CLAUDE.md` imports each rule in `docs/skillworks/rules/`. It reads both from the repo's top level.
-A rule with no import would not load into any step, so the loop stops. The `ABORT` line names the
-rule and the line to add. It is the same check, and the same words, as setup's preflight:
+that `CLAUDE.md` imports each rule in `docs/skillworks/rules/` that has no `paths:`. It reads both from the
+repo's top level, or from the Sidecar under [Sidecar Steering](sidecar-steering.md). Only a rule with no
+`paths:` stops the run when its import is missing, because it would not load into any step. A rule whose
+frontmatter cannot be read counts as one. A [Path rule](../steering.md#path-rules) needs no import, and one
+that is wrong brings a `WARN` line and stops nothing. The `ABORT` line names the rule and the line to add.
+It is the same check, and the same words, as setup's preflight:
 
 ```
 ABORT docs/skillworks/rules/words.md has no import in CLAUDE.md, so it does not load into a session. Add this line to CLAUDE.md: @docs/skillworks/rules/words.md

@@ -4,7 +4,7 @@ import json
 from claude_code.real_claude import the_real_claude, the_stand_in_answers
 from runner import Subprocess
 from steering import show_steering
-from steering.rule_imports import RULES_FOLDER
+from steering.rule_check import RULES_FOLDER
 
 CLAUDE_RULES = ".claude/rules"
 

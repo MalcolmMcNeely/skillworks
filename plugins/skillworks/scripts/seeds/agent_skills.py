@@ -11,7 +11,7 @@ from seeds import merge
 from seeds.answers import took_an_answer
 from seeds.outcome import ASKS, BASES, Outcome, report
 from steering.adr_folder import DOMAIN_FILE
-from steering.rule_imports import RULES_FOLDER
+from steering.rule_check import RULES_FOLDER
 from steering.steering_file import STEERING_FOLDER, sidecar_steering
 from steering.target_branch import LOOP_FILE
 from stop import Stop, misuse, refusal

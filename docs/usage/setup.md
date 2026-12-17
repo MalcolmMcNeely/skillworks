@@ -113,10 +113,10 @@ Setup runs these steps on the branch you are on.
    the folder `adr-folder` names, and imports each rule in `docs/skillworks/rules/`. The block is a Seed,
    so on a second run the script merges it with your edits, as it merges a Steering file.
 5. **Preflight.** `skillworks-preflight` checks the tools, the remote, the Target branch
-   `docs/skillworks/loop.json` names, and that `CLAUDE.md` imports each rule. With `github`, it checks the
-   `gh` login too, and then creates the `ready-for-agent` label on GitHub. With `files`, it needs no
-   `gh` and creates no label. If a check fails, setup stops there. The `CLAUDE.md` block from step 4
-   is safe to leave: fix the fault and run setup again. Setup runs it as `skillworks-preflight --setup`,
+   `docs/skillworks/loop.json` names, and that `CLAUDE.md` imports each rule with no `paths:`. A
+   [Path rule](steering.md#path-rules) needs no import. With `github`, it checks the `gh` login
+   too, and then creates the `ready-for-agent` label on GitHub. With `files`, it needs no `gh` and
+   creates no label. If a check fails, setup stops there. The `CLAUDE.md` block from step 4 is safe to leave: fix the fault and run setup again. Setup runs it as `skillworks-preflight --setup`,
    which skips the checks of the Plugin's pin, because step 6 writes the Marketplace and installs the
    Plugin. Under Sidecar Steering it also checks the import in `CLAUDE.local.md`. A missing import stops
    setup. An import you have not yet approved does not: setup names the approval as the step left.
