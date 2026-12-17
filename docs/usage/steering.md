@@ -37,6 +37,10 @@ rules. The paths on this page stay the same, measured from the Sidecar instead o
 
 With no `loop.json` in the Sidecar, every Steering file is read from the repo, as below.
 
+A team whose Steering sits in its repo keeps its own skills in the repo's `.claude/skills/`, which
+Claude Code already loads. Under Sidecar Steering they go in the
+[Team plugin](the-loop/sidecar-steering.md#the-team-plugin) instead.
+
 ## Every Steering file always exists
 
 Each step of the loop leans on its Steering file, so every file setup seeds always exists. To want

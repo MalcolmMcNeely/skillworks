@@ -176,7 +176,7 @@ def test_a_session_starts_with_the_list_of_the_path_rules_in_the_sidecar(started
 
 def test_a_path_rule_that_a_session_read_in_full_does_not_come_again_with_a_file_it_names(started_with_a_path_rule):
     rule = started_with_a_path_rule.sidecar / RULES_FOLDER / "source.md"
-    started_with_a_path_rule.api.reads.insert(0, rule.as_posix())
+    started_with_a_path_rule.api.reads_first(rule.as_posix())
 
     requests = started_with_a_path_rule.requests_in_the_main_checkout("--allowedTools", "Read")
 

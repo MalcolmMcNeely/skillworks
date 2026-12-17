@@ -40,6 +40,7 @@ team that does not use Skillworks. Answer yes. Setup then writes:
   file, `.git/info/exclude`, and never in `.gitignore`. So git never shows them.
 - A `.gitignore` in the Sidecar that ignores `.specs/` and `landed-commits.tsv`, so a push of the
   Sidecar sends only Steering. An older Sidecar gets it the next time setup runs.
+- [The Team plugin](#the-team-plugin), in `plugins/team/` in the Sidecar, for your team's own skills.
 
 The repo's tracked files never change. [Setup](../setup.md#sidecar-steering) says more.
 
@@ -214,6 +215,27 @@ Claude Code stops the hook at 300 seconds, so a limit of 240 or less always stop
 
 The hook and the run read the limit from the copy of `loop.json` on disk, before the pull. A new limit
 that a pull brings applies from the next Session or the next run.
+
+## The Team plugin
+
+The Team plugin holds your team's own skills for this repo. Setup makes it in the Sidecar, in
+`plugins/team/`, so the client repo never sees it. It is a plugin named `team`, listed in the
+Sidecar's Marketplace beside `skillworks`. It is Steering, so you commit it in the Sidecar and push it
+to the Steering repo with the rest.
+
+Setup makes it empty: a manifest, `.claude-plugin/plugin.json`, with no version, and a short README.
+To add a skill, add a folder to `plugins/team/skills/` with a `SKILL.md` in it. No command makes one.
+You type a Team skill as `/team:<name>`, so a skill in `plugins/team/skills/review-sql/` is
+`/team:review-sql`. Its name never clashes with a skill the client repo holds.
+
+Every loop Session loads the Team plugin through the Sidecar's `.claude/settings.json`, which turns on
+`team@<repo name>-skillworks` and allows `Skill(team:*)`. That rule lets a Team skill that asks for
+tools of its own, with `allowed-tools`, run in the loop with no denial.
+
+A monitor in the Team plugin starts only in a Session you start yourself, and never in the loop.
+
+A worktree you make by hand on Windows gets no Team plugin, as it gets no Plugin. The loop's own
+worktrees get both.
 
 ## It needs PR mode and the files Tracker
 

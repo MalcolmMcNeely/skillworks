@@ -9,6 +9,7 @@ from runner import Subprocess
 from seeds import merge, old_folder
 from seeds.answers import took_an_answer
 from seeds.outcome import ASKS, BASES, Outcome, report, write
+from seeds.team_plugin import seed_the_team_plugin
 from sidecar.landed import LIST
 from sidecar import sidecar_git
 from sidecar.local_import import LOCAL_INSTRUCTIONS_FILE, add_import, holds_import
@@ -291,7 +292,7 @@ def main(argv, runner, out, err):
             joined, took_the_teams = join_steering_repo(runner, sidecar, url) if url else (None, False)
             # A clone of the team's Steering takes only what belongs to this machine.
             steering = [] if took_the_teams else (seed(runner, sidecar, PR_MODE, choices, settled, sidecar_steering=True)
-                                          + ignore_in_the_sidecar(sidecar))
+                                          + ignore_in_the_sidecar(sidecar) + seed_the_team_plugin(sidecar))
             main_checkout = main_checkout_of(runner, top)
             # The exclude line comes first, so git never shows the import.
             outcomes = ([joined] if joined else []) + steering + exclude_files_of_this_machine(runner, top)

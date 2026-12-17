@@ -3,6 +3,7 @@
 import contextlib
 import json
 import threading
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MESSAGES = "/v1/messages"
@@ -25,14 +26,15 @@ class Said:
     delta = {"type": "text_delta", "text": block["text"]}
 
 
-class ReadsAFile:
+class CallsATool:
     ended = stopped_for("tool_use")
 
-    def __init__(self, path):
-        called = {"type": "tool_use", "id": "toolu_standin", "name": "Read"}
-        self.block = {**called, "input": {"file_path": path}}
+    def __init__(self, name, given):
+        # Each call has its own id, so a test can tell which call an answer belongs to.
+        called = {"type": "tool_use", "id": "toolu_standin_" + uuid.uuid4().hex, "name": name}
+        self.block = {**called, "input": given}
         self.opening = {**called, "input": {}}
-        self.delta = {"type": "input_json_delta", "partial_json": json.dumps(self.block["input"])}
+        self.delta = {"type": "input_json_delta", "partial_json": json.dumps(given)}
 
 
 def streamed(said):
@@ -54,9 +56,9 @@ class Answering(BaseHTTPRequestHandler):
             return
         request = json.loads(body)
         self.server.requests.append(request)
-        # A request that offers no tools is a side question, and it cannot read a file.
-        reads = self.server.reads if request.get("tools") else []
-        said = ReadsAFile(reads.pop(0)) if reads else Said
+        # A request that offers no tools is a side question, and it cannot call one.
+        calls = self.server.calls if request.get("tools") else []
+        said = CallsATool(*calls.pop(0)) if calls else Said
         if request.get("stream"):
             self.answer(200, "text/event-stream", "".join(
                 "event: {}\ndata: {}\n\n".format(event["type"], json.dumps(event)) for event in streamed(said)))
@@ -89,17 +91,23 @@ class ModelApi:
     def __init__(self, server):
         self.url = "http://127.0.0.1:{}".format(server.server_address[1])
         self.requests = server.requests
-        self.reads = server.reads
+        self.calls = server.calls
 
     def reads_next(self, path):
-        self.reads.append(path)
+        self.calls_next("Read", {"file_path": path})
+
+    def reads_first(self, path):
+        self.calls.insert(0, ("Read", {"file_path": path}))
+
+    def calls_next(self, tool, given):
+        self.calls.append((tool, given))
 
 
 @contextlib.contextmanager
 def model_api():
     with ThreadingHTTPServer(("127.0.0.1", 0), Answering) as server:
         server.requests = []
-        server.reads = []
+        server.calls = []
         serving = threading.Thread(target=server.serve_forever)
         serving.start()
         try:

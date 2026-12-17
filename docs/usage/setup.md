@@ -59,7 +59,7 @@ root, or in the Sidecar under Sidecar Steering. The name comes from your repo's 
 is the same on every machine. Claude Code keeps one source for each Marketplace name on a machine,
 so two repos with two names never take the Plugin from each other.
 
-The Marketplace is one file, `.claude-plugin/marketplace.json`. It lists one plugin, `skillworks`,
+The Marketplace is one file, `.claude-plugin/marketplace.json`. It lists `skillworks`,
 and pins it to one commit of Skillworks by its `sha`. The pin starts at the tip of the Skillworks
 main branch when setup runs. The settings name the Marketplace by a relative path: `./` in the
 shared `.claude/settings.json`, and under Sidecar Steering `../<repo>-skillworks` in
@@ -226,6 +226,13 @@ then writes:
 | The Sidecar's `.gitignore` | `.specs/` and `landed-commits.tsv`, so a push of the Sidecar sends only Steering. A Sidecar set up before this file existed gets it the next time setup runs. |
 
 The repo's tracked files never change: not `.gitignore`, not `CLAUDE.md`, not `.claude/settings.json`.
+
+Under Sidecar Steering, setup also makes the [Team plugin](the-loop/sidecar-steering.md#the-team-plugin),
+an empty plugin named `team` in `plugins/team/` in the Sidecar, for your team's own skills. It lists
+the Team plugin in the Sidecar's Marketplace, and turns it on for the loop in the Sidecar's
+`.claude/settings.json`, with `Skill(team:*)` in the allowlist. A Sidecar that already holds a Team
+plugin keeps it as it is. A team already under Sidecar Steering runs setup again before its next run,
+so its Sidecar gains the Team plugin.
 
 One step is left after setup: start `claude` in your main checkout and approve the external import.
 Claude Code asks once for each repo. Setup never approves it for you, and finishes without it.

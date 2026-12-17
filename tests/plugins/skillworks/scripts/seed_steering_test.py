@@ -2426,7 +2426,40 @@ def test_the_marketplace_seed_pins_the_plugin_folder_of_skillworks_by_a_sha_and_
     source = plugins[0]["source"]
 
     assert ([plugin["name"] for plugin in plugins], source["source"], source["path"], "sha" in source,
-            "ref" in source) == (["skillworks"], "git-subdir", "plugins/skillworks", True, False)
+            "ref" in source) == (["skillworks", "team"], "git-subdir", "plugins/skillworks", True, False)
+
+
+def test_the_marketplace_seed_lists_the_team_plugin_by_a_relative_source_in_the_sidecar():
+    team = marketplace_seed()["plugins"][1]
+
+    assert (team["name"], team["source"]) == ("team", "./plugins/team")
+
+
+def test_setup_says_the_seed_writes_the_team_plugin_under_sidecar_steering_alone():
+    step = " ".join(setup_section("### 1. Seed the Steering").split())
+
+    assert ("Under Sidecar Steering it also writes the Team plugin, an empty plugin named `team`, to "
+            "`plugins/team/` in the Sidecar: a manifest with no version, and a short README that says what each "
+            "folder holds. It writes no example skill. A Sidecar that already holds `plugins/team/` keeps it as "
+            "it is. When the Sidecar's Marketplace is there and does not list `team`, it adds the `team` entry "
+            "and changes no other entry. Without Sidecar Steering it writes no Team plugin.") in step
+
+
+def test_setup_lists_the_team_plugin_in_the_sidecars_marketplace_and_leaves_it_out_without_sidecar_steering():
+    step = " ".join(setup_section("### 6. Write the settings").split())
+
+    assert ("Under Sidecar Steering, the Marketplace lists the Team plugin, `team`, beside `skillworks`, with "
+            "the relative source `./plugins/team`, as the Seed has it. Without Sidecar Steering, leave the "
+            "`team` entry out.") in step
+
+
+def test_setup_turns_the_team_plugin_on_and_allows_its_skills_in_the_sidecars_settings():
+    step = " ".join(setup_section("### 6. Write the settings").split())
+
+    assert ("Under Sidecar Steering, the Sidecar's `.claude/settings.json` also turns on "
+            "`team@<repo name>-skillworks` beside the Plugin, and adds `Skill(team:*)` to `permissions.allow`. "
+            "A loop Session gets the Team plugin through these settings, and `Skill(team:*)` lets a Team skill "
+            "that asks for tools of its own run there with no denial.") in step
 
 
 def test_the_marketplace_seed_names_the_skillworks_git_url():
@@ -2798,6 +2831,37 @@ def test_setup_under_sidecar_steering_writes_the_settings_to_the_sidecar_and_the
 USER_DOCS = ROOT / "docs" / "usage"
 
 
+def team_plugin_part():
+    page = " ".join((USER_DOCS / "the-loop" / "sidecar-steering.md").read_text(encoding="utf-8").split())
+    return page.split("## The Team plugin", 1)[1].split(" ## ", 1)[0]
+
+
+@pytest.mark.parametrize("said", [
+    "Setup makes it in the Sidecar, in `plugins/team/`",
+    "To add a skill, add a folder to `plugins/team/skills/` with a `SKILL.md` in it",
+    "You type a Team skill as `/team:<name>`",
+    "A monitor in the Team plugin starts only in a Session you start yourself, and never in the loop.",
+    "A worktree you make by hand on Windows gets no Team plugin, as it gets no Plugin.",
+])
+def test_the_sidecar_steering_page_says_where_the_team_plugin_sits_and_how_to_use_it(said):
+    assert said in team_plugin_part()
+
+
+def test_the_setup_page_says_setup_makes_the_team_plugin_and_a_team_already_under_sidecar_steering_runs_it_again():
+    part = setup_page_part("## Sidecar Steering")
+
+    assert ("Under Sidecar Steering, setup also makes the [Team plugin]" in part,
+            "turns it on for the loop" in part,
+            "A team already under Sidecar Steering runs setup again before its next run" in part) == (
+        True, True, True)
+
+
+def test_the_steering_page_says_a_team_with_steering_in_its_repo_keeps_its_skills_in_claude_skills():
+    page = " ".join((USER_DOCS / "steering.md").read_text(encoding="utf-8").split())
+
+    assert "A team whose Steering sits in its repo keeps its own skills in the repo's `.claude/skills/`" in page
+
+
 def test_the_export_page_is_gone():
     assert not (USER_DOCS / "the-loop" / "export.md").exists()
 
@@ -2811,6 +2875,7 @@ SIDECAR_STEERING_PAGE = USER_DOCS / "the-loop" / "sidecar-steering.md"
     "## Commits carry no trailer",
     "## The loop stops when the branch is rewritten under it",
     "## Move from a Steering branch by hand",
+    "## The Team plugin",
 ])
 def test_the_sidecar_steering_page_holds_each_part_the_user_needs(heading):
     assert heading in SIDECAR_STEERING_PAGE.read_text(encoding="utf-8").splitlines()
