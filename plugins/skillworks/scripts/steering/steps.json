@@ -106,7 +106,8 @@
       "stage": "the spec loop",
       "description": "Runs every check in the Suite file, with no Session.",
       "on-demand": [
-        "docs/skillworks/suite.json"
+        "docs/skillworks/suite.json",
+        "docs/skillworks/loop.json"
       ]
     },
     {

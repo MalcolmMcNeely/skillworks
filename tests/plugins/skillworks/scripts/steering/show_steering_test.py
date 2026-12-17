@@ -171,6 +171,7 @@ def test_a_missing_file_is_marked_missing_and_the_rest_still_shows(repo, home):
         "  always     [repo]     CLAUDE.md\n"
         "  always     [repo]     docs/gone.md  missing\n"
         "  on demand  [repo]     docs/skillworks/suite.json\n"
+        "  on demand  [repo]     docs/skillworks/loop.json  missing\n"
         "\n"
         "==> [repo] CLAUDE.md <==\n"
         "# Rules\n"

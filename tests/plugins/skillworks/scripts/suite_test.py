@@ -4,6 +4,7 @@
 import io
 import json
 import re
+import sys
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
@@ -13,6 +14,8 @@ import pytest
 import suite
 from dotnet import check_maker
 from conftest import ABSENT, ROOT, Ran, check, git, sidecar_steering, write_suite
+from runner import Subprocess
+from steering.target_branch import LOOP_FILE
 from suite import SUITE_FILE, Suite
 
 
@@ -2129,6 +2132,137 @@ def test_an_image_that_is_not_a_file_in_the_repo_makes_the_suite_file_unreadable
         assert not outcome.ready, image
         assert SUITE_FILE in outcome.said, image
     assert run_by(runner) == []
+
+
+# --- Build helpers -----------------------------------------------------------------
+
+CLOSING = {"MSBUILDDISABLENODEREUSE": "1", "UseSharedCompilation": "false"}
+
+
+def given_a_loop_file_reading(top, text):
+    path = Path(top) / LOOP_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8", newline="\n")
+
+
+def given_build_helpers(top, answer):
+    given_a_loop_file_reading(top, json.dumps({"tracker": "github", "target-branch": "pr",
+                                               "build-helpers": answer}))
+
+
+# A name handed as None is kept, because that takes the developer's own value away.
+def handed_by(runner):
+    return {" ".join(call.args): {name: value for name, value in (call.env or {}).items()
+                                  if name in CLOSING}
+            for call in made_by(runner)}
+
+
+def given_every_kind_of_host_command(tree, runner):
+    write_suite(tree, maker(), check("prove", "all", ready=["ping"], rerun=["prove", "failed"],
+                                     prebuild="build"),
+                prebuilds=BUILD, baseline={"command": ["compile", "baseline"]}, runs=2)
+    given_every_program_passes(runner)
+    given_a_maker_printing(runner, check("lint"))
+    runner.reply("prove all", "red\n", status=1)
+
+
+EVERY_KIND = ["make-checks", "ping", "compile all", "lint", "prove all", "prove failed",
+              "compile baseline"]
+
+
+@pytest.mark.parametrize("answer, handed", [("close", CLOSING), ("keep", {})])
+def test_every_command_on_the_host_is_handed_what_the_team_s_build_helpers_answer_asks_for(
+        tmp_path, runner, answer, handed):
+    given_build_helpers(tmp_path, answer)
+    given_every_kind_of_host_command(tmp_path, runner)
+    suite = Suite(runner, tmp_path)
+
+    suite.run()
+    suite.run_check(suite.baseline())
+
+    assert handed_by(runner) == {command: handed for command in EVERY_KIND}
+
+
+@pytest.mark.parametrize("text", [
+    None,
+    '{"tracker": "github", "target-branch": "main"}',
+    '{"build-helpers": "open"}',
+    '{"build-helpers": true}',
+    '{"build-helpers": ["keep"]}',
+    '{"build-helpers": "keep"',
+    '["keep"]',
+], ids=["no file", "no key", "unknown word", "not a word", "a list", "torn", "no object"])
+def test_a_loop_file_that_does_not_say_keep_closes_the_build_helpers(tmp_path, runner, text):
+    if text is not None:
+        given_a_loop_file_reading(tmp_path, text)
+    write_suite(tmp_path, check("prove"))
+    given_every_program_passes(runner)
+
+    Suite(runner, tmp_path).run()
+
+    assert handed_by(runner) == {"prove": CLOSING}
+
+
+SAYS_BUILD_HELPERS = (
+    "import os; print(os.environ.get('MSBUILDDISABLENODEREUSE'), os.environ.get('UseSharedCompilation'))")
+
+
+@pytest.mark.parametrize("answer, said", [("close", "1 false\n"), ("keep", "0 true\n")])
+def test_the_team_s_close_wins_over_the_developer_s_own_value_and_its_keep_leaves_it(
+        tmp_path, monkeypatch, answer, said):
+    monkeypatch.setenv("MSBUILDDISABLENODEREUSE", "0")
+    monkeypatch.setenv("UseSharedCompilation", "true")
+    given_build_helpers(tmp_path, answer)
+    write_suite(tmp_path, check(sys.executable, "-c", SAYS_BUILD_HELPERS))
+
+    assert Suite(Subprocess(), tmp_path).run().said == said
+
+
+def test_under_sidecar_steering_the_sidecar_s_build_helpers_answer_is_obeyed(
+        repo, runner, monkeypatch):
+    sidecar = sidecar_steering(repo)
+    given_build_helpers(sidecar, "keep")
+    write_suite(sidecar, check("prove"))
+    given_every_program_passes(runner)
+    monkeypatch.chdir(repo.work)
+
+    suite_command(runner)
+
+    assert handed_by(runner) == {"prove": {}}
+
+
+def test_a_check_with_an_image_is_handed_nothing_about_build_helpers(repo, runner):
+    given_build_helpers(repo.work, "close")
+    given_a_suite_in_an_image(repo.work, "prove")
+    docker = FakeDocker(runner)
+
+    outcome = Suite(runner, repo.work).run()
+
+    assert (outcome.passed, "start" in docker.verbs(),
+            [call.args for call in made_by(runner) if call.env]) == (True, True, [])
+
+
+def test_a_trial_is_handed_nothing_about_build_helpers(repo, runner, monkeypatch):
+    given_build_helpers(repo.work, "close")
+    given_a_suite_in_an_image(repo.work, "prove")
+    FakeDocker(runner)
+    monkeypatch.chdir(repo.work)
+
+    ran = suite_command(runner, "--image", DOCKERFILE, "--", "prove")
+
+    assert (ran.status, [call.args for call in made_by(runner) if call.env]) == (0, []), ran.err
+
+
+def test_a_change_of_the_developer_s_build_helper_variables_keeps_every_proof(repo, runner, monkeypatch):
+    given_build_helpers(repo.work, "close")
+    write_suite(repo.work, check("prove"))
+    given_every_program_passes(runner)
+    Suite(runner, repo.work).run()
+    monkeypatch.setenv("UseSharedCompilation", "true")
+
+    Suite(runner, repo.work).run()
+
+    assert runner.started("prove") == [["prove"]]
 
 
 # --- an old Steering branch on origin ------------------------------------------

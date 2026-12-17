@@ -33,6 +33,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import NamedTuple
 
+from dotnet.build_helpers import build_helper_changes
 from output.streams import speaking_any_character
 from runner import Ran, Subprocess
 from steering.steering_file import STEERING_FOLDER, steering_root
@@ -350,6 +351,11 @@ class Suite:
         self.base = base
         self.kept_reds = kept_reds
         self.steering = steering_root(self.tree)
+        self.host_changes = build_helper_changes(self.tree)
+
+    # A command in an image does not come here, because its container takes its Build helpers with it.
+    def run_on_host(self, command, folder):
+        return self.runner.run(command, folder.as_posix(), env=self.host_changes)
 
     def steering_holds(self, path):
         return (self.steering / path).is_file()
@@ -429,7 +435,7 @@ class Suite:
     def made_by(self, entry):
         command = maker_command_of(entry)
         folder = self.tree / folder_of(entry)
-        ran = self.runner.run(command, folder.as_posix())
+        ran = self.run_on_host(command, folder)
         if ran.status != 0:
             return [failed_maker(command, folder, ran, "it went red")]
         try:
@@ -559,7 +565,7 @@ class Suite:
             ready = check.ready
             if ready is None or (ready.unless and (self.tree / ready.unless).exists()):
                 continue
-            asked = self.runner.run(ready.command, check.folder.as_posix())
+            asked = self.run_on_host(ready.command, check.folder)
             if asked.status != 0:
                 return "{}\n{} said:\n{}".format(
                     ready.message.rstrip("\n"), " ".join(ready.command), asked.out + asked.err)
@@ -633,7 +639,7 @@ class Suite:
         for check in running:
             prebuild = check.prebuild
             if prebuild is not None and prebuild.name not in built:
-                built[prebuild.name] = self.runner.run(prebuild.command, prebuild.folder.as_posix())
+                built[prebuild.name] = self.run_on_host(prebuild.command, prebuild.folder)
 
     # A red check lets the others finish, so the one fix circuit reads every failure, not the first.
     # A Proof is a real pass on the same inputs, so a Suite whose every check is proved passes.
@@ -672,7 +678,7 @@ class Suite:
         with check.cap or nullcontext():
             if check.image is None:
                 command = check.rerun if red_before and check.rerun else check.command
-                return self.runner.run(command, check.folder.as_posix())
+                return self.run_on_host(command, check.folder)
             return self.run_in_image(check)
 
     def run_in_image(self, check):

@@ -35,6 +35,16 @@ def test_on_windows_a_command_with_no_extension_on_path_starts_through_bash(on_p
     assert (ran.status, ran.out) == (0, "started through bash\n")
 
 
+def test_on_windows_a_change_replaces_a_variable_held_under_another_letter_case(
+        on_path, tmp_path, monkeypatch):
+    (on_path / COMMAND).write_bytes(b"env | grep -i '^made_variable='\n")
+    monkeypatch.setenv("MADE_VARIABLE", "the developer's")
+
+    ran = Subprocess(windows=True).run([COMMAND], tmp_path, env={"Made_Variable": "the team's"})
+
+    assert ran.out == "Made_Variable=the team's\n"
+
+
 @pytest.mark.parametrize("windows", [True, False], ids=["windows", "elsewhere"])
 def test_a_command_on_path_nowhere_is_not_found(on_path, tmp_path, windows):
     ran = Subprocess(windows=windows).run([COMMAND], tmp_path)

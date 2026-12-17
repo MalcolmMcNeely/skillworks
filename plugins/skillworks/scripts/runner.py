@@ -197,8 +197,14 @@ class Subprocess:
             return None
         changed = dict(os.environ)
         for name, value in env.items():
-            if value is None:
-                changed.pop(name, None)
-            else:
+            for held in self.spellings(name, changed):
+                del changed[held]
+            if value is not None:
                 changed[name] = value
         return changed
+
+    # Python lists Windows names in capitals, and a program handed two spellings may read the old value.
+    def spellings(self, name, held):
+        if not self.windows:
+            return [name] if name in held else []
+        return [each for each in held if each.upper() == name.upper()]
