@@ -242,6 +242,37 @@ A repo that still turns on `skillworks@skillworks`, and has no Marketplace of it
 way, and the line says to run `/skillworks:skillworks-setup` again to move it over. The Skillworks
 repo turns on `skillworks@skillworks-local`, so neither check runs there.
 
+The pin check finds `skillworks` in the Marketplace by its name. The [Team plugin](sidecar-steering.md#the-team-plugin)
+beside it, listed first or second, changes nothing in the check.
+
+**No Team plugin in the Sidecar.** Under [Sidecar Steering](sidecar-steering.md), before any ticket,
+and before a dry run prints its plan, the script checks that the Sidecar holds the
+[Team plugin](sidecar-steering.md#the-team-plugin) in `plugins/team/`. Without it, no step would get
+your team's skills, so the loop stops. Every team under Sidecar Steering meets this stop once, after the
+update that brings the Team plugin. The fix is to run `/skillworks:skillworks-setup` again, which makes
+it:
+
+```
+ABORT the Sidecar holds no Team plugin at C:/code/shop-skillworks/plugins/team/, so no Session of the run would have the team's skills. Run /skillworks:skillworks-setup again to make it.
+```
+
+**A Team plugin not installed on this machine.** Next, the script reads the plugins Claude Code has
+installed for the checkout you cloned, from the same `claude plugin list --json` the pin check reads.
+A Team plugin that is not installed there stops the loop. The fix is the one command the line prints,
+with local scope:
+
+```
+ABORT team@shop-skillworks is not installed on this machine, so no Session of the run would have the team's skills. Run: claude plugin install team@shop-skillworks --scope local
+```
+
+`skillworks-preflight` stops the same way for both, with `FAIL` in place of `ABORT`. Setup's own
+preflight checks neither, because setup makes the Team plugin and installs it after its preflight. With
+Steering in the repo, no check looks for a Team plugin.
+
+A Session you start yourself does not stop on either fault. It starts, and it warns you with the same
+fix. The warning says to start a new Session after the install, because a Session loads its plugins
+when it starts.
+
 **An old `"target-branch": "spec"`.** PR mode was called spec mode, and its value was `"spec"`.
 Before any ticket, and before a dry run prints its plan, the script reads `target-branch`, and it
 refuses `"spec"`. It never reads it as `"pr"`. The fix is one edit: write `"target-branch": "pr"` in

@@ -8,7 +8,8 @@ import shutil
 import pytest
 import seed_steering
 
-from conftest import Ran, Repo, git, given_the_sidecars_rules_load, launch, run, write_approval
+from conftest import (Ran, Repo, git, given_the_sidecars_rules_load, given_the_team_plugin, launch, run,
+                      team_install, write_approval)
 from preflight import main
 from seeds import agent_skills
 
@@ -941,6 +942,8 @@ def sidecar_steering(work, branch, tracker):
     (held / "loop.json").write_text(json.dumps({"tracker": tracker, "target-branch": branch}) + "\n",
                                     encoding="utf-8", newline="\n")
     given_the_sidecars_rules_load(work.repo, work.config)
+    given_the_team_plugin(work.root / "work-skillworks")
+    work.plugins.append(team_install(work.root / "work-skillworks", work.repo))
 
 
 def test_under_sidecar_steering_a_target_branch_that_is_not_pr_fails_and_says_why(work):
@@ -1472,6 +1475,100 @@ def test_a_repo_with_no_marketplace_and_no_old_layout_is_not_held_to_a_pin(work)
 
     assert ran.status == 0, said(ran)
     assert "Marketplace" not in said(ran)
+
+
+TEAM_ENTRY = {"name": "team", "source": "./plugins/team"}
+
+
+@pytest.mark.parametrize("team_first", [True, False], ids=["team listed first", "team listed second"])
+def test_a_marketplace_listing_team_beside_skillworks_passes_the_pin_check(work, team_first):
+    marketplace(work.repo, PINNED)
+    path = work.repo / ".claude-plugin" / "marketplace.json"
+    held = json.loads(path.read_text(encoding="utf-8"))
+    held["plugins"] = [TEAM_ENTRY] + held["plugins"] if team_first else held["plugins"] + [TEAM_ENTRY]
+    path.write_text(json.dumps(held), encoding="utf-8", newline="\n")
+    turned_on(work, "skillworks@" + OWN)
+    installed(work, PINNED)
+
+    ran = preflight(work)
+
+    assert ran.status == 0, said(ran)
+    assert "ok    skillworks@work-skillworks at 111111111111, the commit its Marketplace pins" in ran.out
+
+
+def team_plugin_folder(work):
+    return work.root / "work-skillworks" / "plugins" / "team"
+
+
+def test_under_sidecar_steering_a_sidecar_with_no_team_plugin_fails_and_says_to_run_setup_again(work):
+    under_sidecar_steering(work)
+    shutil.rmtree(team_plugin_folder(work))
+
+    ran = preflight(work)
+
+    assert (ran.status, ran.err) == (1, (
+        "FAIL  the Sidecar holds no Team plugin at {}/, so no Session of the run would have the team's skills. "
+        "Run /skillworks:skillworks-setup again to make it.\n".format(team_plugin_folder(work).as_posix()))), said(ran)
+
+
+def test_under_sidecar_steering_a_team_plugin_not_installed_fails_with_the_local_install_command(work):
+    under_sidecar_steering(work)
+    work.plugins = [entry for entry in work.plugins if not entry["id"].startswith("team@")]
+
+    ran = preflight(work)
+
+    assert (ran.status, ran.err) == (1, (
+        "FAIL  team@work-skillworks is not installed on this machine, so no Session of the run would have the "
+        "team's skills. Run: claude plugin install team@work-skillworks --scope local\n")), said(ran)
+
+
+def test_under_sidecar_steering_a_plugin_list_that_cannot_be_read_fails_and_says_where_to_look(work):
+    under_sidecar_steering(work)
+    work.runner.reply("plugin list --json", "not json")
+
+    ran = preflight(work)
+
+    assert (ran.status, ran.err) == (1, (
+        "FAIL  could not read whether team@work-skillworks is installed, because claude plugin list --json gave "
+        "nothing the preflight could read. Run claude plugin list --json in {} and fix the fault it shows.\n".format(
+            work.repo.as_posix()))), said(ran)
+
+
+def test_under_sidecar_steering_the_team_plugin_is_named_for_the_sidecars_marketplace(work):
+    under_sidecar_steering(work)
+    sidecar = work.root / "work-skillworks"
+    marketplace(sidecar, PINNED, name="shop-skillworks")
+    work.plugins = [entry for entry in work.plugins if not entry["id"].startswith("team@")]
+    installed(work, PINNED, scope="local", name="shop-skillworks")
+
+    ran = preflight(work)
+
+    assert "Run: claude plugin install team@shop-skillworks --scope local" in ran.err, said(ran)
+
+
+def test_under_sidecar_steering_a_team_plugin_there_and_installed_passes(work):
+    under_sidecar_steering(work)
+
+    ran = preflight(work)
+
+    assert (ran.status, "ok    team@work-skillworks installed, from {}/".format(
+        team_plugin_folder(work).as_posix()) in ran.out) == (0, True), said(ran)
+
+
+def test_setups_own_preflight_is_not_stopped_by_a_team_plugin_it_has_still_to_write(work):
+    under_sidecar_steering(work)
+    shutil.rmtree(team_plugin_folder(work))
+    work.plugins = [entry for entry in work.plugins if not entry["id"].startswith("team@")]
+
+    ran = preflight(work, "--setup")
+
+    assert ran.status == 0, said(ran)
+
+
+def test_steering_in_the_repo_is_never_stopped_for_a_team_plugin(work):
+    ran = preflight(work)
+
+    assert (ran.status, "Team plugin" in said(ran), "team@" in said(ran)) == (0, False, False), said(ran)
 
 
 def test_the_preflight_command_fails_with_the_install_link_when_uv_is_missing(tmp_path):

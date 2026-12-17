@@ -11,8 +11,8 @@ import pytest
 import land_ticket
 import spec_loop
 from clock.held_clock import HeldClock
-from conftest import (Ran, RecordingRunner, Repo, git, given_the_sidecars_rules_load, project_suite, write_steering,
-                      write_suite)
+from conftest import (Ran, RecordingRunner, Repo, git, given_the_sidecars_rules_load, given_the_team_plugin_installed,
+                      project_suite, write_steering, write_suite)
 from runner import Subprocess
 from sidecar.landed import LIST, Landed
 from sidecar.locator import sidecar_of
@@ -107,6 +107,7 @@ def steered(tmp_path, monkeypatch):
     write_loop(held.sidecar)
     write_steering(held.sidecar)
     given_the_sidecars_rules_load(repo.work, tmp_path / "claude")
+    given_the_team_plugin_installed(held.sidecar, repo.work, held.runner)
     return held
 
 
@@ -397,7 +398,7 @@ def given_sidecar_settings(steered):
 
 
 def sessions_started(steered):
-    return [call for call in steered.runner.made if call.args[0] == "claude"]
+    return [call for call in steered.runner.made if call.args[0] == "claude" and call.args[1:2] != ["plugin"]]
 
 
 def given_after(call, flag):

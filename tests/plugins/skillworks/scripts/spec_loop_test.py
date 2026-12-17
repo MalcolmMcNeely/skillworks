@@ -6,6 +6,7 @@ import io
 import json
 import os
 import re
+import shutil
 import socket
 import sys
 import threading
@@ -20,8 +21,8 @@ import spec_loop
 import ticket_worktree
 from clock.held_clock import HeldClock
 from conftest import (CLOSING, ROOT, SAYS_BUILD_HELPERS, SCRIPTS, Ran, RecordingRunner, Repo, check, git,
-                      given_the_sidecars_rules_load, launch, no_wait, project_suite, write_approval, write_loop,
-                      write_steering, write_suite)
+                      given_the_sidecars_rules_load, given_the_team_plugin, given_the_team_plugin_installed, launch,
+                      no_wait, project_suite, write_approval, write_loop, write_steering, write_suite)
 from output.streams import speaking_any_character
 from runner import Subprocess
 from session.start import read_rule
@@ -4524,7 +4525,7 @@ def given_a_run_that_starts_every_kind_of_session(loop):
 def build_helpers_handed(runner):
     return [(call.stdin.split()[0] if call.stdin.startswith("/") else "a Nudge",
              {name: value for name, value in (call.env or {}).items() if name in CLOSING})
-            for call in runner.made if call.args[0] == "claude"]
+            for call in runner.made if call.args[0] == "claude" and call.args[1:2] != ["plugin"]]
 
 
 EVERY_KIND_OF_SESSION = {
@@ -8484,6 +8485,7 @@ class SteeringRepo:
             path.write_text(json.dumps(held), encoding="utf-8", newline="\n")
         write_steering(self.sidecar)
         given_the_sidecars_rules_load(self.repo.work, self.repo.root / "claude")
+        given_the_team_plugin_installed(self.sidecar, self.repo.work, loop.runner)
         git(self.sidecar, "add", "-A")
         git(self.sidecar, "commit", "--quiet", "-m", "The team's Steering")
         git(self.sidecar, "push", "--quiet", "origin", "main")
@@ -8607,14 +8609,61 @@ def test_a_run_whose_steering_repo_never_answers_warns_once_the_pull_runs_past_i
 
 
 # The folder above the Sidecar is a git repo, so a git command run in a plain Sidecar would read it.
-def given_a_plain_sidecar_below_a_git_repo(loop):
+def given_a_plain_sidecar_below_a_git_repo(loop, team_installed=True):
     sidecar = loop.repo.work.with_name(loop.repo.work.name + "-skillworks")
     (loop.repo.work / "docs" / "skillworks" / "loop.json").unlink()
     write_loop(sidecar, loop.repo.target)
     write_steering(sidecar)
     given_the_sidecars_rules_load(loop.repo.work, loop.repo.root / "claude")
+    if team_installed:
+        given_the_team_plugin_installed(sidecar, loop.repo.work, loop.runner)
+    else:
+        given_the_team_plugin(sidecar)
+        loop.runner.reply("claude plugin list --json", "[]")
     git(loop.repo.root, "init", "--quiet", "--initial-branch=main")
     return sidecar
+
+
+@pytest.mark.parametrize("flags", [(), ("--dry-run",)])
+def test_a_run_whose_sidecar_holds_no_team_plugin_stops_before_any_ticket_and_says_to_run_setup(loop, flags):
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    sidecar = given_a_plain_sidecar_below_a_git_repo(loop)
+    shutil.rmtree(sidecar / "plugins" / "team")
+
+    ran = loop.run(SPEC, *flags)
+
+    assert (ran.status, "START" in ran.out, "DRY" in ran.out) == (1, False, False), said(ran)
+    assert ("ABORT the Sidecar holds no Team plugin at {}/plugins/team/, so no Session of the run would have the "
+            "team's skills. Run /skillworks:skillworks-setup again to make it.".format(sidecar.as_posix())) in said(ran)
+
+
+@pytest.mark.parametrize("flags", [(), ("--dry-run",)])
+def test_a_run_whose_team_plugin_is_not_installed_stops_before_any_ticket_with_the_local_install_command(loop, flags):
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    given_a_plain_sidecar_below_a_git_repo(loop, team_installed=False)
+
+    ran = loop.run(SPEC, *flags)
+
+    assert (ran.status, "START" in ran.out, "DRY" in ran.out) == (1, False, False), said(ran)
+    assert ("ABORT team@work-skillworks is not installed on this machine, so no Session of the run would have the "
+            "team's skills. Run: claude plugin install team@work-skillworks --scope local") in said(ran)
+
+
+def test_a_run_whose_team_plugin_is_there_and_installed_goes_on_to_its_plan(loop):
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    given_a_plain_sidecar_below_a_git_repo(loop)
+
+    ran = loop.run(SPEC, "--dry-run")
+
+    assert (ran.status, "DRY" in ran.out) == (0, True), said(ran)
+
+
+def test_a_run_with_steering_in_the_repo_never_asks_for_a_team_plugin(loop):
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+
+    ran = loop.run(SPEC, "--dry-run")
+
+    assert (ran.status, "Team plugin" in said(ran), "team@" in said(ran)) == (0, False, False), said(ran)
 
 
 @pytest.mark.parametrize("flags", [(), ("--dry-run",)])

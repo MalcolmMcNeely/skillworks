@@ -46,7 +46,20 @@ async function sidecarSteering() {
   await inSidecar("docs/skillworks/loop.json", JSON.stringify({ tracker: "files", "target-branch": "pr" }));
   await inSidecar("CLAUDE.md", "# The team's rules\n\n@docs/skillworks/rules/words.md\n");
   await inSidecar("docs/skillworks/rules/words.md", "# Words\n\nNo source file uses a word that lost.\n");
+  await inSidecar(TEAM_MANIFEST, TEAM_MANIFEST_TEXT);
   await rulesLoad();
+  await teamPluginInstalled();
+}
+
+const TEAM_MANIFEST = "plugins/team/.claude-plugin/plugin.json";
+
+const TEAM_MANIFEST_TEXT = '{"name": "team"}\n';
+
+// As Claude Code records the install setup makes, with local scope, for the main checkout.
+async function teamPluginInstalled(entries = { "team@work-skillworks": [{ scope: "local", projectPath: work }] },
+  folder = config) {
+  await mkdir(join(folder, "plugins"), { recursive: true });
+  await writeFile(join(folder, "plugins", "installed_plugins.json"), JSON.stringify({ version: 2, plugins: entries }));
 }
 
 function shown(path) {
@@ -182,6 +195,75 @@ for (const [name, held] of [
   });
 }
 
+test("a Session whose Sidecar holds no Team plugin is warned to run setup again, and still starts", async () => {
+  // Arrange
+  await sidecarSteering();
+  await rm(join(sidecar, "plugins", "team"), { recursive: true });
+
+  // Act
+  const warned = await warnedOf(work);
+
+  // Assert
+  assert.deepEqual(warned, toBoth(`WARNING: the Sidecar holds no Team plugin at ${shown(sidecar)}/plugins/team/, so ` +
+    "this Session has none of the team's skills. Run /skillworks:skillworks-setup again to make it."));
+});
+
+const NOT_INSTALLED = toBoth("WARNING: team@work-skillworks is not installed on this machine, so this Session has " +
+  "none of the team's skills. Run: claude plugin install team@work-skillworks --scope local, then start a new Session.");
+
+for (const [name, entries] of [
+  ["has no install of the Team plugin", () => ({})],
+  ["has the Team plugin installed for another checkout alone", () => ({
+    "team@work-skillworks": [{ scope: "local", projectPath: join(temp, "elsewhere") }] })],
+]) {
+  test(`a Session on a machine that ${name} is warned with the install command, and still starts`, async () => {
+    // Arrange
+    await sidecarSteering();
+    await teamPluginInstalled(entries());
+
+    // Act
+    const warned = await warnedOf(work);
+
+    // Assert
+    assert.deepEqual(warned, NOT_INSTALLED);
+  });
+}
+
+test("a Session on a machine with no record of installed plugins is warned with the install command", async () => {
+  // Arrange
+  await sidecarSteering();
+  await rm(join(config, "plugins"), { recursive: true });
+
+  // Act
+  const warned = await warnedOf(work);
+
+  // Assert
+  assert.deepEqual(warned, NOT_INSTALLED);
+});
+
+test("a Session in a worktree is not warned when the Team plugin is installed for the main checkout", async () => {
+  // Arrange
+  await sidecarSteering();
+
+  // Act
+  const context = await contextFor(nested);
+
+  // Assert
+  assert.equal(/WARNING/.test(context), false, context);
+});
+
+test("a Session whose Team plugin is named by the Sidecar's Marketplace is told that name's install command", async () => {
+  // Arrange
+  await sidecarSteering();
+  await inSidecar(".claude-plugin/marketplace.json", JSON.stringify({ name: "shop-skillworks", plugins: [] }));
+
+  // Act
+  const warned = await warnedOf(work);
+
+  // Assert
+  assert.match(warned.toPerson, /Run: claude plugin install team@shop-skillworks --scope local/);
+});
+
 test("a Session in a worktree whose own CLAUDE.local.md alone has the import is warned of the main checkout's", async () => {
   // Arrange
   await sidecarSteering();
@@ -267,12 +349,27 @@ test("a Session with no config folder named reads the approval from the home fol
   await approval(false);
   const home = join(temp, "home");
   await approval(true, { folder: home });
+  await teamPluginInstalled(undefined, join(home, ".claude"));
 
   // Act
   const warned = await warnedOf(work, { CLAUDE_CONFIG_DIR: "", HOME: home, USERPROFILE: home });
 
   // Assert
   assert.deepEqual(warned, { toPerson: undefined, toModel: "" });
+});
+
+test("a Session with no config folder named reads the Team plugin's install from the home folder", async () => {
+  // Arrange
+  await sidecarSteering();
+  const home = join(temp, "home");
+  await approval(true, { folder: home });
+  await teamPluginInstalled({}, join(home, ".claude"));
+
+  // Act
+  const warned = await warnedOf(work, { CLAUDE_CONFIG_DIR: "", HOME: home, USERPROFILE: home });
+
+  // Assert
+  assert.deepEqual(warned, NOT_INSTALLED);
 });
 
 for (const [name, change] of [
@@ -336,6 +433,8 @@ test("a Session whose Sidecar has a space in its path is not warned when the imp
   await writeFile(join(temp, "my shop-skillworks", "docs", "skillworks", "loop.json"), "{}");
   await writeFile(join(spaced, "CLAUDE.local.md"), "@../my\\ shop-skillworks/CLAUDE.md\r\n");
   await approval(true, { checkout: spaced });
+  await mkdir(join(temp, "my shop-skillworks", "plugins", "team"), { recursive: true });
+  await teamPluginInstalled({ "team@my shop-skillworks": [{ scope: "local", projectPath: spaced }] });
 
   // Act
   const warned = await warnedOf(spaced);
@@ -454,6 +553,7 @@ const TEAM_STEERING = {
   "docs/skillworks/loop.json": JSON.stringify({ tracker: "files", "target-branch": "pr" }),
   "CLAUDE.md": "# The team's rules\n\n@docs/skillworks/rules/words.md\n",
   "docs/skillworks/rules/words.md": "# Words\n\nThe first version of the words.\n",
+  [TEAM_MANIFEST]: TEAM_MANIFEST_TEXT,
 };
 
 async function steeringRepo(files = TEAM_STEERING) {
@@ -463,6 +563,7 @@ async function steeringRepo(files = TEAM_STEERING) {
   git(TEAMMATE(), "push", "--quiet", "-u", "origin", "main");
   clone(STEERING_REPO(), sidecar);
   await rulesLoad();
+  await teamPluginInstalled();
 }
 
 function wordsOnDisk() {

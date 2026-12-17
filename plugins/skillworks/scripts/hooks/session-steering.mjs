@@ -1,6 +1,7 @@
 import { text } from "node:stream/consumers";
 import { loopFileInBoth, sidecarSteering } from "../layers/steering-folder.mjs";
 import { rulesFault } from "../sidecar/rules-load.mjs";
+import { teamPluginFault } from "../sidecar/team-plugin.mjs";
 import { MOST_CHARACTERS } from "../steering/rules/sent-text.mjs";
 import { forgetGivenRules, removeOldState } from "./given-rules.mjs";
 import { pathRuleList, sessionPathRules, sizeWarnings } from "./session-rules.mjs";
@@ -30,7 +31,8 @@ async function pullSidecar(where) {
     ? {}
     : mergeSharedSettings(where, sidecar);
   const inBoth = loopFileInBoth(where);
-  const faults = [pullFault, settings.warning, rulesFault(where, sidecar)].filter(Boolean).map((fault) => `WARNING: ${fault}`);
+  const faults = [pullFault, settings.warning, rulesFault(where, sidecar), teamPluginFault(where, sidecar)]
+    .filter(Boolean).map((fault) => `WARNING: ${fault}`);
   const toModel = [
     ...faults,
     inBoth === undefined ? undefined : `WARNING: ${inBoth} Preflight stops every run until you do.`,

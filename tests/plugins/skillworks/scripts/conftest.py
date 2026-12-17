@@ -169,6 +169,25 @@ def given_the_sidecars_rules_load(main_checkout, config):
     write_approval(config, main_checkout)
 
 
+# A run under Sidecar Steering stops when the Sidecar holds no Team plugin, so a case that runs one is handed it.
+def given_the_team_plugin(sidecar):
+    manifest = Path(sidecar) / "plugins" / "team" / ".claude-plugin" / "plugin.json"
+    manifest.parent.mkdir(parents=True, exist_ok=True)
+    manifest.write_text('{"name": "team"}\n', encoding="utf-8", newline="\n")
+    return manifest.parents[1]
+
+
+# As claude plugin list --json lists the Team plugin once setup has installed it for the main checkout.
+def team_install(sidecar, main_checkout):
+    return {"id": "team@" + Path(sidecar).name, "scope": "local", "enabled": True,
+            "projectPath": str(main_checkout), "installPath": str(Path(sidecar) / "plugins" / "team")}
+
+
+def given_the_team_plugin_installed(sidecar, main_checkout, runner):
+    given_the_team_plugin(sidecar)
+    runner.reply("claude plugin list --json", json.dumps([team_install(sidecar, main_checkout)]))
+
+
 # The loop stops before any ticket in a repo setup has not seeded, so a case starts in one it has.
 def write_steering(top):
     for name, place in PLACES.items():

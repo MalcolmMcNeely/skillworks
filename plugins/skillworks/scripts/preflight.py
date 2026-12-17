@@ -6,11 +6,13 @@ import re
 import sys
 
 from configuration.checks import check_configuration
-from configuration.installed_plugins import installed_plugins
+from configuration.installed_plugins import listed_plugins, plugins_for
 from configuration.plugin_pin import check_plugin_pin
+from configuration.team_plugin import missing_team_plugin, team_plugin_id
 from layers.layers import repo_steering_of
 from output.streams import speaking_any_character
 from runner import Subprocess
+from seeds.team_plugin import FOLDER
 from sidecar.local_import import LOCAL_INSTRUCTIONS_FILE
 from sidecar.locator import main_checkout_of
 from sidecar.pull import MOST_PULL_SECONDS, PULL_SECONDS_KEY, is_pull_limit
@@ -88,10 +90,12 @@ class Preflight:
         self.check_pull_seconds()
         ok(self.out, "adr-folder " + adr_folder(self.top))
         self.check_claude()
-        plugins = installed_plugins(self.runner, self.top)
-        # Setup writes the Marketplace and installs the Plugin after its preflight, so it checks neither.
+        listed = listed_plugins(self.runner, self.top)
+        plugins = plugins_for(listed, self.top)
+        # Setup writes the Marketplace and installs the Plugin and the Team plugin after its preflight, so it checks none.
         if not in_setup:
             check_plugin_pin(self.runner, lambda: plugins, self.top, self.out, self.sidecar)
+            self.check_team_plugin(listed)
         self.origin = self.check_origin()
 
         # The files Tracker is committed files on any remote, so it needs no gh and no label.
@@ -150,6 +154,14 @@ class Preflight:
             warn(self.out, "one step is left to take: " + unapproved)
         else:
             raise refusal(unapproved)
+
+    def check_team_plugin(self, listed):
+        if self.sidecar is None:
+            return
+        missing = missing_team_plugin(self.sidecar, main_checkout_of(self.runner, self.top), lambda: listed)
+        if missing:
+            raise refusal(missing)
+        ok(self.out, "{} installed, from {}/".format(team_plugin_id(self.sidecar), (self.sidecar / FOLDER).as_posix()))
 
     # A missing limit means 30, so a team that never set one is never stopped.
     def check_pull_seconds(self):
