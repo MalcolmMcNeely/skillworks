@@ -11,11 +11,15 @@ To see the text a step reads in your repo, with the source of each part, run
 
 Two kinds of load:
 
-- **Always** means the file is in the Session from its start. `CLAUDE.md` loads, and it imports the
-  five rules in `docs/skillworks/rules/`: `comments.md`, `determinism.md`, `file-placement.md`,
+- **Always** means the file is in the Session from its start. `CLAUDE.md` loads, and it imports each rule
+  with no `paths:` in `docs/skillworks/rules/`. Setup ships four: `comments.md`, `file-placement.md`,
   `testing.md` and `words.md`. The map calls these "`CLAUDE.md` and the rules".
 - **On demand** means the step's skill reads the file through `steering-file` only when the step
   needs it. A path that ends in `/` means every file in that folder.
+
+A rule with `paths:` is a third kind. `determinism.md` ships as a [Path rule](../steering.md#path-rules),
+so it loads in any step that touches a file it names, and the map names it only where a step reads it
+by name.
 
 `.claude/settings.json` applies to every Session too. Its allowlist decides which tools a Session can
 use with nobody watching.
@@ -56,7 +60,7 @@ The loop runs more than the sixteen steps. What it runs besides them reads Steer
 | The full run | Nothing. No Session runs. | `docs/skillworks/suite.json` | The checks in `suite.json`. |
 | Context backfill | `CLAUDE.md` and the rules | `docs/skillworks/loop.json`, `docs/skillworks/domain.md`, `docs/skillworks/adr-format.md`, `docs/skillworks/suite.json`. Then the glossary and the folder `adr-folder` names. | The shape in `adr-format.md`, which each ADR Draft fills. `adr-folder` in `domain.md`, which says where each accepted ADR goes. It runs once after setup and never in the loop. |
 
-The rules' settings load into every Session, but each one is enforced only once a check exists that
+A rule's settings load with the rule, but each one is enforced only once a check exists that
 reads it. Until then, `build` and `fix` follow them as prose, and the reviews judge the change by
 reading them. `suite` enforces a setting only when a check in `suite.json` reads it, and
 `architecture` runs only the commands in `placement-checks.md`. `/skillworks:architecture-tests`

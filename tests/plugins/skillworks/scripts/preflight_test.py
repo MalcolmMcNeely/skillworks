@@ -6,9 +6,11 @@ import os
 import shutil
 
 import pytest
+import seed_steering
 
 from conftest import Ran, Repo, git, given_the_sidecars_rules_load, launch, run, write_approval
 from preflight import main
+from seeds import agent_skills
 
 WARNING = "autoMemoryEnabled is not false in .claude/settings.json"
 STYLE_WARNING = "also forces an output style"
@@ -789,6 +791,76 @@ def test_with_the_files_tracker_a_gitlab_remote_passes_without_gh(work):
     assert "ok    target-branch main" in ran.out
     assert "label ready-for-agent" not in ran.out
     assert work.runner.started("gh") == []
+
+
+DETERMINISM = "docs/skillworks/rules/determinism.md"
+
+DETERMINISM_IMPORT = "@" + DETERMINISM
+
+
+def set_up(work):
+    out, err = io.StringIO(), io.StringIO()
+    answers = ["--tracker", "files", "--adr-folder", "docs/adr", "--contexts", "single"]
+    assert seed_steering.main([work.repo.as_posix()], work.runner, out, err) == 0, err.getvalue()
+    assert agent_skills.main(answers, work.runner, out, err, work.repo.as_posix()) == 0, err.getvalue()
+    assert "Nothing was written" not in out.getvalue(), out.getvalue()
+
+
+def given_a_repo_setup_has_not_seen(work):
+    work.serve(GITLAB, "main")
+    work.runner.hide("gh")
+    for name in ("loop.json", "domain.md"):
+        (work.repo / "docs" / "skillworks" / name).unlink()
+    tracked_file(work, "src/a.cs")
+
+
+def imports_in(path):
+    return [line for line in path.read_text(encoding="utf-8").splitlines() if line.startswith("@")]
+
+
+def test_a_first_setup_ships_the_determinism_rule_as_a_path_rule_that_preflight_passes(work):
+    given_a_repo_setup_has_not_seen(work)
+
+    set_up(work)
+    work.target("main", tracker="files")
+    ran = preflight(work, "--setup")
+
+    assert (ran.status, warnings_about_rules(ran)) == (0, []), said(ran)
+    assert imports_in(work.repo / "CLAUDE.md") == [
+        "@docs/skillworks/rules/" + name for name in ("comments.md", "file-placement.md", "testing.md", "words.md")]
+
+
+def edit(path, old, new):
+    text = path.read_text(encoding="utf-8")
+    assert old in text
+    path.write_text(text.replace(old, new), encoding="utf-8", newline="\n")
+
+
+def given_a_repo_an_older_setup_wrote(work):
+    given_a_repo_setup_has_not_seen(work)
+    set_up(work)
+    for place in (DETERMINISM, "docs/skillworks/.seeds/determinism.md"):
+        path = work.repo / place
+        path.write_text("# Determinism\n" + path.read_text(encoding="utf-8").split("# Determinism\n", 1)[1],
+                        encoding="utf-8", newline="\n")
+    for place in ("CLAUDE.md", "docs/skillworks/.seeds/agent-skills.md"):
+        edit(work.repo / place, "@docs/skillworks/rules/comments.md\n",
+             "@docs/skillworks/rules/comments.md\n" + DETERMINISM_IMPORT + "\n")
+
+
+def test_a_rerun_of_setup_makes_the_determinism_rule_a_path_rule_and_keeps_the_teams_edits(work):
+    given_a_repo_an_older_setup_wrote(work)
+    edit(work.repo / DETERMINISM, "clock: TimeProvider\n", "clock: Chronos\n")
+    edit(work.repo / "CLAUDE.md", "The team owns them.", "The team owns them, and reads them each quarter.")
+
+    set_up(work)
+    work.target("main", tracker="files")
+    ran = preflight(work, "--setup")
+
+    assert (ran.status, warnings_about_rules(ran)) == (0, []), said(ran)
+    assert DETERMINISM_IMPORT not in imports_in(work.repo / "CLAUDE.md")
+    assert "clock: Chronos\n" in (work.repo / DETERMINISM).read_text(encoding="utf-8")
+    assert "and reads them each quarter." in (work.repo / "CLAUDE.md").read_text(encoding="utf-8")
 
 
 def test_with_the_files_tracker_a_bare_remote_on_a_shared_drive_passes(work):

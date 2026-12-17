@@ -51,15 +51,15 @@ loads each one with an `@` import:
 
 ```markdown
 @docs/skillworks/rules/comments.md
-@docs/skillworks/rules/determinism.md
 @docs/skillworks/rules/file-placement.md
 @docs/skillworks/rules/testing.md
 @docs/skillworks/rules/words.md
 ```
 
-So `comments.md`, `determinism.md`, `file-placement.md`, `testing.md` and `words.md` load into every
-Session, and into every step of the loop. Keep them short, because every Session pays for each line.
-A rule that only some files need can be a [Path rule](#path-rules) instead.
+So `comments.md`, `file-placement.md`, `testing.md` and `words.md` load into every Session, and into
+every step of the loop. Keep them short, because every Session pays for each line. A rule that only some
+files need can be a [Path rule](#path-rules) instead. `determinism.md` ships as a
+[Path rule](#path-rules), so it has no import.
 
 The preflight checks that each rule in `docs/skillworks/rules/` with no `paths:` still has its import.
 Without that check, one deleted line would turn a rule off without a word. A new rule with no `paths:`
@@ -159,7 +159,7 @@ skips that one folder and everything beneath it, and uses `/` on every OS.
 | File | What it does | What reads it | What your team can change |
 |---|---|---|---|
 | `comments.md` | Says which comments earn their place, and where doc comments may go. Its keep and cut table is your team's taste in comments. | Every Session. The `sweep` step judges each comment the change wrote by its table. The `standards` review reads it too. | The table, the prose, and `doc-comments`: `none` lets no source file carry doc comments, `code` lets code files carry them and not test files, and `all` lets any source file carry them. The check turns down any other value, `true` and `false` among them, and names the value it found. |
-| `determinism.md` | Says how code reads time, and how a test keeps the order of events: before it acts while the code runs, it waits on a fact that shows the code is ready. So a test that fails means the code is wrong. | Every Session. The `standards` review judges the change by it. No check reads the Order of events section, so only the `standards` review judges it. | The prose, `clock` (the type your code reads time through), and `contexts` (which parts of the code the rule judges). |
+| `determinism.md` | Says how code reads time, and how a test keeps the order of events: before it acts while the code runs, it waits on a fact that shows the code is ready. So a test that fails means the code is wrong. | Each Session that touches a file its `paths:` names, because it ships as a [Path rule](#path-rules). `tdd` reads it by name when the work needs it. The `standards` review judges the change by it. No check reads the Order of events section, so only the `standards` review judges it. | The prose, `paths:` (the files that bring the rule, which ship as each source file type in any folder), `clock` (the type your code reads time through), and `contexts` (which parts of the code the rule judges). |
 | `file-placement.md` | Says where each file goes: folder shape, file names, where tests sit, and how many types a folder holds. | Every Session. The `architecture` review judges the change by it. | Every setting: the Slices, the folder size, the name map, the test file patterns, the folders to skip, the banned folder names, and `test-placement`: `mirror` makes each test mirror the code file it tests, and `free` lets a test sit in any folder, so no check judges where it sits and `test-roots` does nothing. The check turns down any other value, and names the value it found. |
 | `testing.md` | Holds your team's taste in tests: what to mock and what not to, the fake library your tests use, when a stand-in written by hand is right, one logical assertion per test, test names that say what and not how, and how high and how few the seams are. It has no settings. | Every Session, and `tdd` when it writes a test. The `standards` review is its only judge, because no check reads it. | All of its prose. |
 | `words.md` | Lists the words that lost against a glossary word, one list per context. No source file uses a word that lost. | Every Session. The `standards` review judges the change by it. | The lists. A word joins a list when your glossary settles it and the code reaches for the loser again. |
@@ -235,7 +235,7 @@ These files stay where a tool or a design places them.
 
 | File | What it does | What reads it | What your team can change |
 |---|---|---|---|
-| `CLAUDE.md` | Loads into every Session. Setup adds an `## Agent skills` block that points at the tracker docs and the domain docs, and imports each rule. | Claude Code, at the start of every Session. | Anything outside the block. Inside the block, your edits are kept: a rerun of setup merges them with the newer block. Keep one import for each rule with no `paths:`, and none for a [Path rule](#path-rules). |
+| `CLAUDE.md` | Loads into every Session. Setup adds an `## Agent skills` block that points at the tracker docs and the domain docs, and imports each rule with no `paths:`. | Claude Code, at the start of every Session. | Anything outside the block. Inside the block, your edits are kept: a rerun of setup merges them with the newer block. Keep one import for each rule with no `paths:`, and none for a [Path rule](#path-rules). |
 | `.claude/settings.json` | Holds the Plugin's Marketplace, the allowlist the loop needs to run with nobody watching, the read rule `Read(~/.claude/plugins/**)`, so a skill can read its own files, `"autoMemoryEnabled": false`, and the prompt cache keys `promptCacheTtl` and `subagentPromptCacheTtl`, each `"1h"`, so each ticket reads its prompt from a warm cache. Four keys turn off features Skillworks never uses: `autoCompactEnabled` and `idleCompaction` are `false`, and `disableWorkflows` and `disableClaudeAiConnectors` are `true`. `permissions.deny` lists the tools Skillworks never calls, such as the plan mode tools, so they cost no context. | Claude Code, for every Session in the repo. | The allowlist: add each tool your Suite runs, such as a build or a test runner. A Session with nobody watching cannot ask you, so a missing entry is a Denial. Auto-memory, off by default: set `autoMemoryEnabled` to `true` and memory files on each machine steer the loop, so it runs differently from one machine to the next. The cache keys: a value your team sets is kept. Auto-compaction, idle compaction, workflows and the claude.ai connectors, off by default: to get a feature back, set its key to the other value. The deny list: to get a tool back, delete its deny line. |
 | `CONTEXT.md`, or `CONTEXT-MAP.md` and one `CONTEXT.md` per context | Your glossary: the words your repo uses, and the words that lost under _Avoid_. | The grill writes it as words settle. The reviews and the drift check judge names by it. The Name check reads it beside the spec's commits, to find each name whose meaning moved and each concept two tickets named two ways. | All of it. It is your domain. |
 | The folder `adr-folder` names, `docs/adr/` by default | Your decisions, one file each, with the options you turned down. | The grill writes an ADR as a decision settles. The `architecture` review reads the ADRs that touch the change. | All of it. Write a new ADR to change a decision, rather than editing an old one. |

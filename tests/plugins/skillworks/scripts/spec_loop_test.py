@@ -156,6 +156,9 @@ def driver_in(repo, runner, monkeypatch):
     monkeypatch.delenv("OTEL_RESOURCE_ATTRIBUTES", raising=False)
     # A loop started from a bypass run inherits its mode, so a case sets the one it means.
     monkeypatch.delenv("SPEC_LOOP_PERMISSION_MODE", raising=False)
+    # A repo with no source file draws a warning about the Path rule setup ships.
+    repo.write_commit(repo.work, "base.py", "base = 1", "Source")
+    git(repo.work, "push", "--quiet", "origin", repo.target)
     write_loop(repo.work, repo.target)
     write_steering(repo.work)
     return Driver(repo, runner)

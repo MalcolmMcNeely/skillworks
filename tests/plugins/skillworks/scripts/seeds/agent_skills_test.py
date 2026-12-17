@@ -25,7 +25,7 @@ The rules in `docs/skillworks/rules/`, the review files in `docs/skillworks/`, a
 
 ### Rules
 
-The rules load into every session through these imports. Each one lives in `docs/skillworks/rules/`.
+Each rule lives in `docs/skillworks/rules/`. Each rule with no `paths:` loads into every session through its import below. A rule with `paths:` has no import, and loads when Claude touches a file that matches.
 
 @docs/skillworks/rules/comments.md
 @docs/skillworks/rules/testing.md
@@ -279,6 +279,44 @@ def test_a_new_rule_file_adds_its_import_to_the_block(repo, runner):
     assert ran.status == 0, ran.err
     assert read(repo.work / "CLAUDE.md") == GITHUB_SINGLE + "@docs/skillworks/rules/words.md\n"
     assert "updated CLAUDE.md\n" in ran.out
+
+
+PATH_RULE = "---\npaths:\n  - \"**/*.cs\"\n---\n\n# Determinism\n"
+
+
+def test_a_path_rule_gets_no_import_and_each_other_rule_still_gets_one(repo, runner):
+    set_up(repo.work)
+    write(repo.work / "docs" / "skillworks" / "rules" / "determinism.md", PATH_RULE)
+
+    ran = seed(runner, repo.work)
+
+    assert ran.status == 0, ran.err
+    assert read(repo.work / "CLAUDE.md") == GITHUB_SINGLE
+
+
+def test_a_rule_whose_paths_cannot_be_read_still_gets_its_import(repo, runner):
+    set_up(repo.work)
+    write(repo.work / "docs" / "skillworks" / "rules" / "words.md", "---\npaths: \"**/*.cs\n---\n\n# Words\n")
+
+    ran = seed(runner, repo.work)
+
+    assert ran.status == 0, ran.err
+    assert read(repo.work / "CLAUDE.md") == GITHUB_SINGLE + "@docs/skillworks/rules/words.md\n"
+
+
+def test_a_rerun_after_a_rule_gains_paths_takes_its_import_away_and_keeps_the_teams_edits(repo, runner):
+    set_up(repo.work, rules=["comments.md", "determinism.md", "testing.md"])
+    seed(runner, repo.work)
+    held = read(repo.work / "CLAUDE.md")
+    assert "@docs/skillworks/rules/determinism.md\n" in held
+    write(repo.work / "CLAUDE.md", held.replace(SEED_TRACKER, OWN_TRACKER))
+    write(repo.work / "docs" / "skillworks" / "rules" / "determinism.md", PATH_RULE)
+
+    ran = seed(runner, repo.work)
+
+    assert ran.status == 0, ran.err
+    assert read(repo.work / "CLAUDE.md") == GITHUB_SINGLE.replace(SEED_TRACKER, OWN_TRACKER)
+    assert "merged CLAUDE.md, applying the seed's change:\n" in ran.out
 
 
 def test_text_outside_the_block_is_left_alone(repo, runner):

@@ -1,3 +1,14 @@
+---
+paths:
+  - "**/*.cs"
+  - "**/*.ts"
+  - "**/*.tsx"
+  - "**/*.sh"
+  - "**/*.ps1"
+  - "**/*.mjs"
+  - "**/*.py"
+---
+
 # Determinism
 
 An agent is non-deterministic by construction. Each section here names one thing that has to come out

@@ -178,7 +178,8 @@ def write_steering(top):
             path.write_text((SEEDS / name).read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
     claude = Path(top) / "CLAUDE.md"
     if not claude.exists():
-        rules = sorted(path.name for path in (Path(top) / RULES_FOLDER).glob("*.md"))
+        rules = sorted(path.name for path in (Path(top) / RULES_FOLDER).glob("*.md")
+                       if not path.read_text(encoding="utf-8").startswith("---\npaths:"))
         claude.write_text("# Repo\n\n" + "".join("@{}/{}\n".format(RULES_FOLDER, rule) for rule in rules),
                           encoding="utf-8", newline="\n")
 

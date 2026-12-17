@@ -1,3 +1,10 @@
+---
+paths:
+  - "**/*.cs"
+  - "src/Skillworks.Studio.Web/**/*.ts"
+  - "src/Skillworks.Studio.Web/**/*.tsx"
+---
+
 # Determinism
 
 An agent is non-deterministic by construction. Each section here names one thing that has to come out

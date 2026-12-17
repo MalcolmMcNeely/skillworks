@@ -12,6 +12,7 @@ from seeds.answers import took_an_answer
 from seeds.outcome import ASKS, BASES, Outcome, report
 from steering.adr_folder import DOMAIN_FILE
 from steering.rule_check import RULES_FOLDER
+from steering.rules.rule_files import ALWAYS, steering_rules
 from steering.steering_file import STEERING_FOLDER, sidecar_steering
 from steering.target_branch import LOOP_FILE
 from stop import Stop, misuse, refusal
@@ -50,13 +51,15 @@ The rules in `{rules}/`, the review files in `{steering}/`, and the Suite in `{s
 
 ### Rules
 
-The rules load into every session through these imports. Each one lives in `{rules}/`.
+Each rule lives in `{rules}/`. Each rule with no `paths:` loads into every session through its import below. \
+A rule with `paths:` has no import, and loads when Claude touches a file that matches.
 
 {imports}"""
 
 
-def built(top, tracker, folder, contexts):
-    rules = sorted(path.name for path in (top / RULES_FOLDER).glob("*.md") if path.is_file())
+def built(runner, top, tracker, folder, contexts):
+    # A rule that has just gained paths: still has its old import, so only a rule with no paths: counts here.
+    rules = [rule.name for rule in steering_rules(runner, top) if rule.kind == ALWAYS]
     return BLOCK.format(heading=HEADING, tracker=TRACKERS[tracker], rules=RULES_FOLDER, steering=STEERING_FOLDER,
                         domain=DOMAIN_DOCS[contexts].format(folder.rstrip("/")),
                         imports="".join("@{}/{}\n".format(RULES_FOLDER, rule) for rule in rules))
@@ -143,7 +146,7 @@ def main(argv, runner, out, err, where=None):
         if sidecar and tracker != "files":
             raise refusal("the Sidecar holds {}, so Sidecar Steering is on, and no issue on the other team's GitHub "
                           "may show Skillworks. Give --tracker files. Nothing was written.".format(LOOP_FILE))
-        report([weigh(root, built(root, tracker, folder, contexts), choices, settled)], "", out)
+        report([weigh(root, built(runner, root, tracker, folder, contexts), choices, settled)], "", out)
         return 0
     except Stop as stop:
         err.write(stop.said)

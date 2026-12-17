@@ -10,6 +10,7 @@ from conftest import PLUGIN, ROOT, Ran, Repo, git, launch, sidecar_steering, wri
 from count.deepening_ticket import TITLE as DEEPENING_TITLE
 from count.simplify_ticket import TITLE as SIMPLIFY_TITLE
 from seeds import agent_skills
+from steering.rules.rule_files import PATH_RULE, steering_rules
 from suite import Suite
 from tracker.files import CLOSING_NOTE
 from tracker.reading import DEEPENING_REPORT, DRIFT_REPORT, NAME_REPORT, SIMPLIFY_REPORT
@@ -40,6 +41,8 @@ WHERE = {
 WORKING_FOLDERS = [".spec-loop/", ".handoff/", ".claude/worktrees/", ".context-backfill/"]
 
 RULES = ["comments.md", "determinism.md", "file-placement.md", "testing.md", "words.md"]
+
+ALWAYS_LOADED = [rule for rule in RULES if rule != "determinism.md"]
 
 
 def run_seed(runner, where, *flags):
@@ -3735,6 +3738,35 @@ def test_the_report_names_the_folder_each_steering_file_lives_in():
         assert "`{}`".format(seed) in report, seed
 
 
+def test_the_setup_skill_says_only_a_rule_with_no_paths_is_imported():
+    report = setup_section("### 7. Report")
+    rules_line = next(line for line in report.splitlines() if line.startswith("- `docs/skillworks/rules/`"))
+
+    assert "`CLAUDE.md` imports each rule with no `paths:`" in rules_line
+    assert "`determinism.md` ships as a Path rule" in rules_line
+    assert "imports each one" not in report
+    assert "imports each rule with no `paths:`" in setup_section("### 5. Preflight and labels")
+    assert "imports each rule file with no `paths:`" in setup_section(POINTER_STEP)
+
+
+def test_the_setup_page_says_which_rules_are_imported_and_that_determinism_ships_as_a_path_rule():
+    page = SETUP_PAGE.read_text(encoding="utf-8")
+    row = next(line for line in page.splitlines() if line.startswith("| `docs/skillworks/rules/determinism.md` |"))
+
+    assert "imports each rule in `docs/skillworks/rules/` with no `paths:`" in " ".join(page.split())
+    assert "ships as a [Path rule](steering.md#path-rules)" in row
+
+
+def test_the_step_map_names_the_four_rules_that_always_load_and_the_path_rule_that_does_not():
+    loads = " ".join(STEP_MAP_PAGE.read_text(encoding="utf-8")
+                     .split("\nTwo kinds of load:\n", 1)[1].split("<!-- step map -->", 1)[0].split())
+
+    assert "five rules" not in loads
+    assert "imports each rule with no `paths:`" in loads
+    assert "Setup ships four: `comments.md`, `file-placement.md`, `testing.md` and `words.md`." in loads
+    assert "`determinism.md` ships as a [Path rule](../steering.md#path-rules)" in loads
+
+
 def test_the_report_names_architecture_tests_as_the_next_step_and_what_it_fills():
     report = setup_section("### 7. Report")
     paragraphs = [paragraph for paragraph in report.split("\n\n") if "`/skillworks:architecture-tests`" in paragraph]
@@ -3856,8 +3888,11 @@ def test_the_steering_page_says_which_files_always_load():
     page = STEERING_PAGE.read_text(encoding="utf-8")
     loads = page.split("## What always loads", 1)[1].split("\n## ", 1)[0]
 
-    for rule in RULES:
+    for rule in ALWAYS_LOADED:
         assert "`{}`".format(rule) in loads, rule
+        assert "@docs/skillworks/rules/{}\n".format(rule) in loads, rule
+    assert "@docs/skillworks/rules/determinism.md" not in loads
+    assert "`determinism.md` ships as a [Path rule](#path-rules)" in " ".join(loads.split())
 
 
 def test_the_steering_page_lists_the_machinery_no_team_edits():
@@ -4279,6 +4314,56 @@ def test_the_determinism_rule_leaves_its_fakes_to_the_testing_rule():
         assert "Fakes" not in text
         assert "`{}`".format(WHERE["testing.md"]) in order
     assert "\n## Fakes\n" in seeded("testing.md")
+
+
+def path_rules_in(runner, root, files=()):
+    return {rule.name: rule for rule in steering_rules(runner, root, files) if rule.kind == PATH_RULE}
+
+
+@pytest.mark.parametrize("name", ["a.cs", "a.ts", "a.tsx", "a.sh", "a.ps1", "a.mjs", "a.py", "deep/er/a.cs"])
+def test_the_seeds_ship_the_determinism_rule_alone_as_a_path_rule_for_each_source_file(repo, runner, name):
+    run_seed(runner, repo.work)
+
+    held = path_rules_in(runner, repo.work, [name])
+
+    assert {rule: held[rule].matches for rule in held} == {"determinism.md": True}
+
+
+@pytest.mark.parametrize("name", ["README.md", "docs/a.json"])
+def test_the_determinism_seed_names_no_file_that_is_not_source(repo, runner, name):
+    run_seed(runner, repo.work)
+
+    assert not path_rules_in(runner, repo.work, [name])["determinism.md"].matches
+
+
+@pytest.mark.parametrize("name, is_named", [
+    ("src/Skillworks.Core/a.cs", True),
+    ("tests/Skillworks.Core.Tests/a.Tests.cs", True),
+    ("src/Skillworks.Studio.Web/src/dashboard/lib/map.ts", True),
+    ("src/Skillworks.Studio.Web/src/main.tsx", True),
+    ("plugins/skillworks/scripts/suite.py", False),
+    ("docs/CONTRIBUTING.md", False),
+])
+def test_this_repos_determinism_rule_is_its_one_path_rule_for_the_csharp_and_the_front_end(runner, name, is_named):
+    held = path_rules_in(runner, ROOT, [name])
+
+    assert {rule: held[rule].matches for rule in held} == {"determinism.md": is_named}
+
+
+def test_this_repos_agent_skills_block_and_its_base_copy_are_what_setup_writes(repo, runner):
+    for name in RULES:
+        seed_steering.write(repo.work / WHERE[name], (ROOT / WHERE[name]).read_text(encoding="utf-8"))
+    write_steering(repo.work)
+    (repo.work / "CLAUDE.md").unlink()
+    out, err = io.StringIO(), io.StringIO()
+
+    status = agent_skills.main(["--tracker", "github", "--adr-folder", "docs/adr", "--contexts", "multi"],
+                               runner, out, err, repo.work.as_posix())
+
+    assert status == 0, err.getvalue()
+    block = (repo.work / "CLAUDE.md").read_text(encoding="utf-8")
+    assert "\n{}\n## ".format(block) in (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
+    assert (ROOT / BASES / "agent-skills.md").read_text(encoding="utf-8") == block
 
 
 def test_this_repo_imports_its_testing_rule_with_its_own_fake_library():

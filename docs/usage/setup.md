@@ -110,8 +110,9 @@ Setup runs these steps on the branch you are on.
 4. **Point `CLAUDE.md` at the docs.** Setup asks where your ADRs go, and writes your answer into
    `adr-folder` in `docs/skillworks/domain.md`. Then `seed-agent-skills` builds the `## Agent skills`
    block from your answers. The block names your Tracker, your tracker docs and your domain docs, with
-   the folder `adr-folder` names, and imports each rule in `docs/skillworks/rules/`. The block is a Seed,
-   so on a second run the script merges it with your edits, as it merges a Steering file.
+   the folder `adr-folder` names, and imports each rule in `docs/skillworks/rules/` with no `paths:`. A
+   [Path rule](steering.md#path-rules) gets no import. The block is a Seed, so on a second run the script
+   merges it with your edits, as it merges a Steering file.
 5. **Preflight.** `skillworks-preflight` checks the tools, the remote, the Target branch
    `docs/skillworks/loop.json` names, and that `CLAUDE.md` imports each rule with no `paths:`. A
    [Path rule](steering.md#path-rules) needs no import. With `github`, it checks the `gh` login
@@ -167,7 +168,7 @@ Review these before you commit them.
 | File | What it holds |
 |---|---|
 | `docs/skillworks/rules/comments.md` | The comments rule. `doc-comments` ships as `none`. |
-| `docs/skillworks/rules/determinism.md` | The determinism rule. `contexts` starts empty. `clock` ships as `TimeProvider`. |
+| `docs/skillworks/rules/determinism.md` | The determinism rule. It ships as a [Path rule](steering.md#path-rules), so it loads when Claude touches a source file: `.cs`, `.ts`, `.tsx`, `.sh`, `.ps1`, `.mjs` or `.py`. `contexts` starts empty. `clock` ships as `TimeProvider`. |
 | `docs/skillworks/rules/file-placement.md` | The file placement rule. `slices`, `concerns` and `test-roots` start empty. `max-types-per-folder`, `source-files`, `test-files`, `skip-folders`, `banned-folder-names` and `name-map` ship with a default. `test-placement` ships as `mirror`. |
 | `docs/skillworks/rules/testing.md` | The testing rule: your team's taste in tests. It has no settings. |
 | `docs/skillworks/rules/words.md` | The words rule. `banned-words` and `skip-folders` start empty. |
@@ -394,7 +395,9 @@ The `## Agent skills` block merges like a Steering file. Setup compares the bloc
 its base copy, `docs/skillworks/.seeds/agent-skills.md`, and with the block your answers build today. It
 says what it did in the same outcome lines, names the block by its file, and asks the same questions,
 with a blend for an overlap. The block runs from its heading to the next `## ` heading, and setup
-changes nothing outside it.
+changes nothing outside it. When a rerun brings `paths:` to a rule, as it does for `determinism.md` in a
+repo set up before that rule was a [Path rule](steering.md#path-rules), the block loses that rule's
+import.
 
 Setup writes a deleted Steering file again. Every step of the loop needs its file, so a file never
 stays deleted. To use less of a file, empty it down, and keep the file.
