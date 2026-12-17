@@ -39,7 +39,7 @@ from dotnet.build_helpers import build_helper_changes
 from fetch_origin import ATTEMPTS as FETCH_ATTEMPTS
 from fetch_origin import fetch_origin
 from output.streams import speaking_any_character
-from runner import Subprocess, given_every_session, session_changes
+from runner import Subprocess, session_arguments, session_changes
 from sidecar.landed import Landed
 from sidecar.locator import main_checkout_of
 from steering.steering_file import sidecar_steering
@@ -310,7 +310,7 @@ class Landing:
         return self.runner.run(
             ["claude", "-p", "--resume", self.session,
              "--permission-mode", self.permission_mode, "--output-format", "json"]
-            + given_every_session(self.sidecar_steering),
+            + session_arguments(self.sidecar_steering),
             self.worktree,
             session_changes(self.tracker.commit_ticket(self.ticket), self.sidecar_steering,
                             build_helper_changes(self.worktree)),

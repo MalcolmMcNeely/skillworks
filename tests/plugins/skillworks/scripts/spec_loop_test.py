@@ -22,7 +22,7 @@ from clock.held_clock import HeldClock
 from conftest import (ROOT, SCRIPTS, Ran, RecordingRunner, Repo, check, git, given_the_sidecars_rules_load, launch,
                       no_wait, project_suite, write_approval, write_loop, write_steering, write_suite)
 from output.streams import speaking_any_character
-from runner import Subprocess, plugin_read_rule
+from runner import Subprocess, read_rule
 from suite import Suite
 
 SPEC = "158"
@@ -2942,7 +2942,9 @@ def test_red_on_both_runs_goes_to_fix_then_sweep_then_suite(loop, runner):
     assert ran.status == 1
     went_round = every_call_at(runner, "/skillworks:implement 168 --fix")[1]
     swept = every_call_at(runner, "/skillworks:comment-sweep")[1]
-    assert went_round < swept < every_call_at(runner, SOLUTION)[2]
+    # The prompt of the fix names the check too, so only a start of the program is a run of it.
+    ran_at = [at for at, call in enumerate(runner.calls) if call[0] == "dotnet"]
+    assert went_round < swept < ran_at[2]
 
 
 def test_the_failure_output_reaches_the_fix_prompt(loop, runner):
@@ -2954,6 +2956,193 @@ def test_the_failure_output_reaches_the_fix_prompt(loop, runner):
 
     assert ran.status == 1
     assert "a test failed" in prompts_asking(runner, "/skillworks:implement 168 --fix")[1]
+
+
+def fix_prompt_after_red(runner):
+    return prompts_asking(runner, "/skillworks:implement 168 --fix")[1]
+
+
+def given_a_red_check_beside_a_green_one(loop):
+    given_a_suite_on_the_target(loop, check("dotnet", "test", "Skillworks.slnx"), check("npm", "test"))
+    loop.runner.stub("dotnet", says="a test failed\n", status=1)
+    loop.runner.stub("npm", says="the front end passed\n")
+    return Sessions(loop.repo, loop.runner)
+
+
+def test_the_fix_after_a_red_suite_is_handed_the_red_check_and_not_the_green_one(loop, runner):
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    given_a_red_check_beside_a_green_one(loop)
+
+    ran = loop.run(SPEC)
+
+    assert ran.status == 1
+    prompt = fix_prompt_after_red(runner)
+    assert "### dotnet test Skillworks.slnx\n\na test failed\n" in prompt
+    assert ("npm test" in prompt, "the front end passed" in prompt) == (False, False)
+
+
+MISSING = re.compile(r"\n\[(\d+) characters are missing here\]\n")
+
+
+def given_by(prompt, name):
+    given, another, _ = prompt.split("### " + name + "\n\n")[1].partition("\n\n### ")
+    return given if another else given.removesuffix("\n")
+
+
+# Counted lines, so any part of the output says where in the whole it came from.
+def lines_to(length):
+    return "".join("{:09d}\n".format(at) for at in range(length // 10))
+
+
+def test_a_long_red_check_is_cut_to_its_limit_and_keeps_its_start_and_its_end(loop, runner):
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    given_sessions_that_report(loop)
+    whole = lines_to(50000)
+    runner.stub("dotnet", says=whole, status=1)
+
+    ran = loop.run(SPEC)
+
+    assert ran.status == 1
+    said_to_fix = given_by(fix_prompt_after_red(runner), SOLUTION)
+    start, missing, end = MISSING.split(said_to_fix)
+    assert len(said_to_fix) <= 20000
+    assert whole.startswith(start) and whole.endswith(end)
+    assert (4900 < len(start) < 5100, 14800 < len(end) < 15000) == (True, True)
+    assert int(missing) == 50000 - len(start) - len(end)
+
+
+def test_a_red_check_at_its_limit_reaches_the_fix_unchanged(loop, runner):
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    given_sessions_that_report(loop)
+    whole = lines_to(20000)
+    runner.stub("dotnet", says=whole, status=1)
+
+    ran = loop.run(SPEC)
+
+    assert ran.status == 1
+    assert given_by(fix_prompt_after_red(runner), SOLUTION) == whole
+
+
+def given_red_checks(loop, *lengths):
+    programs = ["part-{}".format(at) for at in range(len(lengths))]
+    given_a_suite_on_the_target(loop, *(check(program) for program in programs))
+    for program, length in zip(programs, lengths):
+        loop.runner.stub(program, says=lines_to(length), status=1)
+    return Sessions(loop.repo, loop.runner)
+
+
+def test_red_checks_past_the_total_are_each_named_and_get_an_equal_share_of_it(loop, runner):
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    given_red_checks(loop, *[30000] * 8)
+
+    ran = loop.run(SPEC)
+
+    assert ran.status == 1
+    prompt = fix_prompt_after_red(runner)
+    lengths = [len(given_by(prompt, "part-{}".format(at))) for at in range(8)]
+    assert len(set(lengths)) == 1
+    assert (12400 < lengths[0] <= 12500, sum(lengths) <= 100000) == (True, True)
+
+
+def test_red_checks_at_the_total_keep_the_limit_of_one_check(loop, runner):
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    given_red_checks(loop, *[20000] * 4, 10000, 10000)
+
+    ran = loop.run(SPEC)
+
+    assert ran.status == 1
+    assert "characters are missing here" not in fix_prompt_after_red(runner)
+
+
+def given_a_prebuild_that_goes_red_for_two_checks(loop):
+    write_suite(loop.repo.work, check("prove", "one", prebuild="compile"),
+                check("prove", "two", prebuild="compile"),
+                prebuilds={"compile": {"command": ["compile", "all"]}})
+    git(loop.repo.work, "add", "-A")
+    git(loop.repo.work, "commit", "--quiet", "-m", "A Suite")
+    git(loop.repo.work, "push", "--quiet", "origin", loop.repo.target)
+    loop.runner.stub("prove")
+    loop.runner.stub("compile", says="error CS1002\n", status=1)
+    return Sessions(loop.repo, loop.runner)
+
+
+def test_the_fix_is_handed_the_name_of_each_check_behind_a_red_prebuild(loop, runner):
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    given_a_prebuild_that_goes_red_for_two_checks(loop)
+
+    ran = loop.run(SPEC)
+
+    assert ran.status == 1
+    prompt = fix_prompt_after_red(runner)
+    assert all("error CS1002" in given_by(prompt, name) for name in ("prove one", "prove two"))
+
+
+def file_named_to_the_fix(runner):
+    return Path(re.search(r"The whole output is in (.+\.out)\.", fix_prompt_after_red(runner)).group(1))
+
+
+def test_the_fix_is_handed_the_full_path_of_the_file_that_holds_the_whole_output(loop, runner):
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    given_sessions_that_report(loop)
+    whole = lines_to(150000)
+    runner.stub("dotnet", says=whole, status=1)
+
+    ran = loop.run(SPEC)
+
+    assert ran.status == 1
+    named = file_named_to_the_fix(runner)
+    assert named.is_absolute()
+    assert whole in named.read_text(encoding="utf-8")
+
+
+def test_a_rerun_of_the_loop_names_the_file_with_the_rerun_s_own_output(loop, runner):
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    given_sessions_that_report(loop)
+    runner.stub("dotnet", says="the first run of the loop failed\n", status=1)
+    loop.run(SPEC)
+    runner.made.clear()
+    runner.stub("dotnet", says="the rerun failed\n", status=1)
+
+    ran = loop.run(SPEC)
+
+    assert ran.status == 1
+    held = file_named_to_the_fix(runner).read_text(encoding="utf-8")
+    assert ("the rerun failed" in held, "the first run of the loop failed" in held) == (True, False)
+
+
+def test_a_suite_past_every_limit_cuts_no_review_report_and_no_line_the_build_wrote(loop, runner):
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    sessions = given_red_checks(loop, *[30000] * 8)
+    report = "## Spec. Found this.\n" + lines_to(30000)
+    chose = "CHOSE " + "a long reason " * 3000
+    sessions.says.update({"review-spec": report, "implement": chose})
+
+    ran = loop.run(SPEC)
+
+    assert ran.status == 1
+    prompt = fix_prompt_after_red(runner)
+    assert (report in prompt, chose in prompt) == (True, True)
+
+
+def rules_given(call):
+    given = call[call.index("--allowedTools") + 1:]
+    return given[:next(at for at, word in enumerate(given) if word.startswith("--"))]
+
+
+def may_read_the_log_folder(loop, call):
+    return read_rule(loop.records()) in rules_given(call)
+
+
+def test_the_fix_alone_may_read_the_run_s_log_folder(loop, runner):
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    given_sessions_that_report(loop)
+    given_a_suite_red_on_every_run(runner)
+
+    ran = loop.run(SPEC)
+
+    assert ran.status == 1
+    commands = {call[-1].split("\n")[0] for call in step_calls(runner) if may_read_the_log_folder(loop, call)}
+    assert commands == {"/skillworks:implement 168 --fix"}
 
 
 def test_the_fix_step_before_the_suite_is_told_of_no_failure(loop, runner):
@@ -5882,7 +6071,7 @@ def test_every_session_and_the_landing_may_read_the_plugins_own_files(loop, runn
 
     loop.run(SPEC)
 
-    assert read_rules_of_sessions(runner) == {plugin_read_rule(ROOT / "plugins" / "skillworks")}
+    assert read_rules_of_sessions(runner) == {read_rule(ROOT / "plugins" / "skillworks")}
 
 
 def system_prompts_of_sessions(runner):
@@ -5908,7 +6097,7 @@ def test_every_session_and_the_landing_is_told_to_run_steering_file_with_no_stat
     (PurePosixPath("/opt/skillworks"), "Read(//opt/skillworks/**)"),
 ])
 def test_the_read_rule_names_a_folder_the_way_claude_code_reads_one(folder, rule):
-    assert plugin_read_rule(folder) == rule
+    assert read_rule(folder) == rule
 
 
 def test_bypass_runs_every_session_and_the_landing_in_bypass_mode(loop, runner):

@@ -784,6 +784,24 @@ def test_a_prebuild_that_fails_is_red_for_each_check_naming_it_and_they_do_not_r
         False, True, ("prove one", "prove two"), 2, [["compile", "all"], ["lint"]])
 
 
+def test_the_outcome_holds_what_each_check_said_apart_and_whether_it_is_red_run_or_not(repo, runner):
+    write_suite(repo.work, check("prove"), check("lint"))
+    runner.stub("prove", says="a test failed\n", status=1)
+    runner.stub("lint")
+    kept_reds = {}
+    Suite(runner, repo.work, kept_reds=kept_reds).run()
+    runner.made.clear()
+
+    outcome = Suite(runner, repo.work, kept_reds=kept_reds).run()
+
+    assert run_by(runner) == []
+    prove, lint = outcome.each_said
+    assert (prove.check, prove.red, lint.check, lint.red) == ("prove", True, "lint", False)
+    assert prove.said.startswith("prove did not run, because it went red on the same inputs")
+    assert prove.said.endswith("a test failed\n")
+    assert lint.said.startswith("lint did not run, because Proof ")
+
+
 def test_a_machine_that_is_not_ready_stops_the_run_before_any_prebuild(tmp_path, runner):
     write_suite(tmp_path, check("prove", prebuild="build", ready=["ping"], message="no store"),
                 prebuilds=BUILD)
@@ -2721,6 +2739,14 @@ def test_the_steps_page_says_a_session_in_the_loop_runs_only_trials():
 
     assert "A Session in the loop runs only Trials" in text
     assert "runs `skillworks-suite` while it builds" not in text
+
+
+def test_the_steps_page_says_fix_gets_the_red_checks_cut_to_the_limits_with_the_file_of_the_whole_output():
+    text = flat_text(STEPS_PAGE)
+
+    for words in ("`fix` gets the red checks only", "at most 20,000 characters", "at most 100,000",
+                  "`.spec-loop/<spec>/ticket-<n>-suite.out`"):
+        assert words in text, words
 
 
 def test_the_steering_page_says_a_session_in_the_loop_reads_the_suite_file_only_for_trials():

@@ -56,13 +56,14 @@ from fetch_origin import fetch_origin
 from judges.judges import DEEPENING, DRIFT, JUDGES, NAME, SIMPLIFY, told_to_judge
 from judges.earlier_run import earlier_run
 from layers.layers import repo_steering_of
+from output.limits import held_to_the_limits
 from output.streams import speaking_any_character
 from position.position import (BASELINE, BUILDING, CUTTING, DEEPENING_CHECK, DONE, DRIFT_CHECK,
                                END_PATIENCE, FINISHED, HEARTBEAT_SECONDS, NAME_CHECK, NOW, OFF,
                                PATIENCE, POSITION, SIMPLIFY_CHECK, STOPPED, Position,
                                position_time, written_whole)
 from position.position import FULL_RUN as DOING_FULL_RUN
-from runner import Subprocess, given_every_session, session_changes
+from runner import Subprocess, session_arguments, session_changes
 from seed_steering import missing_steering
 from sidecar.landed import Landed
 from sidecar.locator import main_checkout_of
@@ -111,6 +112,8 @@ class Step(NamedTuple):
     session: bool = True
     # Empty only where the driver does the work, because no Session is there to be told anything.
     told: str = ""
+    # A review that read the log folder would not judge with fresh eyes.
+    reads_log_folder: bool = False
 
 
 # What a Session that changes nothing must leave on the Tracker, so one that stopped short is Nudged.
@@ -180,7 +183,7 @@ STEPS = (
     + tuple(Step(axis, PLUGIN + "review-" + axis + " {}", AXIS_CHECKS, False, told=TOLD_TO_JUDGE)
             for axis in REVIEW_STEPS)
     + (Step("fix", PLUGIN + "implement {} --fix", "no-error command-loaded ticket-open", True,
-            told=TOLD_TO_BUILD),
+            told=TOLD_TO_BUILD, reads_log_folder=True),
        Step("sweep", PLUGIN + "comment-sweep", "no-error command-loaded ticket-open", False,
             told=TOLD_TO_JUDGE),
        Step("suite", "the whole suite, as the Suite file names it",
@@ -731,13 +734,13 @@ class Loop:
 
     # Only a Session started for a ticket names one, so the hook tags no commit of the Cut or a check.
     # The prompt goes on stdin, because Windows ends a command line at 32,767 characters.
-    def claude_p(self, prompt, *rest, ticket=None):
+    def claude_p(self, prompt, *rest, ticket=None, may_read=()):
         rest = [str(a) for a in rest] or self.new_session()
         sidecar_steering = self.sidecar_steering()
         return self.runner.run(
             ["claude", "-p"] + rest
             + ["--permission-mode", self.permission_mode, "--output-format", "json"]
-            + given_every_session(sidecar_steering),
+            + session_arguments(sidecar_steering, may_read),
             self.job_worktree,
             session_changes(self.tracker.commit_ticket(ticket) if ticket else None, sidecar_steering,
                             build_helper_changes(self.job_worktree)),
@@ -822,10 +825,18 @@ class Loop:
                 "that axis made.\n{}").format(asked, reports.rstrip("\n"))
         said += self.build_lines(ticket)
         if self.red_suite is not None:
-            said += ("\n\n## The suite went red\n\nThe driver ran it as often as the Suite file "
-                     "asks, and it went red every time. What it said follows.\n\n{}\n").format(
-                         self.red_suite.said.rstrip("\n"))
+            said += self.red_report(ticket)
         return said, ""
+
+    def red_report(self, ticket):
+        red = [each for each in self.red_suite.each_said if each.red]
+        return ("\n\n## The suite went red\n\nThe driver ran it as often as the Suite file asks, and "
+                "it went red every time. Each red check follows, with what it said. Where a check "
+                "said too much, a line says how many characters are missing. The whole output is in "
+                "{}. Read it there when the cause is not below.\n\n{}").format(
+                    self.step_file(ticket, "suite", "out").as_posix(),
+                    "\n".join("### {}\n\n{}\n".format(each.check, said) for each, said in zip(
+                        red, held_to_the_limits([each.said for each in red]))))
 
     # Handed on, so the list at the end of the run shows a line the fix carries forward only once.
     def build_lines(self, ticket):
@@ -1053,7 +1064,8 @@ class Loop:
 
     # A Nudge resumes the Session the step's result names, so a finish is not sent to the build's.
     def run_sessions(self, ticket, step, prompt, rest, held, reasons):
-        ran = self.claude_p(prompt, *rest, ticket=ticket)
+        may_read = (self.log_dir,) if step.reads_log_folder else ()
+        ran = self.claude_p(prompt, *rest, ticket=ticket, may_read=may_read)
         written(reasons, ran.err)
         nudge = 0
         while True:
@@ -1089,7 +1101,7 @@ class Loop:
             sidecar_steering = self.sidecar_steering() is not None
             ran = self.claude_p("".join(owed(self.tracker, ticket, step, check, sidecar_steering)
                                         for check in failed) + NUDGE_TAILS[step.told],
-                                "--resume", field(held, "session_id"), ticket=ticket)
+                                "--resume", field(held, "session_id"), ticket=ticket, may_read=may_read)
             appended(reasons, ran.err)
 
     # Every check runs every time, since a Nudge that mends one thing can break another.

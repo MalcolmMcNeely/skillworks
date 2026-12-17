@@ -60,16 +60,26 @@ PREBUILD_IN_IMAGE = ("a check names both `prebuild` and `image`. A check that ru
                      "on a copy of the files, apart from what the Prebuild built")
 
 
+class CheckSaid(NamedTuple):
+    check: str
+    said: str
+    red: bool
+
+
 class Outcome(NamedTuple):
     passed: bool
     said: str
     # False when the checks never started, so nothing at all was proved about the work.
     ready: bool = True
-    red: tuple = ()
+    each_said: tuple = ()
     flakes: tuple = ()
     # None when every check was in play, so a caller can tell a Suite that skipped none from one that touched none.
     touched: tuple = None
     checks: int = 0
+
+    @property
+    def red(self):
+        return tuple(each.check for each in self.each_said if each.red)
 
 
 class Flake(NamedTuple):
@@ -649,9 +659,12 @@ class Suite:
                        if held is None else None
                        for index, (check, held) in enumerate(zip(wanted, found))]
             ran = [each.result() if each else None for each in running]
-        went_red = [(check, key) for check, key, held, each in zip(wanted, keys, found, ran)
-                    if each and each.status != 0 or isinstance(held, KeptRed)]
+        each_said = tuple(
+            CheckSaid(" ".join(check.command), said_by(check, held, each),
+                      each.status != 0 if each else isinstance(held, KeptRed))
+            for check, held, each in zip(wanted, found, ran))
         if self.fresh:
+            went_red = [(check, key) for check, key, each in zip(wanted, keys, each_said) if each.red]
             proofs.forget({check.named() for check, _ in went_red},
                           {key for _, key in went_red if key})
         else:
@@ -659,14 +672,14 @@ class Suite:
             for check, key, each in zip(wanted, keys, ran):
                 if key and each and each.status == 0:
                     proofs.keep(key, made, check.named())
-        said = "".join(said_by(check, held, each) for check, held, each in zip(wanted, found, ran))
         passed = [(None if isinstance(held, KeptRed) else held) if each is None
                   else each if each.status == 0 else None
                   for held, each in zip(found, ran)]
-        red = tuple(" ".join(check.command) for check, _ in went_red)
         reds = {index: each.out + each.err for index, each in enumerate(ran)
                 if each and each.status != 0}
-        return Outcome(not red, said, red=red), passed, reds
+        outcome = Outcome(not any(each.red for each in each_said),
+                          "".join(each.said for each in each_said), each_said=each_said)
+        return outcome, passed, reds
 
     # The Suite reads no output, so the team's Rerun finds what went red itself, such as in a results file.
     def run_check(self, check, red_before=False, built=None):

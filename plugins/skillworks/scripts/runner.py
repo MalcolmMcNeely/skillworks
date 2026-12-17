@@ -54,16 +54,14 @@ PLUGIN_FOLDER = Path(__file__).resolve().parents[1]
 
 
 # Claude Code reads a rule's path from the root as //, and a Windows drive as its first folder.
-def plugin_read_rule(folder=PLUGIN_FOLDER):
+def read_rule(folder):
     drive = folder.drive.rstrip(":").lower()
     below = "/".join(folder.parts[1:])
     return "Read(//{}/**)".format("/".join(part for part in (drive, below) if part))
 
 
-# A Session works in its worktree, and a skill's own files sit outside it.
 # The allow rule matches steering-file alone, so a status check written after it is a Denial.
 GIVEN_EVERY_SESSION = [
-    "--allowedTools", plugin_read_rule(),
     "--append-system-prompt",
     "Run `steering-file` on its own, with no `echo`, no `$?` and no `$LASTEXITCODE` after it. "
     "It says when a file is missing.",
@@ -74,10 +72,13 @@ SIDECAR_SETTINGS = ".claude/settings.json"
 
 
 # On Windows the local settings file does not reach a worktree, so the Sidecar's is named outright.
-def given_every_session(sidecar_steering=None):
+def session_arguments(sidecar_steering=None, may_read=()):
+    # These folders sit outside the worktree, and `--add-dir` would let the Session write there too.
+    given = ["--allowedTools", *(read_rule(folder) for folder in (PLUGIN_FOLDER, *may_read)),
+             *GIVEN_EVERY_SESSION]
     if sidecar_steering is None:
-        return list(GIVEN_EVERY_SESSION)
-    given = GIVEN_EVERY_SESSION + ["--add-dir", Path(sidecar_steering).as_posix()]
+        return given
+    given += ["--add-dir", Path(sidecar_steering).as_posix()]
     settings = Path(sidecar_steering) / SIDECAR_SETTINGS
     if settings.is_file():
         given += ["--settings", settings.as_posix()]

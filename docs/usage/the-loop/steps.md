@@ -84,10 +84,17 @@ by one. A machine that is not ready is not a red Suite: the loop stops and names
 Then the checks run together, so the Suite takes as long as its slowest check.
 
 **A red Suite goes round once.** Red on every one of its `runs` belongs to the ticket. The script puts
-the failing output into the `fix` prompt, then runs `sweep`, then the Suite again. Green carries on to
+the red checks into the `fix` prompt, then runs `sweep`, then the Suite again. Green carries on to
 `finish`. Red a second time stops the loop. There is never a second round. The checks that passed
 before the fix keep their Proofs, and a red check keeps its red, so the second Suite runs only the
 checks whose inputs the fix changed.
+
+**`fix` gets the red checks only, each cut to a limit.** Every red check is named, with what it said.
+One check gives at most 20,000 characters, and all of them together at most 100,000. When they would
+pass the total, each gets an equal share of it. A cut keeps the start and the end of what the check
+said, and a line at the cut says how many characters are missing. No setting changes the limits. The
+prompt also names the file that holds the whole output, `.spec-loop/<spec>/ticket-<n>-suite.out`, by
+its full path. That file is never cut, and `fix` may read it.
 
 **A Flake is green, and never silent.** A check that goes red and then passes on a later run of the
 same Suite is a Flake. The `suite` step counts it as passed and goes on to `finish`, with no `fix`.
