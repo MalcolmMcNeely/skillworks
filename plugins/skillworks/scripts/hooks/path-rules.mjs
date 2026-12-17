@@ -6,6 +6,7 @@ import { realPath } from "../checkouts/real-path.mjs";
 import { steeringRoot } from "../layers/steering-folder.mjs";
 import { matches, RULES_FOLDER, steeringRules } from "../steering/rules/rule-files.mjs";
 import { claimRule } from "./sent-rules.mjs";
+import { fileReadBy } from "./shell-read.mjs";
 
 // Node reads the /c/ of a Git Bash path as a folder of the current drive.
 function withDrive(path) {
@@ -18,15 +19,21 @@ function fileInRepo(path, repo) {
   return checkout?.repo === repo ? relative(checkout.root, file).split(sep).join("/") : undefined;
 }
 
-function matchingRules({ cwd, tool_input: input }) {
-  if (typeof input?.file_path !== "string") return [];
+function touchedPath({ tool_name: tool, tool_input: input }) {
+  return tool === "Bash" || tool === "PowerShell" ? fileReadBy(tool, input?.command) : input?.file_path;
+}
+
+function matchingRules(payload) {
+  const { cwd } = payload;
+  const touched = touchedPath(payload);
+  if (typeof touched !== "string") return [];
   // A command can move the Session to another folder, and its imported rules still come from where it started.
   const session = checkoutOf(process.env.CLAUDE_PROJECT_DIR || cwd);
   if (session === undefined) return [];
   const steering = steeringRoot(session.root);
   const pathRules = steeringRules(steering).filter(({ kind }) => kind === "path");
   if (pathRules.length === 0) return [];
-  const file = fileInRepo(resolve(cwd, withDrive(input.file_path)), session.repo);
+  const file = fileInRepo(resolve(cwd, withDrive(touched)), session.repo);
   if (file === undefined) return [];
   return pathRules
     .filter(({ globs }) => matches(globs, file))

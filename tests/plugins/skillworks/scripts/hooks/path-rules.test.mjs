@@ -17,6 +17,8 @@ const CLOCKS = "Read one clock and inject it.";
 
 const ROUTES = "Give each route one handler.";
 
+const ON_WINDOWS = { skip: process.platform === "win32" ? false : "only Windows has these paths" };
+
 let temp;
 let work;
 let nested;
@@ -73,15 +75,19 @@ function started({ marks = {}, args = [], stdio = "pipe" } = {}) {
   return { child, ended };
 }
 
-function inputOf(file, { tool = "Read", cwd = work, session = SESSION, agent } = {}) {
+function payloadOf(tool, input, { cwd = work, session = SESSION, agent } = {}) {
   return JSON.stringify({
     session_id: session,
     cwd,
     hook_event_name: "PostToolUse",
     tool_name: tool,
-    tool_input: { file_path: file },
+    tool_input: input,
     ...(agent === undefined ? {} : { agent_id: agent, agent_type: "general-purpose" }),
   });
+}
+
+function inputOf(file, { tool = "Read", ...asked } = {}) {
+  return payloadOf(tool, { file_path: file }, asked);
 }
 
 function run(input, marks) {
@@ -102,12 +108,16 @@ async function contextFor(file, { marks, ...asked } = {}) {
   return contextIn(await run(inputOf(file, asked), marks));
 }
 
-test("the Plugin runs this script with node after Read, Edit and Write", async () => {
+async function contextAfter(tool, command, { marks, ...asked } = {}) {
+  return contextIn(await run(payloadOf(tool, { command }, asked), marks));
+}
+
+test("the Plugin runs this script with node after each file tool and each shell", async () => {
   const { PostToolUse } = JSON.parse(await readFile(join(PLUGIN, "hooks", "hooks.json"), "utf8")).hooks;
 
   const entry = PostToolUse.find((group) => group.hooks.some((hook) => hook.command === "node" &&
     hook.args.join(" ") === "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/path-rules.mjs"));
-  assert.equal(entry?.matcher, "Read|Edit|Write");
+  assert.equal(entry?.matcher, "Read|Edit|Write|Bash|PowerShell");
 });
 
 for (const tool of ["Read", "Edit", "Write"]) {
@@ -117,6 +127,160 @@ for (const tool of ["Read", "Edit", "Write"]) {
     assert.ok((await contextFor(await write(work, "src/a.cs"), { tool })).includes(CLOCKS));
   });
 }
+
+for (const command of [
+  "cat src/a.cs",
+  "cat -n src/a.cs",
+  "cat -- src/a.cs",
+  "cat src/a.cs\n",
+  "head src/a.cs",
+  "head -n 20 src/a.cs",
+  "head -n20 src/a.cs",
+  "head -20 src/a.cs",
+  "head -qn 20 src/a.cs",
+  "head --lines 20 src/a.cs",
+  "head --lines=20 src/a.cs",
+  "head src/a.cs -c 100",
+  "tail src/a.cs",
+  "tail -n +20 src/a.cs",
+]) {
+  test(`${JSON.stringify(command)} in Bash brings the rule`, async () => {
+    await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+    await write(work, "src/a.cs");
+
+    assert.ok((await contextAfter("Bash", command)).includes(CLOCKS));
+  });
+}
+
+for (const command of ["cat 'my code/a b.cs'", 'cat "my code/a b.cs"', "cat my\\ code/a\\ b.cs", "cat 'my code'/\"a b\".cs"]) {
+  test(`${command} in Bash brings the rule of a path with spaces`, async () => {
+    await pathRule(work, "clocks.md", "my code/*.cs", CLOCKS);
+    await write(work, "my code/a b.cs");
+
+    assert.ok((await contextAfter("Bash", command)).includes(CLOCKS));
+  });
+}
+
+for (const command of [
+  "Get-Content src/a.cs",
+  "get-content src/a.cs",
+  "Get-Content src/a.cs -TotalCount 20",
+  "Get-Content -TotalCount 20 src/a.cs",
+  "Get-Content -Tail:20 src/a.cs",
+  "Get-Content -Raw src/a.cs",
+  "Get-Content -Path src/a.cs -Encoding utf8",
+  "Get-Content -LiteralPath 'src/a.cs'",
+  "Get-Content -Path:'src/a.cs'",
+  "cat src/a.cs",
+  process.platform === "win32" ? "cat src/a.cs -TotalCount 20" : "cat -n src/a.cs",
+  "head -n 20 src/a.cs",
+  "tail -n 20 src/a.cs",
+]) {
+  test(`${command} in PowerShell brings the rule`, async () => {
+    await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+    await write(work, "src/a.cs");
+
+    assert.ok((await contextAfter("PowerShell", command)).includes(CLOCKS));
+  });
+}
+
+for (const [command, name] of [
+  ["Get-Content 'my code/a b.cs'", "my code/a b.cs"],
+  ['Get-Content "my code/a b.cs"', "my code/a b.cs"],
+  ["Get-Content my` code/a` b.cs", "my code/a b.cs"],
+  ["Get-Content 'my code/it''s.cs'", "my code/it's.cs"],
+  ["Get-Content -LiteralPath 'my code/[id].cs'", "my code/[id].cs"],
+]) {
+  test(`${command} in PowerShell brings the rule of the path it spells`, async () => {
+    await pathRule(work, "clocks.md", "my code/*.cs", CLOCKS);
+    await write(work, name);
+
+    assert.ok((await contextAfter("PowerShell", command)).includes(CLOCKS));
+  });
+}
+
+test("a Get-Content of a Windows path brings the rule", ON_WINDOWS, async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  const file = await write(work, "src/a.cs");
+
+  assert.ok((await contextAfter("PowerShell", `Get-Content ${file}`)).includes(CLOCKS));
+});
+
+test("a Get-Content of a Windows path in the home folder brings the rule", ON_WINDOWS, async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  await write(work, "src/a.cs");
+
+  const marks = { HOME: work, USERPROFILE: work };
+  assert.ok((await contextAfter("PowerShell", "Get-Content ~\\src\\a.cs", { marks })).includes(CLOCKS));
+});
+
+test("a shell read finds a relative path from the folder the command ran in", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  await write(work, "src/a.cs");
+
+  assert.ok((await contextAfter("Bash", "cat a.cs", { cwd: join(work, "src") })).includes(CLOCKS));
+});
+
+test("a shell read finds a path in the home folder", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  await write(work, "src/a.cs");
+
+  const marks = { HOME: work, USERPROFILE: work };
+  assert.ok((await contextAfter("Bash", "cat ~/src/a.cs", { marks })).includes(CLOCKS));
+});
+
+for (const [tool, command] of [
+  ["Bash", "sed -i s/a/b/ src/a.cs"],
+  ["Bash", "cat src/a.cs src/b.cs"],
+  ["Bash", "cat src/*.cs"],
+  ["Bash", "cat src/{a,b}.cs"],
+  ["Bash", "cat src/a.cs > src/b.cs"],
+  ["Bash", "cat src/a.cs | wc -l"],
+  ["Bash", "cat src/a.cs && rm src/a.cs"],
+  ["Bash", "cat src/a.cs\nrm src/a.cs"],
+  ["Bash", "cat src/$(ls)"],
+  ["Bash", "grep x src/a.cs"],
+  ["Bash", "head -n 20"],
+  ["Bash", "cat src/'a.cs"],
+  ["Bash", ""],
+  ["Bash", undefined],
+  ["PowerShell", "Set-Content src/a.cs x"],
+  ["PowerShell", "Get-Content src/a.cs, src/b.cs"],
+  ["PowerShell", "Get-Content src/*.cs"],
+  ["PowerShell", "Get-Content 'src/*.cs'"],
+  ["PowerShell", "Get-Content src/a.cs -Exclude a.cs"],
+  ["PowerShell", "head src/a.cs src/b.cs"],
+  ["PowerShell", "Get-Content src/a.cs | Set-Content src/b.cs"],
+  ["PowerShell", "Get-Content src/a.cs; Remove-Item src/a.cs"],
+  ["PowerShell", "Get-Content (Get-Item src/a.cs)"],
+  ["PowerShell", "Get-Content src/$file"],
+  ["PowerShell", "Get-Content -Path"],
+  ["PowerShell", "Get-Content src/'a.cs"],
+  ["PowerShell", `Get-Content src/a.cs${'"'.repeat(100)}(`],
+]) {
+  test(`${JSON.stringify(command)} in ${tool} brings nothing`, async () => {
+    await pathRule(work, "clocks.md", "src/*", CLOCKS);
+    await write(work, "src/a.cs");
+    await write(work, "src/b.cs");
+
+    assert.equal(await contextAfter(tool, command), "");
+  });
+}
+
+test("a shell read does not bring a rule that a Read brought", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  await contextFor(await write(work, "src/a.cs"));
+
+  assert.equal(await contextAfter("Bash", "cat src/a.cs"), "");
+});
+
+test("a Read does not bring a rule that a shell read brought", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  const file = await write(work, "src/a.cs");
+  await contextAfter("Bash", "cat src/a.cs");
+
+  assert.equal(await contextFor(file), "");
+});
 
 test("a file that two Path rules name brings both, and not a rule that does not name it", async () => {
   await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
@@ -318,8 +482,6 @@ test("a new file in a new folder matches through the nearest folder that exists"
 
   assert.ok((await contextFor(join(work, "short", "new", "deep", "b.cs"), { tool: "Write" })).includes(CLOCKS));
 });
-
-const ON_WINDOWS = { skip: process.platform === "win32" ? false : "only Windows has these paths" };
 
 for (const [said, respelled] of [
   ["a drive letter in another letter case", (path) =>
