@@ -1,7 +1,10 @@
 import { createHash } from "node:crypto";
-import { closeSync, mkdirSync, openSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, rmSync, statSync, utimesSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+
+// Claude Code deletes a Session's history after 30 days unless told otherwise, and then nobody can resume it.
+const OLD_MS = 30 * 24 * 60 * 60 * 1000;
 
 // Claude Code names a folder for the Plugin's own state, and a version that does not still needs one outside the repo.
 function stateFolder() {
@@ -26,5 +29,22 @@ export function claimRule(context, name) {
   } catch (fault) {
     if (fault.code === "EEXIST") return false;
     throw fault;
+  }
+}
+
+export function forgetSentRules(context) {
+  rmSync(contextFolder(context), { recursive: true, force: true });
+}
+
+export function removeOldState(context) {
+  if (!existsSync(stateFolder())) return;
+  const now = Date.now();
+  const own = contextFolder(context);
+  // A resumed Session still holds its rules, so its state starts a new life and no Session removes it.
+  if (existsSync(own)) utimesSync(own, now / 1000, now / 1000);
+  for (const name of readdirSync(stateFolder())) {
+    const folder = join(stateFolder(), name);
+    const changed = statSync(folder, { throwIfNoEntry: false })?.mtimeMs;
+    if (now - changed > OLD_MS) rmSync(folder, { recursive: true, force: true });
   }
 }

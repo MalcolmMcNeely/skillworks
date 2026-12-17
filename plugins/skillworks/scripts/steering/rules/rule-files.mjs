@@ -4,11 +4,11 @@ import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { realPath } from "../../checkouts/real-path.mjs";
 import { STEERING_FOLDER } from "../../layers/steering-folder.mjs";
-import { globsOf } from "./frontmatter.mjs";
+import { globsOf, titleOf } from "./frontmatter.mjs";
 import { matches, namesEveryFile } from "./globs.mjs";
 import { importedBy, textOf } from "./imports.mjs";
 
-export { matches };
+export { matches, titleOf };
 
 export const RULES_FOLDER = `${STEERING_FOLDER}/rules`;
 

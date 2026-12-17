@@ -155,6 +155,26 @@ def test_a_path_rule_in_the_sidecar_loads_once_when_a_session_reads_the_files_it
     assert [sent.count(PATH_RULE_LINE) for sent in requests] == [0, 1, 1]
 
 
+LIST_SENTENCE = ("The team has a rule for some files. Before you write a file that a rule below names, "
+                 "read that rule.")
+
+
+def test_a_session_starts_with_the_list_of_the_path_rules_in_the_sidecar(started_with_a_path_rule):
+    first = started_with_a_path_rule.requests_in_the_main_checkout()[0]
+
+    rule = started_with_a_path_rule.sidecar / RULES_FOLDER / "source.md"
+    assert (first.count(LIST_SENTENCE), first.count("- Source: {} (src/*.cs)".format(rule.as_posix()))) == (1, 1)
+
+
+def test_a_path_rule_that_a_session_read_in_full_does_not_come_again_with_a_file_it_names(started_with_a_path_rule):
+    rule = started_with_a_path_rule.sidecar / RULES_FOLDER / "source.md"
+    started_with_a_path_rule.api.reads.insert(0, rule.as_posix())
+
+    requests = started_with_a_path_rule.requests_in_the_main_checkout("--allowedTools", "Read")
+
+    assert [sent.count(PATH_RULE_LINE) for sent in requests] == [0, 1, 1, 1]
+
+
 def test_a_path_rule_that_cannot_load_lets_the_read_go_on_and_says_why_in_the_debug_log(
         started_with_a_path_rule, tmp_path):
     # A file in place of any folder higher up would stop Claude Code from starting the hook.

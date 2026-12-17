@@ -129,6 +129,13 @@ function pathsOf({ value, beneath }) {
   return valuesOf([value, ...beneath.map((line) => line.trim())]);
 }
 
+// A # line in the frontmatter is a YAML comment, and only one below it is a heading.
+export function titleOf(text) {
+  const held = frontmatterLines(text).length;
+  const body = text.split(/\r\n|\n/).slice(held === 0 ? 0 : held + 2);
+  return body.map((line) => /^#\s+(.*\S)/.exec(line)?.[1]).find(Boolean);
+}
+
 export function globsOf(text) {
   try {
     const entries = entriesOf(frontmatterLines(text));

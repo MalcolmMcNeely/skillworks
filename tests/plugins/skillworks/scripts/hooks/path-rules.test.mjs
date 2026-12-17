@@ -328,6 +328,56 @@ test("a rule sent before does not hold back another that the next file brings", 
   assert.deepEqual([CLOCKS, ROUTES].map((text) => context.includes(text)), [false, true]);
 });
 
+const RULE_TEXT = `---\npaths: "**/*"\n---\n\n# A rule\n\n${CLOCKS}\n`;
+
+const NUMBERED = RULE_TEXT.trimEnd().split("\n").map((line, at) => `     ${at + 1}\t${line}`).join("\n");
+
+const FIRST_LINES = RULE_TEXT.split("\n").slice(0, 5).join("\n");
+
+function readOf(path, content, asked) {
+  const answer = { type: "text", file: { filePath: path, content } };
+  return { ...JSON.parse(inputOf(path, asked)), tool_response: answer };
+}
+
+function shellReadOf(tool, command, stdout) {
+  return { ...JSON.parse(payloadOf(tool, { command })), tool_response: { stdout, stderr: "", interrupted: false } };
+}
+
+for (const [said, readIn, isSent] of [
+  ["a full Read", (path) => readOf(path, RULE_TEXT), true],
+  ["a full Read of a rule with Windows line ends", (path) => readOf(path, RULE_TEXT.replaceAll("\n", "\r\n")), true],
+  ["a full cat in Bash", (path) => shellReadOf("Bash", `cat '${path}'`, RULE_TEXT.trimEnd()), true],
+  ["a full cat with line numbers", (path) => shellReadOf("Bash", `cat -n '${path}'`, NUMBERED), true],
+  ["a full Get-Content", (path) => shellReadOf("PowerShell", `Get-Content '${path}'`, RULE_TEXT.replaceAll("\n", "\r\n")), true],
+  ["a Read of a part", (path) => readOf(path, FIRST_LINES), false],
+  ["a head of a part", (path) => shellReadOf("Bash", `head -n 5 '${path}'`, FIRST_LINES), false],
+  ["a head that cuts the last line", (path) => shellReadOf("Bash", `head -c 60 '${path}'`, RULE_TEXT.slice(0, -5)), false],
+  ["a Read that answers with no text", (path) => ({ ...JSON.parse(inputOf(path)), tool_response: { type: "file_unchanged" } }), false],
+]) {
+  test(`${said} of a Path rule's own file ${isSent ? "counts" : "does not count"} as sent`, async () => {
+    await sidecarSteering();
+    const rule = await write(sidecar, `${RULES}/clocks.md`, RULE_TEXT);
+
+    const atTheRead = contextIn(await run(JSON.stringify(readIn(rule))));
+
+    const atAMatch = await contextFor(await write(work, "src/a.cs"));
+    assert.deepEqual([atTheRead, atAMatch.includes(CLOCKS)], ["", !isSent]);
+  });
+}
+
+test("a full Read of a rule that names its own file does not bring the rule a second time", async () => {
+  const rule = await write(work, `${RULES}/clocks.md`, RULE_TEXT);
+
+  assert.equal(contextIn(await run(JSON.stringify(readOf(rule, RULE_TEXT)))), "");
+});
+
+test("a rule a subagent read in full still comes to its Session", async () => {
+  const rule = await write(work, `${RULES}/clocks.md`, RULE_TEXT);
+  await run(JSON.stringify(readOf(rule, RULE_TEXT, { agent: "a1b2" })));
+
+  assert.ok((await contextFor(await write(work, "src/a.cs"))).includes(CLOCKS));
+});
+
 for (const [said, first, next] of [
   ["a subagent gets a rule its parent already has", {}, { agent: "a1b2" }],
   ["a parent gets a rule its subagent already has", { agent: "a1b2" }, {}],
