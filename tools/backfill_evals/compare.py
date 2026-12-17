@@ -10,7 +10,8 @@ import score
 import shape
 from context_backfill.backfill import SCRATCH
 from context_backfill.context_map import MAP_FILE
-from runner import NOT_FOUND, Ran, Subprocess, session_changes
+from runner import NOT_FOUND, Ran, Subprocess
+from session.start import session_changes
 from steering.target_branch import LOOP_FILE
 from stop import refusal
 

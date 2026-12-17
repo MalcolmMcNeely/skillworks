@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 from typing import NamedTuple
 
-from runner import session_changes
+from session.start import session_changes
 from stop import refusal
 
 YES, NO, UNKNOWN = "yes", "no", "unknown"

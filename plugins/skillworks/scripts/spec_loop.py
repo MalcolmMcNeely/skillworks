@@ -51,7 +51,6 @@ from count.renames import (RENAMES, count_renames, has_no_glossary_word, name_of
 from count.findings import FINDINGS, enabled_in, read_findings
 from count.simplify_ticket import simplify_ticket
 from count.verdicts import VERDICTS, read_verdicts
-from dotnet.build_helpers import build_helper_changes
 from fetch_origin import fetch_origin
 from judges.judges import DEEPENING, DRIFT, JUDGES, NAME, SIMPLIFY, told_to_judge
 from judges.earlier_run import earlier_run
@@ -63,8 +62,9 @@ from position.position import (BASELINE, BUILDING, CUTTING, DEEPENING_CHECK, DON
                                PATIENCE, POSITION, SIMPLIFY_CHECK, STOPPED, Position,
                                position_time, written_whole)
 from position.position import FULL_RUN as DOING_FULL_RUN
-from runner import Subprocess, session_arguments, session_changes
+from runner import Subprocess
 from seed_steering import missing_steering
+from session.start import start_session
 from sidecar.landed import Landed
 from sidecar.locator import main_checkout_of
 from sidecar.pull import pull_steering
@@ -735,21 +735,17 @@ class Loop:
                        "recorded. {}".format(self.job_worktree, found.err.strip()))
         session = str(uuid.uuid4())
         appended(Path(found.out.strip()) / ticket_worktree.SESSIONS_RECORD, session + "\n")
-        return ["--session-id", session]
+        return session
 
     # Only a Session started for a ticket names one, so the hook tags no commit of the Cut or a check.
-    # The prompt goes on stdin, because Windows ends a command line at 32,767 characters.
-    def claude_p(self, prompt, *rest, ticket=None, may_read=()):
-        rest = [str(a) for a in rest] or self.new_session()
-        sidecar_steering = self.sidecar_steering()
-        return self.runner.run(
-            ["claude", "-p"] + rest
-            + ["--permission-mode", self.permission_mode, "--output-format", "json"]
-            + session_arguments(sidecar_steering, may_read),
-            self.job_worktree,
-            session_changes(self.tracker.commit_ticket(ticket) if ticket else None, sidecar_steering,
-                            build_helper_changes(self.job_worktree)),
-            stdin=prompt)
+    def claude_p(self, prompt, resume=None, ticket=None, may_read=()):
+        # A result can name no Session, and an empty id still resumes, so a Nudge never starts a Fresh one.
+        resumed = resume is not None
+        return start_session(
+            self.runner, self.job_worktree, prompt, resume if resumed else self.new_session(),
+            resumed=resumed, permission_mode=self.permission_mode,
+            trailer=self.tracker.commit_ticket(ticket) if ticket else None,
+            sidecar_steering=self.sidecar_steering(), may_read=may_read)
 
     # A path comes back on stdout, so a reason takes stderr, and the log too for a background run.
     def worktree(self, command, job=""):
@@ -1045,16 +1041,16 @@ class Loop:
                                         "{}. See {}".format(self.named(ticket), step, line,
                                                             self.job_worktree, see), result)
 
-    def run_step(self, ticket, step, *rest):
+    def run_step(self, ticket, step, resume=None):
         held = self.step_file(ticket, step.name, "json")
         reasons = self.step_file(ticket, step.name, "err")
         self.say("STEP  {} {:<13}{}".format(
             self.named(ticket), step.name,
             place_suffix(self.place, self.ticket_count, self.mean_seconds)))
         with self.step_time(step.name, ticket):
-            self.run_step_within(ticket, step, held, reasons, rest)
+            self.run_step_within(ticket, step, held, reasons, resume)
 
-    def run_step_within(self, ticket, step, held, reasons, rest):
+    def run_step_within(self, ticket, step, held, reasons, resume):
         self.on_step(step.name)
 
         # Built before the session starts, so two axes out of three never reach the fix step.
@@ -1066,15 +1062,15 @@ class Loop:
         # Only the session and its Nudges write between the readings, so the Edit is that axis alone.
         before = self.reading_of_job() if step.name in REVIEW_STEPS else None
         try:
-            self.run_sessions(ticket, step, prompt, rest, held, reasons)
+            self.run_sessions(ticket, step, prompt, resume, held, reasons)
         finally:
             if before is not None:
                 self.record_edit(ticket, step.name, before)
 
     # A Nudge resumes the Session the step's result names, so a finish is not sent to the build's.
-    def run_sessions(self, ticket, step, prompt, rest, held, reasons):
+    def run_sessions(self, ticket, step, prompt, resume, held, reasons):
         may_read = (self.log_dir,) if step.reads_log_folder else ()
-        ran = self.claude_p(prompt, *rest, ticket=ticket, may_read=may_read)
+        ran = self.claude_p(prompt, resume, ticket=ticket, may_read=may_read)
         written(reasons, ran.err)
         nudge = 0
         while True:
@@ -1110,7 +1106,7 @@ class Loop:
             sidecar_steering = self.sidecar_steering() is not None
             ran = self.claude_p("".join(owed(self.tracker, ticket, step, check, sidecar_steering)
                                         for check in failed) + NUDGE_TAILS[step.told],
-                                "--resume", field(held, "session_id"), ticket=ticket, may_read=may_read)
+                                field(held, "session_id"), ticket=ticket, may_read=may_read)
             appended(reasons, ran.err)
 
     # Every check runs every time, since a Nudge that mends one thing can break another.
@@ -1553,7 +1549,7 @@ class Loop:
         if not step.session:
             return self.run_suite_step(ticket, step)
         if step.resumes:
-            self.run_step(ticket, step, "--resume", session)
+            self.run_step(ticket, step, session)
         else:
             self.run_step(ticket, step)
         return None
@@ -1797,7 +1793,7 @@ class Loop:
             nudge += 1
             self.say("NUDGE spec {} {:<12} {} of {}, failed {}".format(
                 self.spec_named(), named, nudge, NUDGES, recorded.check))
-            ran = self.claude_p(recorded.owed + nudge_tail, "--resume", field(result, "session_id"))
+            ran = self.claude_p(recorded.owed + nudge_tail, field(result, "session_id"))
             appended(reasons, ran.err)
 
         if self.tree_of_job():

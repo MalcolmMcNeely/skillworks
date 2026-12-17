@@ -121,7 +121,7 @@ def driver_lines():
         loop.next_ticket([TICKET])
         loop.claimed(TICKET)
         loop.claude_p("/skillworks:implement {} --stop-after-tests".format(TICKET))
-        loop.claude_p("/skillworks:implement {} --fix".format(TICKET), "--resume", SESSION)
+        loop.claude_p("/skillworks:implement {} --fix".format(TICKET), SESSION)
 
         # A Session closes a ticket today, so the Tracker's close is built here and by nothing else.
         loop.tracker.close(TICKET, "Closed.")

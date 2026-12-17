@@ -35,11 +35,11 @@ from typing import NamedTuple
 
 from filelock import FileLock, Timeout
 
-from dotnet.build_helpers import build_helper_changes
 from fetch_origin import ATTEMPTS as FETCH_ATTEMPTS
 from fetch_origin import fetch_origin
 from output.streams import speaking_any_character
-from runner import Subprocess, session_arguments, session_changes
+from runner import Subprocess
+from session.start import start_session
 from sidecar.landed import Landed
 from sidecar.locator import main_checkout_of
 from steering.steering_file import sidecar_steering
@@ -305,16 +305,11 @@ class Landing:
         ).format(t=self.named, u=self.upstream, b=self.target, w=self.worktree,
                  f="\n".join(conflicted), r=rest)
 
-    # The prompt goes on stdin, because Windows ends a command line at 32,767 characters.
     def resolve_call(self, prompt):
-        return self.runner.run(
-            ["claude", "-p", "--resume", self.session,
-             "--permission-mode", self.permission_mode, "--output-format", "json"]
-            + session_arguments(self.sidecar_steering),
-            self.worktree,
-            session_changes(self.tracker.commit_ticket(self.ticket), self.sidecar_steering,
-                            build_helper_changes(self.worktree)),
-            stdin=prompt)
+        return start_session(
+            self.runner, self.worktree, prompt, self.session, resumed=True,
+            permission_mode=self.permission_mode, trailer=self.tracker.commit_ticket(self.ticket),
+            sidecar_steering=self.sidecar_steering)
 
     def resolve_conflict(self, base, refused):
         conflicted = self.unmerged()

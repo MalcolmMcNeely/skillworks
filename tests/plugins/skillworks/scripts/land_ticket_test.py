@@ -15,6 +15,7 @@ import pytest
 import land_ticket
 from conftest import (PLUGIN, SCRIPTS, Ran, RecordingRunner, Repo, check, git, launch, no_wait,
                       project_suite, write_loop, write_suite)
+from session.start import read_rule
 from steering.target_branch import LOOP_FILE
 from suite import SUITE_FILE, Suite
 
@@ -1221,6 +1222,39 @@ def test_the_resolving_session_is_handed_the_trailer_of_the_ticket_it_lands(repo
     resolving = [call for call in runner.made if call.args[0] == "claude"]
     # The Plugin's hook reads this name, so it is written out here and not imported.
     assert [call.env.get("SKILLWORKS_TICKET") for call in resolving] == ["#166"]
+
+
+def test_a_landing_resumes_the_ticket_s_session_with_the_whole_call_a_loop_session_gets(
+        repo, runner, monkeypatch):
+    monkeypatch.delenv("SPEC_LOOP_PERMISSION_MODE", raising=False)
+    given_the_suite_passes(runner)
+    given_the_tracker_answers(runner)
+    stub_session(repo, runner, staging(repo, "start\ntheir line\nmy line\n"))
+    given_a_project(repo)
+    given_a_conflict(repo, 166, 164)
+
+    run_land(runner, repo.work, 166, "session-abc")
+
+    [resolving] = [call for call in runner.made if call.args[0] == "claude"]
+    assert (resolving.args, resolving.where) == (
+        ["claude", "-p", "--resume", "session-abc", "--permission-mode", "acceptEdits",
+         "--output-format", "json", "--allowedTools", read_rule(PLUGIN), "--append-system-prompt",
+         "Run `steering-file` on its own, with no `echo`, no `$?` and no `$LASTEXITCODE` after it. "
+         "It says when a file is missing."],
+        repo.work.as_posix())
+
+
+def test_the_resolving_session_closes_its_build_helpers(repo, runner):
+    given_the_suite_passes(runner)
+    given_the_tracker_answers(runner)
+    stub_session(repo, runner, staging(repo, "start\ntheir line\nmy line\n"))
+    given_a_project(repo)
+    given_a_conflict(repo, 166, 164)
+
+    run_land(runner, repo.work, 166, "session-abc")
+
+    [changes] = [call.env for call in runner.made if call.args[0] == "claude"]
+    assert (changes.get("MSBUILDDISABLENODEREUSE"), changes.get("UseSharedCompilation")) == ("1", "false")
 
 
 def test_a_refusal_stops_the_run_and_names_the_rule_that_fired(repo, runner):

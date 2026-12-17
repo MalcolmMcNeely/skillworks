@@ -35,6 +35,14 @@ def write_rule(sidecar, rule, end):
     path.write_text("# The {} rule\n\n{}\n{}\n".format(rule, LONG, end), encoding="utf-8", newline="\n")
 
 
+# The loop names no Plugin folder, and without one its Session would run no hook from this checkout.
+class WithThisPlugin(Subprocess):
+    def run(self, args, *given, **named):
+        if args[0] == "claude":
+            args = [*args[:2], "--plugin-dir", PLUGIN.as_posix(), *args[2:]]
+        return super().run(args, *given, **named)
+
+
 class Started:
     def __init__(self, repo, config, api):
         self.repo = repo
@@ -55,11 +63,11 @@ class Started:
     def by_the_loop_in_a_worktree(self):
         worktree = self.repo.tree(SPEC, "ticket-1")
         git(self.repo.work, "worktree", "add", "--quiet", "--detach", worktree.as_posix())
-        loop = spec_loop.Loop(self.runner, SPEC, io.StringIO(), io.StringIO(), no_wait,
+        loop = spec_loop.Loop(WithThisPlugin(), SPEC, io.StringIO(), io.StringIO(), no_wait,
                               "acceptEdits", HeldClock(), os.replace)
         loop.root = self.repo.work
         loop.job_worktree = worktree.as_posix()
-        return self.only(self.sent(loop.claude_p(PROMPT, *loop.new_session(), "--plugin-dir", PLUGIN.as_posix())))
+        return self.only(self.sent(loop.claude_p(PROMPT)))
 
     # Claude Code can ask the model for more than the answer, and only the answer's request offers it tools.
     def sent(self, ran):

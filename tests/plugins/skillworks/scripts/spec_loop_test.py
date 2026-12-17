@@ -22,7 +22,8 @@ from clock.held_clock import HeldClock
 from conftest import (ROOT, SCRIPTS, Ran, RecordingRunner, Repo, check, git, given_the_sidecars_rules_load, launch,
                       no_wait, project_suite, write_approval, write_loop, write_steering, write_suite)
 from output.streams import speaking_any_character
-from runner import Subprocess, read_rule
+from runner import Subprocess
+from session.start import read_rule
 from suite import Suite
 
 SPEC = "158"
@@ -6198,6 +6199,22 @@ def test_every_session_and_the_landing_may_read_the_plugins_own_files(loop, runn
     loop.run(SPEC)
 
     assert read_rules_of_sessions(runner) == {read_rule(ROOT / "plugins" / "skillworks")}
+
+
+# The id is left out, because it is the one part of the call a Fresh and a resumed Session do not share.
+def call_but_for_its_session(runner, mark):
+    call = next(call for call in runner.made
+                if call.args[0] == "claude" and call.stdin.startswith(mark))
+    return call.args[:2] + call.args[4:], call.where, call.env
+
+
+def test_the_landing_starts_its_session_as_the_build_s_was_started(loop, runner):
+    given_a_run_that_reaches_a_landing_conflict(loop)
+
+    loop.run(SPEC)
+
+    assert call_but_for_its_session(runner, RESOLVE) == call_but_for_its_session(
+        runner, "/skillworks:implement 168 --stop-after-tests")
 
 
 def system_prompts_of_sessions(runner):
