@@ -1,9 +1,10 @@
 import { execFileSync, spawn } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { attributes, collector, recordsIn, refusingEndpoint } from "../telemetry/collector.mjs";
 
 const PLUGIN = join(import.meta.dirname, "..", "..", "..", "..", "..", "plugins", "skillworks");
 
@@ -24,6 +25,7 @@ let work;
 let nested;
 let sidecar;
 let machine;
+let store;
 
 function git(where, ...args) {
   return execFileSync("git", ["-C", where, ...args], { encoding: "utf8" });
@@ -46,6 +48,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  await store?.close();
+  store = undefined;
   await rm(temp, { recursive: true, force: true });
 });
 
@@ -60,9 +64,16 @@ function pathRule(root, name, paths, text) {
   return write(root, `${RULES}/${name}`, `---\npaths: ${paths}\n---\n\n# A rule\n\n${text}\n`);
 }
 
-// A Session that runs these tests names its own project, and the hook would read that one.
+// A Session that runs these tests names its own project and its own store, and the hook would use those.
+const NOT_THIS_SESSION = {
+  CLAUDE_PROJECT_DIR: "",
+  OTEL_EXPORTER_OTLP_ENDPOINT: "",
+  OTEL_METRICS_INCLUDE_REPOSITORY: "",
+  OTEL_RESOURCE_ATTRIBUTES: "",
+};
+
 function started({ marks = {}, args = [], stdio = "pipe" } = {}) {
-  const env = { ...process.env, CLAUDE_PROJECT_DIR: "", CLAUDE_PLUGIN_DATA: machine, ...marks };
+  const env = { ...process.env, ...NOT_THIS_SESSION, CLAUDE_PLUGIN_DATA: machine, ...marks };
   const child = spawn(process.execPath, [...args, SCRIPT], { cwd: temp, env, stdio });
   let out = "";
   let err = "";
@@ -633,6 +644,154 @@ for (const [said, respelled] of [
     assert.ok((await contextFor(respelled(await write(work, "src/a.cs")))).includes(CLOCKS));
   });
 }
+
+// A record that never comes would hold the whole test run, so only a failing test ever reaches this.
+const FAILS_AFTER = { timeout: 60_000 };
+
+async function openStore(asked) {
+  store = await collector(asked);
+  // The limit is long, so a busy machine cannot run it out.
+  return { OTEL_EXPORTER_OTLP_ENDPOINT: store.endpoint, SKILLWORKS_WATCH_LIMIT_MS: "600000" };
+}
+
+// The records leave in a process of their own, so a test waits for the store to get them.
+async function recordsOf(input, marks) {
+  contextIn(await run(input, { ...await openStore(), ...marks }));
+  await store.arrival;
+  return store.received.flatMap(recordsIn);
+}
+
+test("a rule that is sent leaves a record in the shape of a Load", FAILS_AFTER, async () => {
+  const rule = await realpath(await pathRule(work, "clocks.md", '["src/*.cs", "lib/*.cs"]', CLOCKS));
+  const file = await realpath(await write(work, "src/a.cs"));
+  const asked = { prompt_id: "b8e1d4a7", transcript_path: "/home/dev/3f2a9c1e.jsonl" };
+
+  const [record] = await recordsOf(JSON.stringify({ ...JSON.parse(inputOf(file)), ...asked }));
+
+  assert.equal(record.body.stringValue, "claude_code.instructions_loaded");
+  assert.deepEqual(attributes(record), {
+    "event.name": "instructions_loaded",
+    "session.id": SESSION,
+    "prompt.id": "b8e1d4a7",
+    session_id: SESSION,
+    transcript_path: "/home/dev/3f2a9c1e.jsonl",
+    cwd: work,
+    prompt_id: "b8e1d4a7",
+    hook_event_name: "InstructionsLoaded",
+    file_path: rule,
+    memory_type: "Project",
+    load_reason: "path_glob_match",
+    globs: ["src/*.cs", "lib/*.cs"],
+    trigger_file_path: file,
+    given: "sent",
+  });
+});
+
+test("each rule a match brings leaves one record, which says whether its text was sent or only named", FAILS_AFTER, async () => {
+  for (const [name, size] of Object.entries({ "a.md": 4000, "b.md": 12_000, "c.md": 4000 })) await ruleOfSize(work, name, size);
+  await ruleOfSize(work, "d.md", 1000, "lib/*.cs");
+
+  const records = await recordsOf(inputOf(await write(work, "src/a.cs")));
+
+  const given = records.map(attributes).map((got) => [basename(got.file_path), got.given]);
+  assert.deepEqual(given, [["a.md", "sent"], ["b.md", "named"], ["c.md", "sent"]]);
+});
+
+// A store can drop a record that shares its stamp and its words with another.
+test("the records of one match each have a stamp of their own", FAILS_AFTER, async () => {
+  await ruleOfSize(work, "a.md", 1000);
+  await ruleOfSize(work, "b.md", 1000);
+
+  const records = await recordsOf(inputOf(await write(work, "src/a.cs")));
+
+  assert.equal(new Set(records.map(({ timeUnixNano }) => timeUnixNano)).size, 2);
+});
+
+test("a record from a subagent carries the subagent's id", FAILS_AFTER, async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+
+  const [record] = await recordsOf(inputOf(await write(work, "src/a.cs"), { agent: "a1b2" }));
+
+  const { session_id: session, agent_id: agent, agent_type: type } = attributes(record);
+  assert.deepEqual([session, agent, type], [SESSION, "a1b2", "general-purpose"]);
+});
+
+test("a record from a child Session carries its parent's id", FAILS_AFTER, async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  const marks = { OTEL_RESOURCE_ATTRIBUTES: "team=studio,skillworks.parent.session.id=7c4e2b9a" };
+
+  const [record] = await recordsOf(inputOf(await write(work, "src/a.cs")), marks);
+
+  assert.equal(attributes(record)["skillworks.parent.session.id"], "7c4e2b9a");
+});
+
+test("a record carries the Repository when the team asks for it", FAILS_AFTER, async () => {
+  git(work, "remote", "add", "origin", "https://github.com/octo-org/widgets.git");
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+
+  const [record] = await recordsOf(inputOf(await write(work, "src/a.cs")), { OTEL_METRICS_INCLUDE_REPOSITORY: "true" });
+
+  const got = attributes(record);
+  assert.deepEqual([got["vcs.owner.name"], got["vcs.repository.name"]], ["octo-org", "widgets"]);
+});
+
+// Node refuses to start a process under these, so a hook that tries to send a record says so in the debug log.
+const MAY_NOT_SEND = ["--permission", "--allow-fs-read=*", "--allow-fs-write=*"];
+
+async function ranUnableToSend(input, marks) {
+  const { child, ended } = started({ args: MAY_NOT_SEND, marks });
+  child.stdin.end(input);
+  return ended;
+}
+
+test("a rule still comes when its record cannot be sent, and the debug log says why", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+
+  const ran = await ranUnableToSend(inputOf(await write(work, "src/a.cs")), await openStore());
+
+  assert.deepEqual([ran.status, ran.out.includes(CLOCKS)], [0, true]);
+  assert.match(ran.err, /^The records of the Path rules were not sent: .+\n$/);
+});
+
+test("with no telemetry endpoint a rule comes and the hook sends no record", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+
+  assert.ok(contextIn(await ranUnableToSend(inputOf(await write(work, "src/a.cs")))).includes(CLOCKS));
+});
+
+for (const [said, inputFor] of [
+  ["a file no Path rule names", async () => inputOf(await write(work, "docs/a.md"))],
+  ["a second match of a rule", async () => {
+    const input = inputOf(await write(work, "src/a.cs"));
+    await run(input);
+    return input;
+  }],
+  ["a full Read of a Path rule's own file", async (rule) => JSON.stringify(readOf(rule, await readFile(rule, "utf8")))],
+]) {
+  test(`${said} brings no rule and sends no record`, async () => {
+    const rule = await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+    const input = await inputFor(rule);
+
+    assert.equal(contextIn(await ranUnableToSend(input, await openStore())), "");
+  });
+}
+
+test("a rule comes while the store has not answered", FAILS_AFTER, async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  const context = await contextFor(await write(work, "src/a.cs"), { marks: await openStore({ holds: true }) });
+  await store.arrival;
+
+  // A hook that waited for the store would have closed its request when it ended.
+  await assert.doesNotReject(store.letGo());
+  assert.ok(context.includes(CLOCKS));
+});
+
+test("a rule comes when the store is down", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  const marks = { OTEL_EXPORTER_OTLP_ENDPOINT: await refusingEndpoint() };
+
+  assert.ok((await contextFor(await write(work, "src/a.cs"), { marks })).includes(CLOCKS));
+});
 
 for (const [said, inputFor, marks] of [
   ["input that is not JSON", () => "{", {}],

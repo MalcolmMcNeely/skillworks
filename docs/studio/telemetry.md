@@ -71,6 +71,14 @@ filtered by Repository finds them too. With the switch off, or no `origin` to re
 is left off and the record still goes. A Session record with no Loads after it says the Rules did
 not arrive. No records at all says the Collector was not there.
 
+Claude Code does not Load a Path rule, so it reports none. The Plugin's `PostToolUse` hook gives the
+rule, and posts one Load for each rule it gives, through the same script. That Load has the same keys
+as one from Claude Code, with `load_reason` set to `path_glob_match`. `file_path` names the rule,
+`globs` holds its globs, and `trigger_file_path` names the file that matched. One key is its own:
+`given` is `sent` when Claude got the rule's text, and `named` when the text did not fit, alone or
+beside the other rules of that match, and Claude got its path to read. A process of its own posts the
+Load, so the tool call never waits for the Collector.
+
 A hook that fails is silent. Its exit code and its errors reach no one, so the watcher can stop
 watching and nothing says so. To see a hook fail, run `claude --debug hooks`.
 

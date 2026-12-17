@@ -1,11 +1,11 @@
 import { execFileSync, spawn } from "node:child_process";
 import { constants, mkdtemp, open, readFile, rm } from "node:fs/promises";
-import { createServer } from "node:http";
 import { createServer as createSocketServer } from "node:net";
 import { platform, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { attributes, collector, plain, recordsIn, refusingEndpoint } from "./telemetry/collector.mjs";
 
 const ROOT = join(import.meta.dirname, "..", "..", "..", "..");
 
@@ -71,31 +71,6 @@ afterEach(async () => {
   // A git the hook's limit cut off can sit in the folder a moment longer, and Windows will not remove a folder a process sits in.
   await rm(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
-
-async function collector() {
-  const received = [];
-  const server = createServer((request, response) => {
-    let body = "";
-    request.on("data", (chunk) => (body += chunk));
-    request.on("end", () => {
-      received.push({ path: request.url, type: request.headers["content-type"], body: JSON.parse(body) });
-      response.writeHead(200, { "content-type": "application/json" });
-      response.end("{}");
-    });
-  });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const endpoint = `http://127.0.0.1:${server.address().port}`;
-  return { endpoint, received, close: () => new Promise((resolve) => server.close(resolve)) };
-}
-
-// A port that was just let go refuses the next connection.
-async function refusingEndpoint() {
-  const server = createServer();
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const port = server.address().port;
-  await new Promise((resolve) => server.close(resolve));
-  return `http://127.0.0.1:${port}`;
-}
 
 async function silentEndpoint() {
   const sockets = new Set();
@@ -205,19 +180,9 @@ async function recordFor(payload, extra) {
 }
 
 function onlyRecord(request) {
-  const records = request.body.resourceLogs.flatMap((r) => r.scopeLogs.flatMap((s) => s.logRecords));
+  const records = recordsIn(request);
   assert.equal(records.length, 1);
   return records[0];
-}
-
-function attributes(record) {
-  return Object.fromEntries(record.attributes.map(({ key, value }) => [key, plain(value)]));
-}
-
-function plain(value) {
-  if ("stringValue" in value) return value.stringValue;
-  if ("arrayValue" in value) return value.arrayValue.values.map(plain);
-  throw new Error(`an attribute value this test does not read: ${JSON.stringify(value)}`);
 }
 
 function assertAnyValue(value) {

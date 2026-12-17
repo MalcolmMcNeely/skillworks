@@ -13,18 +13,19 @@ export function ruleAsSent(name, text) {
 }
 
 // Taking out the longest first keeps the most items whole.
-export function textThatFits(items, write, most = MOST_CHARACTERS) {
+export function fitText(items, write, most = MOST_CHARACTERS) {
   const longestFirst = items.toSorted((one, other) => other.text.length - one.text.length);
   for (let out = 0; ; out += 1) {
     const left = longestFirst.slice(0, out);
     const written = write(items.filter((item) => !left.includes(item)), items.filter((item) => left.includes(item)));
-    if (written.length <= most || out === items.length) return written;
+    if (written.length <= most || out === items.length) return { written, left };
   }
 }
 
 export function linesThatFit(opening, lines, sayMore, most) {
-  return textThatFits(lines.map((text) => ({ text })), (kept, left) =>
-    [...opening, ...kept.map(({ text }) => text), ...(left.length === 0 ? [] : [sayMore(left.length)])].join("\n"), most);
+  return fitText(lines.map((text) => ({ text })), (kept, left) =>
+    [...opening, ...kept.map(({ text }) => text), ...(left.length === 0 ? [] : [sayMore(left.length)])].join("\n"), most)
+    .written;
 }
 
 export function sizeWarning(root, { name, kind }) {

@@ -19,12 +19,15 @@ if (!endpoint) process.exit(0);
 const limit = AbortSignal.timeout(HOOK_LIMIT_MS);
 
 try {
-  const payload = JSON.parse(await text(process.stdin));
-  const repository = await repositoryOf(payload.cwd);
+  // Claude Code hands over one payload, and the Path rule hook hands over a list.
+  const payloads = [JSON.parse(await text(process.stdin))].flat();
+  const repository = await repositoryOf(payloads[0].cwd);
+  const now = BigInt(Date.now()) * 1_000_000n;
   await fetch(new URL("v1/logs", endpoint.endsWith("/") ? endpoint : `${endpoint}/`), {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify(recordOf(payload, repository)),
+    // Loki can drop a record that shares its stamp and its body with another.
+    body: JSON.stringify(requestOf(payloads.map((payload, at) => recordOf(payload, repository, now + BigInt(at))))),
     signal: limit,
   });
 } catch {
@@ -36,6 +39,8 @@ async function repositoryOf(cwd) {
   try {
     const { stdout } = await promisify(execFile)("git", ["-C", cwd ?? process.cwd(), "remote", "get-url", "origin"], {
       signal: limit,
+      // The Path rule hook starts this script with no console, and Windows would open a window for git.
+      windowsHide: true,
     });
     const [owner, name] = stdout.trim().replace(/\.git$/, "").split(/[/:]/).slice(-2);
     return owner && name ? { owner, name } : {};
@@ -45,7 +50,7 @@ async function repositoryOf(cwd) {
   }
 }
 
-function recordOf(payload, repository) {
+function recordOf(payload, repository, stamp) {
   const event = snakeCase(payload.hook_event_name);
   const attributes = [
     attribute("event.name", event),
@@ -58,6 +63,17 @@ function recordOf(payload, repository) {
   ].filter(Boolean);
 
   return {
+    // OTLP JSON sends 64-bit integers as decimal strings, and rejects a number.
+    timeUnixNano: stamp.toString(),
+    severityNumber: 9,
+    severityText: "INFO",
+    body: { stringValue: `claude_code.${event}` },
+    attributes,
+  };
+}
+
+function requestOf(logRecords) {
+  return {
     resourceLogs: [
       {
         resource: { attributes: [attribute("service.name", "claude-code")] },
@@ -65,16 +81,7 @@ function recordOf(payload, repository) {
           {
             // Studio's events reader leaves this scope out, so a record never passes for Claude Code's own event.
             scope: { name: "skillworks.session-watch" },
-            logRecords: [
-              {
-                // OTLP JSON sends 64-bit integers as decimal strings, and rejects a number.
-                timeUnixNano: (BigInt(Date.now()) * 1_000_000n).toString(),
-                severityNumber: 9,
-                severityText: "INFO",
-                body: { stringValue: `claude_code.${event}` },
-                attributes,
-              },
-            ],
+            logRecords,
           },
         ],
       },

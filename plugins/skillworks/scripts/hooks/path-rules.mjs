@@ -4,7 +4,8 @@ import { text } from "node:stream/consumers";
 import { checkoutOf } from "../checkouts/checkout.mjs";
 import { realPath } from "../checkouts/real-path.mjs";
 import { matches } from "../steering/rules/rule-files.mjs";
-import { linesThatFit, ruleAsSent, textThatFits } from "../steering/rules/sent-text.mjs";
+import { fitText, linesThatFit, ruleAsSent } from "../steering/rules/sent-text.mjs";
+import { sendRuleRecords } from "./records/rule-records.mjs";
 import { claimRule } from "./sent-rules.mjs";
 import { sessionPathRules } from "./session-rules.mjs";
 import { fileReadBy } from "./shell-read.mjs";
@@ -40,21 +41,20 @@ function showsAllOf(path, { tool_response: response }) {
 function claimRulesToSend(payload) {
   const { cwd } = payload;
   const touched = touchedPath(payload);
-  if (typeof touched !== "string") return [];
+  if (typeof touched !== "string") return { rules: [] };
   const { repo, rules } = sessionPathRules(cwd);
-  if (rules.length === 0) return [];
+  if (rules.length === 0) return { rules: [] };
   const path = realPath(resolve(cwd, withDrive(touched)));
   // The list makes Claude read the rule first, and a later match would then send it a second time.
   const touchedRule = rules.find((rule) => realPath(rule.path) === path);
   if (touchedRule !== undefined && showsAllOf(path, payload)) claimRule(payload, touchedRule.name);
   const file = fileInRepo(path, repo);
-  if (file === undefined) return [];
-  return rules
+  if (file === undefined) return { rules: [] };
+  const claimed = rules
     .filter(({ globs }) => matches(globs, file))
-    .map(({ name, path: rulePath }) => ({
-      name, path: rulePath, text: ruleAsSent(name, readFileSync(rulePath, "utf8")),
-    }))
+    .map((rule) => ({ ...rule, text: ruleAsSent(rule.name, readFileSync(rule.path, "utf8")) }))
     .filter(({ name }) => claimRule(payload, name));
+  return { file: path, rules: claimed };
 }
 
 function namesToRead(rules) {
@@ -66,17 +66,20 @@ function namesToRead(rules) {
   );
 }
 
-function contextOf(rules) {
-  return textThatFits(rules, (kept, left) =>
+function fitRules(rules) {
+  return fitText(rules, (kept, left) =>
     [...kept.map(({ text: said }) => said), ...(left.length === 0 ? [] : [namesToRead(left)])].join("\n\n"));
 }
 
 try {
-  const given = claimRulesToSend(JSON.parse(await text(process.stdin)));
-  if (given.length > 0) {
+  const payload = JSON.parse(await text(process.stdin));
+  const { file, rules } = claimRulesToSend(payload);
+  if (rules.length > 0) {
+    const { written, left } = fitRules(rules);
     process.stdout.write(JSON.stringify({
-      hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: contextOf(given) },
+      hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: written },
     }));
+    sendRuleRecords(payload, file, rules.map((rule) => ({ ...rule, given: left.includes(rule) ? "named" : "sent" })));
   }
 } catch (fault) {
   // Claude Code writes stderr to its debug log, and any exit code but zero would show the person an error.
