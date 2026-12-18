@@ -1,6 +1,7 @@
-// Only a command that is plainly one read of one file counts, so any mark with a meaning of its own ends the parse.
+// Only a command that is plainly one read of one file, or one git command and its pipe, counts, so any other mark with a meaning of its own ends the parse.
 
 import { homedir } from "node:os";
+import { baseName, GIT_OPTIONS_WITH_VALUE } from "./git-grammar.mjs";
 
 const BASH = {
   word: /(?!#|~(?!\/))(?:'[^']*'|"(?:[^"\\$`]|\\[^])*"|\\[^\r\n]|[^\s'"\\$`;&|<>(){}*?[\]])+/,
@@ -39,18 +40,49 @@ const VALUED_OPTIONS = {
   tail: { letters: "ncs", names: ["--lines", "--bytes", "--sleep-interval", "--pid", "--max-unchanged-stats"] },
 };
 
-function wordsIn(command, { word, quoted, plain }) {
-  const next = new RegExp(`^(${word.source})(?:[ \\t]+|$)`);
-  const words = [];
+const PIPE = /^\|(?!\|)[ \t]*/;
+
+function pipelineIn(command, { word, quoted, plain }) {
+  const next = new RegExp(`^(${word.source})(?:[ \\t]+|$|(?=\\|))`);
+  const commands = [[]];
   let rest = command.trim();
   while (rest !== "") {
+    const piped = PIPE.exec(rest);
+    if (piped !== null) {
+      if (commands.at(-1).length === 0) return [];
+      commands.push([]);
+      rest = rest.slice(piped[0].length);
+      continue;
+    }
     const found = next.exec(rest);
     if (found === null) return [];
     const value = found[1].replace(quoted, plain);
-    words.push(/^~[\\/]/.test(found[1]) ? homedir() + value.slice(1) : value);
+    commands.at(-1).push(/^~[\\/]/.test(found[1]) ? homedir() + value.slice(1) : value);
     rest = rest.slice(found[0].length);
   }
-  return words;
+  return commands.at(-1).length === 0 ? [] : commands;
+}
+
+function wordsIn(command, grammar) {
+  const commands = pipelineIn(command, grammar);
+  return commands.length === 1 ? commands[0] : [];
+}
+
+// Paths in git output are read from the Session's own root, so an option that points git elsewhere ends the parse.
+const OTHER_REPO = /^(?:-C|--git-dir|--work-tree)(?:=|$)/;
+
+function staysInSessionRepo(options) {
+  for (let i = 0; i < options.length && options[i].startsWith("-"); i += 1) {
+    if (OTHER_REPO.test(options[i])) return false;
+    if (GIT_OPTIONS_WITH_VALUE.has(options[i])) i += 1;
+  }
+  return true;
+}
+
+export function showsGitOutput(tool, command) {
+  if (tool !== "Bash" || typeof command !== "string") return false;
+  const [[name, ...options] = []] = pipelineIn(command, BASH);
+  return name !== undefined && baseName(name) === "git" && staysInSessionRepo(options);
 }
 
 function takesNext(option, { letters, names }) {

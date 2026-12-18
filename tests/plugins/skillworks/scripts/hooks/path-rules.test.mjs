@@ -307,6 +307,121 @@ test("a rule sent before does not hold back another that the next file brings", 
   assert.deepEqual([CLOCKS, ROUTES].map((text) => context.includes(text)), [false, true]);
 });
 
+async function committed(...names) {
+  for (const name of names) await write(work, name, "x\n");
+  git(work, "add", "--all");
+  git(work, "commit", "--quiet", "-m", "Add");
+}
+
+async function changedSinceCommit(...names) {
+  await committed(...names);
+  for (const name of names) await write(work, name, "y\n");
+}
+
+async function contextAfterShown(command, stdout, { marks, ...asked } = {}) {
+  return contextIn(await run(JSON.stringify(shellReadOf("Bash", command, stdout, asked)), marks));
+}
+
+test("a git diff that changes a file a Path rule names brings the rule", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  await changedSinceCommit("src/a.cs");
+
+  assert.ok((await contextAfterShown("git diff", git(work, "diff"))).includes(CLOCKS));
+});
+
+test("a git diff --cached that changes a file a Path rule names brings the rule", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  await changedSinceCommit("src/a.cs");
+  git(work, "add", "--all");
+
+  assert.ok((await contextAfterShown("git diff --cached", git(work, "diff", "--cached"))).includes(CLOCKS));
+});
+
+test("a git show of a commit that changes a file a Path rule names brings the rule", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  await committed("src/a.cs");
+
+  assert.ok((await contextAfterShown("git show HEAD", git(work, "show", "HEAD"))).includes(CLOCKS));
+});
+
+test("a git log -p that changes a file a Path rule names brings the rule", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  await committed("src/a.cs");
+
+  assert.ok((await contextAfterShown("git log -p -1", git(work, "log", "-p", "-1"))).includes(CLOCKS));
+});
+
+test("a git diff brings the rule of each file it changes", async () => {
+  await pathRule(work, "clocks.md", "src/a.cs", CLOCKS);
+  await pathRule(work, "routes.md", "lib/b.ts", ROUTES);
+  await changedSinceCommit("src/a.cs", "lib/b.ts");
+
+  const context = await contextAfterShown("git diff", git(work, "diff"));
+
+  assert.deepEqual([CLOCKS, ROUTES].map((text) => context.includes(text)), [true, true]);
+});
+
+test("a git diff piped into head brings the rule of a header that reached the Session, and not of one it cut off", async () => {
+  await pathRule(work, "clocks.md", "lib/b.ts", CLOCKS);
+  await pathRule(work, "routes.md", "src/a.cs", ROUTES);
+  await changedSinceCommit("lib/b.ts", "src/a.cs");
+  const lines = git(work, "diff").split("\n");
+  const secondHeader = lines.findIndex((line, at) => at > 0 && line.startsWith("diff --git "));
+
+  const context = await contextAfterShown(`git diff | head -n ${secondHeader}`, lines.slice(0, secondHeader).join("\n"));
+
+  assert.deepEqual([CLOCKS, ROUTES].map((text) => context.includes(text)), [true, false]);
+});
+
+test("a git diff piped into grep brings the rule of each header grep let through", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  await changedSinceCommit("src/a.cs");
+  const headers = git(work, "diff").split("\n").filter((line) => line.startsWith("diff --git ")).join("\n");
+
+  assert.ok((await contextAfterShown("git diff | grep '^diff --git'", headers)).includes(CLOCKS));
+});
+
+test("a git diff --stat brings no rule", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  await changedSinceCommit("src/a.cs");
+
+  assert.equal(await contextAfterShown("git diff --stat", git(work, "diff", "--stat")), "");
+});
+
+test("a git diff run from a folder below the repo root matches its paths from the root", async () => {
+  await pathRule(work, "clocks.md", "/src/deep/*.cs", CLOCKS);
+  await changedSinceCommit("src/deep/a.cs");
+  const below = join(work, "src");
+
+  assert.ok((await contextAfterShown("git diff", git(below, "diff"), { cwd: below })).includes(CLOCKS));
+});
+
+test("a git show in a worktree matches its paths from the worktree's root", async () => {
+  await pathRule(nested, "clocks.md", "src/*.cs", CLOCKS);
+  await write(nested, "src/a.cs");
+  git(nested, "add", "--all");
+  git(nested, "commit", "--quiet", "-m", "Add");
+
+  assert.ok((await contextAfterShown("git show HEAD", git(nested, "show", "HEAD"), { cwd: nested })).includes(CLOCKS));
+});
+
+test("a git diff does not bring a rule that a Read brought", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  await changedSinceCommit("src/a.cs");
+  await contextFor(join(work, "src", "a.cs"));
+
+  assert.equal(await contextAfterShown("git diff", git(work, "diff")), "");
+});
+
+for (const command of ["echo done", "git diff && rm src/a.cs", "git diff; git status", "git diff > out.diff"]) {
+  test(`a diff shown by ${JSON.stringify(command)} brings no rule`, async () => {
+    await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+    await changedSinceCommit("src/a.cs");
+
+    assert.equal(await contextAfterShown(command, git(work, "diff")), "");
+  });
+}
+
 const END = "This is the end of the rule.";
 
 // The last line is there to show a cut: a rule that anything cuts loses it.
@@ -406,8 +521,8 @@ function readOf(path, content, asked) {
   return { ...JSON.parse(inputOf(path, asked)), tool_response: answer };
 }
 
-function shellReadOf(tool, command, stdout) {
-  return { ...JSON.parse(payloadOf(tool, { command })), tool_response: { stdout, stderr: "", interrupted: false } };
+function shellReadOf(tool, command, stdout, asked) {
+  return { ...JSON.parse(payloadOf(tool, { command }, asked)), tool_response: { stdout, stderr: "", interrupted: false } };
 }
 
 for (const [said, readIn, isGiven] of [

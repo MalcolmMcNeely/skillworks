@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { dirname, relative, resolve, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { text } from "node:stream/consumers";
 import { checkoutOf } from "../checkouts/checkout.mjs";
 import { realPath } from "../checkouts/real-path.mjs";
@@ -8,7 +8,8 @@ import { fitText, linesThatFit, ruleAsSent } from "../steering/rules/sent-text.m
 import { claimRule } from "./given-rules.mjs";
 import { sendRuleRecords } from "./records/rule-records.mjs";
 import { sessionPathRules } from "./session-rules.mjs";
-import { fileReadBy } from "./shell-read.mjs";
+import { filesADiffChanges } from "./git-grammar.mjs";
+import { fileReadBy, showsGitOutput } from "./shell-read.mjs";
 
 // Node reads the /c/ of a Git Bash path as a folder of the current drive.
 function withDrive(path) {
@@ -20,8 +21,19 @@ function fileInRepo(file, repo) {
   return checkout?.repo === repo ? relative(checkout.root, file).split(sep).join("/") : undefined;
 }
 
-function touchedPath({ tool_name: tool, tool_input: input }) {
-  return tool === "Bash" || tool === "PowerShell" ? fileReadBy(tool, input?.command) : input?.file_path;
+// The output decides and not the command's flags, so a diff touches only the files whose headers reached Claude.
+function filesShownBy({ cwd, tool_response: response }) {
+  const root = checkoutOf(cwd)?.root;
+  const shown = response?.stdout;
+  return root === undefined || typeof shown !== "string" ? [] : filesADiffChanges(shown).map((file) => join(root, file));
+}
+
+function touchedPaths(payload) {
+  const { tool_name: tool, tool_input: input } = payload;
+  if (tool !== "Bash" && tool !== "PowerShell") return typeof input?.file_path === "string" ? [input.file_path] : [];
+  if (showsGitOutput(tool, input?.command)) return filesShownBy(payload);
+  const read = fileReadBy(tool, input?.command);
+  return read === undefined ? [] : [read];
 }
 
 function linesOf(held) {
@@ -40,21 +52,24 @@ function showsAllOf(path, { tool_response: response }) {
 
 function claimRulesToSend(payload) {
   const { cwd } = payload;
-  const touched = touchedPath(payload);
-  if (typeof touched !== "string") return { rules: [] };
+  const touched = touchedPaths(payload);
+  if (touched.length === 0) return { rules: [] };
   const { repo, rules } = sessionPathRules(cwd);
   if (rules.length === 0) return { rules: [] };
-  const path = realPath(resolve(cwd, withDrive(touched)));
-  // The list makes Claude read the rule first, and a later match would then send it a second time.
-  const touchedRule = rules.find((rule) => realPath(rule.path) === path);
-  if (touchedRule !== undefined && showsAllOf(path, payload)) claimRule(payload, touchedRule.name);
-  const file = fileInRepo(path, repo);
-  if (file === undefined) return { rules: [] };
-  const claimed = rules
-    .filter(({ globs }) => matches(globs, file))
-    .map((rule) => ({ ...rule, text: ruleAsSent(rule.name, readFileSync(rule.path, "utf8")) }))
+  const paths = touched.map((path) => realPath(resolve(cwd, withDrive(path))));
+  for (const path of paths) {
+    // The list makes Claude read the rule first, and a later match would then send it a second time.
+    const touchedRule = rules.find((rule) => realPath(rule.path) === path);
+    if (touchedRule !== undefined && showsAllOf(path, payload)) claimRule(payload, touchedRule.name);
+  }
+  const files = paths.map((path) => ({ path, file: fileInRepo(path, repo) })).filter(({ file }) => file !== undefined);
+  const matched = rules
+    .map((rule) => ({ rule, by: files.find(({ file }) => matches(rule.globs, file)) }))
+    .filter(({ by }) => by !== undefined);
+  const claimed = matched
+    .map(({ rule }) => ({ ...rule, text: ruleAsSent(rule.name, readFileSync(rule.path, "utf8")) }))
     .filter(({ name }) => claimRule(payload, name));
-  return { file: path, rules: claimed };
+  return { file: matched[0]?.by.path, rules: claimed };
 }
 
 function namesToRead(rules) {
