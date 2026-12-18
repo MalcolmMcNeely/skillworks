@@ -34,6 +34,8 @@ and write the Sidecar's copy, from the main checkout and from every worktree. Th
 rules. The paths on this page stay the same, measured from the Sidecar instead of the repo.
 
 `show-steering` shows the repo, the Sidecar and the user Layers side by side, so you can see which one a step gets.
+Under Sidecar Steering it also lists the Team plugin's skills and other parts, in a section of their
+own, because a Team skill serves every step and no step in particular.
 
 With no `loop.json` in the Sidecar, every Steering file is read from the repo, as below.
 

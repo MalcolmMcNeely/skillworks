@@ -4,6 +4,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from configuration.team_plugin_parts import team_plugin_section
 from layers.layers import Layer, repo_steering_of
 from output.streams import speaking_any_character
 from runner import Subprocess
@@ -203,6 +204,8 @@ def main(argv, runner, out, err, where=None, home=None):
         walks, all_rules = layers_loaded(runner, repo_steering, home, path)
         sections = always(walks, home, all_rules) + on_demand(step["on-demand"], repo_steering.steering)
         out.write(shown(step["name"], sections))
+        if repo_steering.sidecar:
+            out.write(team_plugin_section(repo_steering.sidecar.root))
         out.write(may_load(all_rules) if path is None else loaded_by(all_rules, path))
         return 0
     except Stop as stop:

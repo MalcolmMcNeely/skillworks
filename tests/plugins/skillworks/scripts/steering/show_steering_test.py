@@ -692,6 +692,68 @@ def test_the_always_walk_follows_the_sidecars_imports_outside_code_once_each_and
         "CLAUDE.md", "docs/a.md", "docs/b.md", "docs/c.md", "l1.md", "l2.md", "l3.md"], ran.err
 
 
+def team_section_in(out):
+    return out.partition("\nThe Team plugin")[2].partition("\nMay load:")[0]
+
+
+def write_team_plugin(root):
+    team = Path(root) / "plugins/team"
+    write(team, ".claude-plugin/plugin.json", '{"name": "team"}\n')
+    write(team, "README.md", "# Team\n")
+    write(team, "skills/review-sql/SKILL.md", "---\nname: review-sql\n---\n")
+    write(team, "skills/write-sql/SKILL.md", "---\nname: write-sql\n---\n")
+    write(team, "commands/deploy.md", "Deploy.\n")
+    write(team, "agents/checker.md", "---\nname: checker\n---\n")
+    write(team, "bin/lint-sql", "#!/bin/sh\n")
+    write(team, "hooks/hooks.json",
+          '{"hooks": {"PostToolUse": [{"hooks": [{"type": "command", "command": "lint-sql", "timeout": 5}]}]}}\n')
+    write(team, ".mcp.json", '{"mcpServers": {"db": {"command": "db-server"}}}\n')
+    write(team, ".lsp.json", '{"sql": {"command": "sql-lsp"}}\n')
+
+
+def test_under_sidecar_steering_the_team_plugins_skills_and_other_parts_show_in_a_section_of_their_own(repo, home):
+    sidecar = repo.work.parent / "work-skillworks"
+    write(sidecar, "docs/skillworks/loop.json", '{"tracker": "files", "target-branch": "pr"}\n')
+    write(sidecar, "docs/skillworks/rules/web.md", WEB_RULE)
+    write_team_plugin(sidecar)
+
+    ran = show("build", where=repo.work, home=home)
+
+    assert (ran.status, team_section_in(ran.out)) == (0, (
+        " in the Sidecar's plugins/team/ serves every step, and no step in particular:\n"
+        "\n"
+        "  skill       /team:review-sql\n"
+        "  skill       /team:write-sql\n"
+        "  command     /team:deploy\n"
+        "  agent       checker\n"
+        "  bin script  lint-sql\n"
+        "  hook        PostToolUse\n"
+        "  MCP server  db\n"
+        "  LSP server  sql\n"
+    )), ran.err
+
+
+def test_under_sidecar_steering_a_missing_team_plugin_is_named_with_the_command_that_makes_it(repo, home):
+    sidecar = repo.work.parent / "work-skillworks"
+    write(sidecar, "docs/skillworks/loop.json", '{"tracker": "files", "target-branch": "pr"}\n')
+    write(sidecar, "docs/skillworks/rules/web.md", WEB_RULE)
+
+    ran = show("build", where=repo.work, home=home)
+
+    assert (ran.status, team_section_in(ran.out)) == (0, (
+        " in the Sidecar's plugins/team/ is missing. Run /skillworks:skillworks-setup again to make it.\n"
+    )), ran.err
+
+
+def test_without_sidecar_steering_no_team_plugin_section_shows(repo, home):
+    write(repo.work, "CLAUDE.md", "# Rules\n")
+    write_team_plugin(repo.work)
+
+    ran = show("build", where=repo.work, home=home)
+
+    assert (ran.status, "Team plugin" in ran.out) == (0, False), ran.err
+
+
 def test_a_folder_outside_a_git_repository_is_turned_down(tmp_path):
     outside = tmp_path / "loose"
     outside.mkdir()
