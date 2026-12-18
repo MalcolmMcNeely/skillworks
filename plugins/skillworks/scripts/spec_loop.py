@@ -1230,7 +1230,7 @@ class Loop:
             raise stop("ABORT " + missing)
         for said in rules.warnings:
             self.say("WARN  " + said)
-        self.check_the_pin()
+        self.check_installed_plugins()
         reason = self.tracker.connect()
         if reason:
             raise stop("ABORT " + reason)
@@ -1258,8 +1258,8 @@ class Loop:
         main_checkout = main_checkout_of(self.runner, self.root)
         return missing_sidecar_import(main_checkout, sidecar) or missing_approval(main_checkout)
 
-    # Every Session the loop starts loads the installed Plugin, so one at the wrong commit would spend the spec.
-    def check_the_pin(self):
+    # Each Session loads both plugins, so a wrong Plugin commit or a missing or broken Team plugin spends the spec.
+    def check_installed_plugins(self):
         said = io.StringIO()
         sidecar = sidecar_steering(self.root)
         listed = functools.cache(lambda: listed_plugins(self.runner, self.root))
