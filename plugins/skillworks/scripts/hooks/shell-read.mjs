@@ -1,4 +1,4 @@
-// Only a command that is plainly one read of one file, or one git command and its pipe, counts, so any other mark with a meaning of its own ends the parse.
+// Only a command that is plainly one read of one file, or one git command after at most one cd and with its pipe, counts, so any other mark with a meaning of its own ends the parse.
 
 import { homedir } from "node:os";
 import { baseName, GIT_OPTIONS_WITH_VALUE } from "./git-grammar.mjs";
@@ -42,6 +42,11 @@ const VALUED_OPTIONS = {
 
 const PIPE = /^\|(?!\|)[ \t]*/;
 
+function valueOf(raw, { quoted, plain }) {
+  const value = raw.replace(quoted, plain);
+  return /^~[\\/]/.test(raw) ? homedir() + value.slice(1) : value;
+}
+
 function pipelineIn(command, { word, quoted, plain }) {
   const next = new RegExp(`^(${word.source})(?:[ \\t]+|$|(?=\\|))`);
   const commands = [[]];
@@ -56,8 +61,7 @@ function pipelineIn(command, { word, quoted, plain }) {
     }
     const found = next.exec(rest);
     if (found === null) return [];
-    const value = found[1].replace(quoted, plain);
-    commands.at(-1).push(/^~[\\/]/.test(found[1]) ? homedir() + value.slice(1) : value);
+    commands.at(-1).push(valueOf(found[1], { quoted, plain }));
     rest = rest.slice(found[0].length);
   }
   return commands.at(-1).length === 0 ? [] : commands;
@@ -68,35 +72,53 @@ function wordsIn(command, grammar) {
   return commands.length === 1 ? commands[0] : [];
 }
 
-// Paths in git output are read from the Session's own root, so an option that points git elsewhere ends the parse.
-const OTHER_REPO = /^(?:-C|--git-dir|--work-tree)(?:=|$)/;
+// A work tree that is not a folder of a checkout leaves no root on disk to read the paths from.
+const OTHER_WORK_TREE = /^(?:--git-dir|--work-tree)(?:=|$)/;
 
-function staysInSessionRepo(options) {
+// git reads each -C from the folder the one before it named.
+function foldersOfOptions(options) {
+  const folders = [];
   for (let i = 0; i < options.length && options[i].startsWith("-"); i += 1) {
-    if (OTHER_REPO.test(options[i])) return false;
+    if (OTHER_WORK_TREE.test(options[i])) return undefined;
+    if (options[i] === "-C") folders.push(options[i + 1]);
     if (GIT_OPTIONS_WITH_VALUE.has(options[i])) i += 1;
   }
-  return true;
+  return folders.includes(undefined) ? undefined : folders;
 }
 
-function gitArgsIn([name, ...args] = []) {
-  return name !== undefined && baseName(name) === "git" && staysInSessionRepo(args) ? args : undefined;
+function gitRunIn([name, ...args] = []) {
+  if (name === undefined || baseName(name) !== "git") return undefined;
+  const folders = foldersOfOptions(args);
+  return folders === undefined ? undefined : { args, folders };
 }
 
-export function showsGitOutput(tool, command) {
-  if (tool !== "Bash" || typeof command !== "string") return false;
-  return gitArgsIn(pipelineIn(command, BASH)[0]) !== undefined;
+const CD = new RegExp(`^cd[ \\t]+(${BASH.word.source})[ \\t]*&&[ \\t]*`);
+
+// cd - or an option would move git to a folder this parse cannot know.
+function cdBefore(command) {
+  const cd = CD.exec(command.trim());
+  if (cd === null) return { folders: [], rest: command };
+  const folder = valueOf(cd[1], BASH);
+  return folder.startsWith("-") ? undefined : { folders: [folder], rest: command.trim().slice(cd[0].length) };
 }
 
 const LIST_FORMATS = new Set(["--name-only", "--name-status"]);
 
 // A list of files has no mark of its own in the output, so only a git command alone may say its output is one.
-export function listFormatOf(tool, command) {
-  if (tool !== "Bash" || typeof command !== "string") return undefined;
-  const args = gitArgsIn(wordsIn(command, BASH));
-  if (args === undefined) return undefined;
+function listFormatOf(commands, args) {
+  if (commands.length !== 1) return undefined;
   const endOfOptions = args.indexOf("--");
   return (endOfOptions < 0 ? args : args.slice(0, endOfOptions)).findLast((arg) => LIST_FORMATS.has(arg));
+}
+
+export function gitCommandIn(tool, command) {
+  if (tool !== "Bash" || typeof command !== "string") return undefined;
+  const moved = cdBefore(command);
+  if (moved === undefined) return undefined;
+  const commands = pipelineIn(moved.rest, BASH);
+  const git = gitRunIn(commands[0]);
+  if (git === undefined) return undefined;
+  return { folders: [...moved.folders, ...git.folders], listFormat: listFormatOf(commands, git.args) };
 }
 
 function takesNext(option, { letters, names }) {

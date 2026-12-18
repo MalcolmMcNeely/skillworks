@@ -9,7 +9,7 @@ import { claimRule } from "./given-rules.mjs";
 import { sendRuleRecords } from "./records/rule-records.mjs";
 import { sessionPathRules } from "./session-rules.mjs";
 import { filesADiffChanges, filesAListNames } from "./git-grammar.mjs";
-import { fileReadBy, listFormatOf, showsGitOutput } from "./shell-read.mjs";
+import { fileReadBy, gitCommandIn } from "./shell-read.mjs";
 
 // Node reads the /c/ of a Git Bash path as a folder of the current drive.
 function withDrive(path) {
@@ -21,9 +21,15 @@ function fileInRepo(file, repo) {
   return checkout?.repo === repo ? relative(checkout.root, file).split(sep).join("/") : undefined;
 }
 
+// Git writes its paths from the root of the checkout it ran in, wherever that is.
+function rootGitRanIn(cwd, folders) {
+  const ranIn = folders.reduce((from, folder) => resolve(from, withDrive(folder)), cwd);
+  return checkoutOf(ranIn)?.root;
+}
+
 // A diff touches only the files whose headers reached Claude. A list of files has no headers, so its format comes from the command.
-function filesShownBy({ cwd, tool_response: response }, listFormat) {
-  const root = checkoutOf(cwd)?.root;
+function filesShownBy({ cwd, tool_response: response }, { folders, listFormat }) {
+  const root = rootGitRanIn(cwd, folders);
   const shown = response?.stdout;
   if (root === undefined || typeof shown !== "string") return [];
   const listed = listFormat === undefined ? [] : filesAListNames(shown, listFormat);
@@ -33,7 +39,8 @@ function filesShownBy({ cwd, tool_response: response }, listFormat) {
 function touchedPaths(payload) {
   const { tool_name: tool, tool_input: input } = payload;
   if (tool !== "Bash" && tool !== "PowerShell") return typeof input?.file_path === "string" ? [input.file_path] : [];
-  if (showsGitOutput(tool, input?.command)) return filesShownBy(payload, listFormatOf(tool, input.command));
+  const git = gitCommandIn(tool, input?.command);
+  if (git !== undefined) return filesShownBy(payload, git);
   const read = fileReadBy(tool, input?.command);
   return read === undefined ? [] : [read];
 }

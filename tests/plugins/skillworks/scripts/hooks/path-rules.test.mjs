@@ -307,15 +307,23 @@ test("a rule sent before does not hold back another that the next file brings", 
   assert.deepEqual([CLOCKS, ROUTES].map((text) => context.includes(text)), [false, true]);
 });
 
+async function committedIn(repo, ...names) {
+  for (const name of names) await write(repo, name, "x\n");
+  git(repo, "add", "--all");
+  git(repo, "commit", "--quiet", "-m", "Add");
+}
+
+async function changedSinceCommitIn(repo, ...names) {
+  await committedIn(repo, ...names);
+  for (const name of names) await write(repo, name, "y\n");
+}
+
 async function committed(...names) {
-  for (const name of names) await write(work, name, "x\n");
-  git(work, "add", "--all");
-  git(work, "commit", "--quiet", "-m", "Add");
+  await committedIn(work, ...names);
 }
 
 async function changedSinceCommit(...names) {
-  await committed(...names);
-  for (const name of names) await write(work, name, "y\n");
+  await changedSinceCommitIn(work, ...names);
 }
 
 async function contextAfterShown(command, stdout, { marks, ...asked } = {}) {
@@ -459,6 +467,71 @@ test("a git show in a worktree matches its paths from the worktree's root", asyn
 
   assert.ok((await contextAfterShown("git show HEAD", git(nested, "show", "HEAD"), { cwd: nested })).includes(CLOCKS));
 });
+
+// The Session's folder is outside any repo, so only the folder git moved to can give the root.
+function movedOut() {
+  return { cwd: temp, marks: { CLAUDE_PROJECT_DIR: work } };
+}
+
+test("a cd into a folder of the same repo before a git diff brings the rule", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  await changedSinceCommit("src/a.cs");
+
+  assert.ok((await contextAfterShown("cd work/src && git diff", git(join(work, "src"), "diff"), movedOut())).includes(CLOCKS));
+});
+
+test("a git -C on a folder of the same repo brings the rule", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  await changedSinceCommit("src/a.cs");
+
+  assert.ok((await contextAfterShown("git -C work -C src diff", git(join(work, "src"), "diff"), movedOut())).includes(CLOCKS));
+});
+
+async function changedInAnotherRepo() {
+  const other = join(temp, "other");
+  repoAt(other);
+  await changedSinceCommitIn(other, "src/a.cs");
+  return git(other, "diff");
+}
+
+test("a cd into another repo before a git diff brings no rule", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+
+  assert.equal(await contextAfterShown("cd ../other && git diff", await changedInAnotherRepo()), "");
+});
+
+test("a git -C on another repo brings no rule", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+
+  assert.equal(await contextAfterShown("git -C ../other diff", await changedInAnotherRepo()), "");
+});
+
+test("a git -C on a worktree of the same repo brings the rule", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  await committedIn(nested, "src/a.cs");
+
+  const shown = git(nested, "show", "HEAD");
+
+  assert.ok((await contextAfterShown("git -C work/.spec-loop/nested/job show HEAD", shown, movedOut())).includes(CLOCKS));
+});
+
+test("a git -C on a worktree does not match its paths by the folders above the worktree", async () => {
+  await pathRule(work, "clocks.md", ".spec-loop/**", CLOCKS);
+  await committedIn(nested, "src/a.cs");
+
+  const shown = git(nested, "show", "HEAD");
+
+  assert.equal(await contextAfterShown("git -C work/.spec-loop/nested/job show HEAD", shown, movedOut()), "");
+});
+
+for (const command of ["cd - && git diff", "cd && git diff", "git -C", "git --work-tree=src diff", "cd src && cd .. && git diff"]) {
+  test(`a diff shown after ${JSON.stringify(command)} brings no rule`, async () => {
+    await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+    await changedSinceCommit("src/a.cs");
+
+    assert.equal(await contextAfterShown(command, git(work, "diff")), "");
+  });
+}
 
 test("a file the diff deletes brings no rule", async () => {
   await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
@@ -760,6 +833,15 @@ for (const [place, where] of [["the main checkout", () => work], ["a worktree", 
     await sidecarSteering();
 
     assert.ok((await contextFor(await write(where(), "src/a.cs"), { cwd: where(), marks: NO_PROGRAMS })).includes(CLOCKS));
+  });
+
+  test(`a git diff in ${place} brings a Path rule in the Sidecar, and the hook starts no git`, async () => {
+    await sidecarSteering();
+    await changedSinceCommitIn(where(), "src/a.cs");
+
+    const shown = git(where(), "diff");
+
+    assert.ok((await contextAfterShown("git diff", shown, { cwd: where(), marks: NO_PROGRAMS })).includes(CLOCKS));
   });
 }
 
