@@ -1,7 +1,6 @@
-// Only a command that is plainly one read of one file, or one git command after at most one cd and with its pipe, counts, so any other mark with a meaning of its own ends the parse.
+// Only a command that is plainly one read of one file, or one pipeline after at most one cd, counts, so any other mark with a meaning of its own ends the parse.
 
 import { homedir } from "node:os";
-import { baseName, GIT_OPTIONS_WITH_VALUE } from "./git-grammar.mjs";
 
 const BASH = {
   word: /(?!#|~(?!\/))(?:'[^']*'|"(?:[^"\\$`]|\\[^])*"|\\[^\r\n]|[^\s'"\\$`;&|<>(){}*?[\]])+/,
@@ -72,26 +71,6 @@ function wordsIn(command, grammar) {
   return commands.length === 1 ? commands[0] : [];
 }
 
-// A work tree that is not a folder of a checkout leaves no root on disk to read the paths from.
-const OTHER_WORK_TREE = /^(?:--git-dir|--work-tree)(?:=|$)/;
-
-// git reads each -C from the folder the one before it named.
-function foldersOfOptions(options) {
-  const folders = [];
-  for (let i = 0; i < options.length && options[i].startsWith("-"); i += 1) {
-    if (OTHER_WORK_TREE.test(options[i])) return undefined;
-    if (options[i] === "-C") folders.push(options[i + 1]);
-    if (GIT_OPTIONS_WITH_VALUE.has(options[i])) i += 1;
-  }
-  return folders.includes(undefined) ? undefined : folders;
-}
-
-function gitRunIn([name, ...args] = []) {
-  if (name === undefined || baseName(name) !== "git") return undefined;
-  const folders = foldersOfOptions(args);
-  return folders === undefined ? undefined : { args, folders };
-}
-
 function cdOf({ word }) {
   return new RegExp(`^cd[ \\t]+(${word.source})[ \\t]*&&[ \\t]*`);
 }
@@ -109,24 +88,12 @@ function cdBefore(command, { grammar, cd: cdPattern }) {
   return folder.startsWith("-") ? undefined : { folders: [folder], rest: command.trim().slice(cd[0].length) };
 }
 
-const LIST_FORMATS = new Set(["--name-only", "--name-status"]);
-
-// A list of files has no mark of its own in the output, so only a git command alone may say its output is one.
-function listFormatOf(commands, args) {
-  if (commands.length !== 1) return undefined;
-  const endOfOptions = args.indexOf("--");
-  return (endOfOptions < 0 ? args : args.slice(0, endOfOptions)).findLast((arg) => LIST_FORMATS.has(arg));
-}
-
-export function gitCommandIn(tool, command) {
+export function pipelineAfterCd(tool, command) {
   if (!Object.hasOwn(SHELLS, tool) || typeof command !== "string") return undefined;
   const shell = SHELLS[tool];
   const moved = cdBefore(command, shell);
   if (moved === undefined) return undefined;
-  const commands = pipelineIn(moved.rest, shell.grammar);
-  const git = gitRunIn(commands[0]);
-  if (git === undefined) return undefined;
-  return { folders: [...moved.folders, ...git.folders], listFormat: listFormatOf(commands, git.args) };
+  return { folders: moved.folders, commands: pipelineIn(moved.rest, shell.grammar) };
 }
 
 function takesNext(option, { letters, names }) {
