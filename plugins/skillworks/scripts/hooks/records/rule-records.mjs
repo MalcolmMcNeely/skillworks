@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 const SENDER = join(import.meta.dirname, "..", "..", "session-watch.mjs");
 
 // All keys but given are the ones a Load from Claude Code has, so one query reads both.
-function loadOf(payload, { path, globs, triggerFile, given }) {
+function loadOf(payload, { path, globs, triggerFilePath, given }) {
   return {
     session_id: payload.session_id,
     transcript_path: payload.transcript_path,
@@ -17,7 +17,7 @@ function loadOf(payload, { path, globs, triggerFile, given }) {
     memory_type: "Project",
     load_reason: "path_glob_match",
     globs,
-    trigger_file_path: triggerFile,
+    trigger_file_path: triggerFilePath,
     given,
   };
 }

@@ -61,7 +61,7 @@ function claimRulesToSend(payload) {
     .map((rule) => ({ rule, by: files.find(({ file }) => matches(rule.globs, file)) }))
     .filter(({ by }) => by !== undefined);
   return matched
-    .map(({ rule, by }) => ({ ...rule, triggerFile: by.path, text: ruleAsSent(rule.name, readFileSync(rule.path, "utf8")) }))
+    .map(({ rule, by }) => ({ ...rule, triggerFilePath: by.path, text: ruleAsSent(rule.name, readFileSync(rule.path, "utf8")) }))
     .filter(({ name }) => claimRule(payload, name));
 }
 
