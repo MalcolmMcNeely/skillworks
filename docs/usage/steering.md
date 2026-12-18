@@ -109,7 +109,7 @@ not read.
   Claude to read a rule before it writes a file the rule names. Each subagent gets the same list.
 - **On a match**, the rule's text, beside the result of the tool. A match is a read, an edit or a write of
   a file the globs name. It is also a shell command that only reads one such file, with `cat`, `head`,
-  `tail` or `Get-Content`. A `git` command in Bash whose output shows a diff, such as `git diff`,
+  `tail` or `Get-Content`. A `git` command in Bash or PowerShell whose output shows a diff, such as `git diff`,
   `git show` or `git log -p`, is a match for each changed file whose diff header reaches Claude, even
   through a pipe into `head` or `grep`. A file the diff deletes is not a match, and a renamed file
   matches by its new path. A `git` command run alone with `--name-only` or `--name-status` is a match

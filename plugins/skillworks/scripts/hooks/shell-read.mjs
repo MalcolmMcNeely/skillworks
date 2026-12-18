@@ -92,13 +92,20 @@ function gitRunIn([name, ...args] = []) {
   return folders === undefined ? undefined : { args, folders };
 }
 
-const CD = new RegExp(`^cd[ \\t]+(${BASH.word.source})[ \\t]*&&[ \\t]*`);
+function cdOf({ word }) {
+  return new RegExp(`^cd[ \\t]+(${word.source})[ \\t]*&&[ \\t]*`);
+}
+
+const SHELLS = {
+  Bash: { grammar: BASH, cd: cdOf(BASH) },
+  PowerShell: { grammar: POWERSHELL, cd: cdOf(POWERSHELL) },
+};
 
 // cd - or an option would move git to a folder this parse cannot know.
-function cdBefore(command) {
-  const cd = CD.exec(command.trim());
+function cdBefore(command, { grammar, cd: cdPattern }) {
+  const cd = cdPattern.exec(command.trim());
   if (cd === null) return { folders: [], rest: command };
-  const folder = valueOf(cd[1], BASH);
+  const folder = valueOf(cd[1], grammar);
   return folder.startsWith("-") ? undefined : { folders: [folder], rest: command.trim().slice(cd[0].length) };
 }
 
@@ -112,10 +119,11 @@ function listFormatOf(commands, args) {
 }
 
 export function gitCommandIn(tool, command) {
-  if (tool !== "Bash" || typeof command !== "string") return undefined;
-  const moved = cdBefore(command);
+  if (!Object.hasOwn(SHELLS, tool) || typeof command !== "string") return undefined;
+  const shell = SHELLS[tool];
+  const moved = cdBefore(command, shell);
   if (moved === undefined) return undefined;
-  const commands = pipelineIn(moved.rest, BASH);
+  const commands = pipelineIn(moved.rest, shell.grammar);
   const git = gitRunIn(commands[0]);
   if (git === undefined) return undefined;
   return { folders: [...moved.folders, ...git.folders], listFormat: listFormatOf(commands, git.args) };

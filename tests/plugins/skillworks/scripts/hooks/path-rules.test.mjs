@@ -326,8 +326,8 @@ async function changedSinceCommit(...names) {
   await changedSinceCommitIn(work, ...names);
 }
 
-async function contextAfterShown(command, stdout, { marks, ...asked } = {}) {
-  return contextIn(await run(JSON.stringify(shellReadOf("Bash", command, stdout, asked)), marks));
+async function contextAfterShown(command, stdout, { marks, tool = "Bash", ...asked } = {}) {
+  return contextIn(await run(JSON.stringify(shellReadOf(tool, command, stdout, asked)), marks));
 }
 
 test("a git diff that changes a file a Path rule names brings the rule", async () => {
@@ -532,6 +532,60 @@ for (const command of ["cd - && git diff", "cd && git diff", "git -C", "git --wo
     assert.equal(await contextAfterShown(command, git(work, "diff")), "");
   });
 }
+
+const IN_POWERSHELL = { tool: "PowerShell" };
+
+test("a git diff in PowerShell brings the rule of a file it changes", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  await changedSinceCommit("src/a.cs");
+
+  assert.ok((await contextAfterShown("git diff", git(work, "diff"), IN_POWERSHELL)).includes(CLOCKS));
+});
+
+test("a git diff piped into another command in PowerShell brings the rule of a header that reached the Session, and not of one it cut off", async () => {
+  await pathRule(work, "clocks.md", "lib/b.ts", CLOCKS);
+  await pathRule(work, "routes.md", "src/a.cs", ROUTES);
+  await changedSinceCommit("lib/b.ts", "src/a.cs");
+  const lines = git(work, "diff").split("\n");
+  const secondHeader = lines.findIndex((line, at) => at > 0 && line.startsWith("diff --git "));
+  const shown = lines.slice(0, secondHeader).join("\n");
+
+  const context = await contextAfterShown(`git diff | Select-Object -First ${secondHeader}`, shown, IN_POWERSHELL);
+
+  assert.deepEqual([CLOCKS, ROUTES].map((text) => context.includes(text)), [true, false]);
+});
+
+test("a bare git diff --name-only in PowerShell brings the rule of each file it lists", async () => {
+  await pathRule(work, "clocks.md", "src/a.cs", CLOCKS);
+  await pathRule(work, "routes.md", "lib/b.ts", ROUTES);
+  await changedSinceCommit("src/a.cs", "lib/b.ts");
+
+  const context = await contextAfterShown("git diff --name-only", git(work, "diff", "--name-only"), IN_POWERSHELL);
+
+  assert.deepEqual([CLOCKS, ROUTES].map((text) => context.includes(text)), [true, true]);
+});
+
+test("a cd into a folder of the same repo before a git diff in PowerShell brings the rule", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  await changedSinceCommit("src/a.cs");
+  const shown = git(join(work, "src"), "diff");
+
+  assert.ok((await contextAfterShown("cd 'work/src' && git diff", shown, { ...movedOut(), ...IN_POWERSHELL })).includes(CLOCKS));
+});
+
+test("a git -C on a folder of the same repo in PowerShell brings the rule", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  await changedSinceCommit("src/a.cs");
+  const shown = git(join(work, "src"), "diff");
+
+  assert.ok((await contextAfterShown("git -C work -C src diff", shown, { ...movedOut(), ...IN_POWERSHELL })).includes(CLOCKS));
+});
+
+test("a git -C on another repo in PowerShell brings no rule", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+
+  assert.equal(await contextAfterShown("git -C ../other diff", await changedInAnotherRepo(), IN_POWERSHELL), "");
+});
 
 test("a file the diff deletes brings no rule", async () => {
   await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
