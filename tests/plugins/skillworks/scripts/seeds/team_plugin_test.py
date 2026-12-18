@@ -148,6 +148,17 @@ def test_a_new_sidecar_gets_a_team_plugin_named_team_with_no_version_and_a_readm
         0, "team", False, True), ran.err
 
 
+EVERY_PLACE = [".claude-plugin/", "skills/", "commands/", "agents/", "bin/", "hooks/hooks.json", ".mcp.json",
+               ".lsp.json"]
+
+
+def test_a_new_sidecars_team_plugin_readme_says_where_each_part_goes(repo, runner):
+    run_seed(runner, repo.work, "--sidecar-steering")
+
+    readme = (sidecar_of(repo) / README).read_text(encoding="utf-8")
+    assert [place for place in EVERY_PLACE if "`{}`".format(place) not in readme] == []
+
+
 PROMPT = "Say that the stand-in heard you."
 
 LOCAL_SETTINGS = ".claude/settings.local.json"
