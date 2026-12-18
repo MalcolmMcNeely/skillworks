@@ -266,7 +266,9 @@ _Avoid_: Ordering, interleaving, timing
 
 **Path rule**:
 A rule in the Steering that names the files it is about. It Loads when a Session touches one of them,
-and not at the start, whether the Steering sits in the repo or in the Sidecar.
+and not at the start, whether the Steering sits in the repo or in the Sidecar. A Session touches a
+file when it reads, edits or writes it, and when a diff it is shown holds a change to it, or a list of
+changed files it is shown names it.
 _Avoid_: Scoped rule, conditional rule, lazy rule
 
 **Position**:
