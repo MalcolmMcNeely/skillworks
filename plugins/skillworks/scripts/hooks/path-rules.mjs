@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { dirname, relative, resolve, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { text } from "node:stream/consumers";
 import { checkoutOf } from "../checkouts/checkout.mjs";
 import { withDrive } from "../checkouts/drive-path.mjs";
@@ -12,17 +12,22 @@ import { sendRuleRecords } from "./records/rule-records.mjs";
 import { sessionPathRules } from "./session-rules.mjs";
 import { fileReadBy } from "./shell-read.mjs";
 
-function fileInRepo(file, repo) {
-  const checkout = checkoutOf(file);
-  return checkout?.repo === repo ? relative(checkout.root, file).split(sep).join("/") : undefined;
+// Each checkoutOf call walks up the folders and reads .git, so the files of one git output reuse the one checkout git ran in.
+function fileInRepo({ path, file, checkout = checkoutOf(path) }, repo) {
+  if (checkout?.repo !== repo) return undefined;
+  return file ?? relative(checkout.root, path).split(sep).join("/");
 }
 
-function touchedPaths({ tool_name: tool, tool_input: input, tool_response: response, cwd }) {
-  if (tool !== "Bash" && tool !== "PowerShell") return typeof input?.file_path === "string" ? [input.file_path] : [];
+function touchedFiles({ tool_name: tool, tool_input: input, tool_response: response, cwd }) {
+  const onlyFile = (path) => [{ path: realPath(resolve(cwd, withDrive(path))) }];
+  if (tool !== "Bash" && tool !== "PowerShell") return typeof input?.file_path === "string" ? onlyFile(input.file_path) : [];
   const shown = gitShownFiles({ tool, command: input?.command, cwd, output: response?.stdout });
-  if (shown !== undefined) return shown;
+  if (shown !== undefined) {
+    const { checkout, files } = shown;
+    return files.map((file) => ({ path: realPath(join(checkout.root, file)), file, checkout }));
+  }
   const read = fileReadBy(tool, input?.command);
-  return read === undefined ? [] : [read];
+  return read === undefined ? [] : onlyFile(read);
 }
 
 function linesOf(held) {
@@ -41,17 +46,17 @@ function showsAllOf(path, { tool_response: response }) {
 
 function claimRulesToSend(payload) {
   const { cwd } = payload;
-  const touched = touchedPaths(payload);
+  const touched = touchedFiles(payload);
   if (touched.length === 0) return [];
   const { repo, rules } = sessionPathRules(cwd);
   if (rules.length === 0) return [];
-  const paths = touched.map((path) => realPath(resolve(cwd, withDrive(path))));
-  for (const path of paths) {
+  const rulePaths = rules.map((rule) => realPath(rule.path));
+  for (const { path } of touched) {
     // The list makes Claude read the rule first, and a later match would then send it a second time.
-    const touchedRule = rules.find((rule) => realPath(rule.path) === path);
+    const touchedRule = rules[rulePaths.indexOf(path)];
     if (touchedRule !== undefined && showsAllOf(path, payload)) claimRule(payload, touchedRule.name);
   }
-  const files = paths.map((path) => ({ path, file: fileInRepo(path, repo) })).filter(({ file }) => file !== undefined);
+  const files = touched.map((touch) => ({ path: touch.path, file: fileInRepo(touch, repo) })).filter(({ file }) => file !== undefined);
   const matched = rules
     .map((rule) => ({ rule, by: files.find(({ file }) => matches(rule.globs, file)) }))
     .filter(({ by }) => by !== undefined);

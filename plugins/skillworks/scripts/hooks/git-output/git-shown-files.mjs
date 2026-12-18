@@ -1,4 +1,4 @@
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import { checkoutOf } from "../../checkouts/checkout.mjs";
 import { withDrive } from "../../checkouts/drive-path.mjs";
 import { baseName, GIT_OPTIONS_WITH_VALUE } from "../git-grammar.mjs";
@@ -38,9 +38,9 @@ function gitRunIn(tool, command) {
 }
 
 // Git writes its paths from the root of the checkout it ran in, wherever that is.
-function rootGitRanIn(cwd, folders) {
+function checkoutGitRanIn(cwd, folders) {
   const ranIn = folders.reduce((from, folder) => resolve(from, withDrive(folder)), cwd);
-  return checkoutOf(ranIn)?.root;
+  return checkoutOf(ranIn);
 }
 
 const DIFF_HEADER = /^diff --git ("?a\/.* "?b\/.*)$/;
@@ -124,8 +124,8 @@ function filesAListNames(output, format) {
 export function gitShownFiles({ tool, command, cwd, output }) {
   const git = gitRunIn(tool, command);
   if (git === undefined) return undefined;
-  const root = rootGitRanIn(cwd, git.folders);
-  if (root === undefined || typeof output !== "string") return [];
+  const checkout = checkoutGitRanIn(cwd, git.folders);
+  if (checkout === undefined || typeof output !== "string") return { checkout, files: [] };
   const listed = git.listFormat === undefined ? [] : filesAListNames(output, git.listFormat);
-  return [...filesADiffChanges(output), ...listed].map((file) => join(root, file));
+  return { checkout, files: [...filesADiffChanges(output), ...listed] };
 }
