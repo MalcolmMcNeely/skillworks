@@ -1,6 +1,8 @@
 import json
+import re
 from pathlib import Path
 
+from configuration.checks import SETTINGS_FILE
 from configuration.installed_plugins import plugins_for
 from configuration.plugin_pin import MARKETPLACE_FILE, read_json
 from seeds.team_plugin import FOLDER, TEAM
@@ -72,6 +74,76 @@ def part_fault(team):
         return ("the Team plugin holds rules at {}/rules/, which Claude Code never reads from a plugin. Move them to "
                 "the Sidecar's docs/skillworks/rules/ instead.".format(shown))
     return None
+
+
+# A team may keep a tool for people and away from the loop on purpose, so these only warn.
+def team_plugin_warnings(sidecar):
+    team = sidecar / FOLDER
+    if not team.is_dir():
+        return []
+    # Every loop Session is handed the Sidecar's settings file, so its allow rules are the ones the loop runs under.
+    settings = sidecar / SETTINGS_FILE
+    permissions = read_object(settings).get("permissions")
+    allow = permissions.get("allow") if isinstance(permissions, dict) else None
+    allowed = [rule for rule in allow if isinstance(rule, str)] if isinstance(allow, list) else []
+    shown = settings.as_posix()
+    return (unallowed_servers(team, allowed, shown) + unallowed_scripts(team, allowed, shown)
+            + hooks_with_no_timeout(team))
+
+
+def manifest_part(team, key, default):
+    manifest = team / ".claude-plugin" / "plugin.json"
+    named = read_object(manifest).get(key)
+    places = [default] + (named if isinstance(named, list) else [named])
+    held = []
+    for place in places:
+        if isinstance(place, dict):
+            held.append((manifest, place))
+        elif isinstance(place, str) and place and (team / place).is_file():
+            held.append((team / place, read_object(team / place)))
+    return held
+
+
+# A server's tools are named mcp__plugin_team_<server>__<tool>, so a rule naming only the plugin matches none of them.
+def unallowed_servers(team, allowed, settings_shown):
+    said = []
+    for _, held in manifest_part(team, "mcpServers", ".mcp.json"):
+        servers = held.get("mcpServers", held)
+        for server in servers if isinstance(servers, dict) else {}:
+            rule = "mcp__plugin_{}_{}".format(TEAM, server)
+            if not any(given == rule or given.startswith(rule + "__") for given in allowed):
+                said.append("the Team plugin's MCP server {} has no allow rule in {}, so a loop Session is denied its "
+                            "tools. If the loop should use it, add {} to permissions.allow there.".format(
+                                server, settings_shown, rule))
+    return said
+
+
+def unallowed_scripts(team, allowed, settings_shown):
+    bin_folder = team / "bin"
+    if not bin_folder.is_dir():
+        return []
+    said = []
+    for script in sorted(path for path in bin_folder.iterdir() if path.is_file()):
+        if not any(re.match(r"Bash\({}([: *)]|$)".format(re.escape(script.name)), given) for given in allowed):
+            said.append("the Team plugin's bin script {} has no Bash allow rule in {}, so a loop Session is denied "
+                        "it. If the loop should run it, add Bash({}:*) to permissions.allow there.".format(
+                            script.as_posix(), settings_shown, script.name))
+    return said
+
+
+def hooks_with_no_timeout(team):
+    said = []
+    for path, held in manifest_part(team, "hooks", "hooks/hooks.json"):
+        events = held.get("hooks")
+        for event, groups in (events.items() if isinstance(events, dict) else []):
+            for group in groups if isinstance(groups, list) else []:
+                for hook in (group.get("hooks") if isinstance(group, dict) else None) or []:
+                    if isinstance(hook, dict) and "timeout" not in hook:
+                        said.append("the Team plugin's {} hook {} in {} has no timeout, so one slow run of it holds "
+                                    "up every step it fires on. Set \"timeout\" on it, in seconds.".format(
+                                        event, hook.get("command") or hook.get("prompt") or hook.get("type"),
+                                        path.as_posix()))
+    return said
 
 
 def clashing_command(team):

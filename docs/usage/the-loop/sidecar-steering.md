@@ -259,6 +259,37 @@ Four parts stop every run, and a Session you start yourself warns on each one.
 A `bin` script with the same name as a Plugin command stops the run too, because one of the two would
 run in place of the other. Rename the Team script.
 
+### The rules its tools need
+
+A loop Session runs a tool only when an allow rule lets it, and it gets its rules from the Sidecar's
+`.claude/settings.json`. Add each rule to `permissions.allow` there:
+
+- **An MCP server** needs a rule that names the server, such as `mcp__plugin_team_sql` for a server
+  named `sql`. A rule that names only the plugin, `mcp__plugin_team`, matches none of its tools.
+- **A `bin` script** needs a Bash rule, such as `Bash(team-report:*)` for `bin/team-report`.
+
+The preflight and the loop warn on each one with no rule, name the rule to add, and go on. Leave the
+rule out on purpose when a tool is for people and not for the loop.
+
+### A hook that is safe for the loop
+
+A Team hook has the power of the Plugin's own hooks, and it runs in every loop Session. Write it so
+it never holds up a step:
+
+- **Set a `timeout`**, in seconds, on each hook. The preflight and the loop warn on a hook with none,
+  and go on.
+
+  ```json
+  {"hooks": {"PostToolUse": [{"matcher": "Edit", "hooks": [
+    {"type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/bin/team-lint", "timeout": 10}
+  ]}]}}
+  ```
+
+- **Leave no process running.** Wait for each process the hook starts, or stop it before the hook
+  ends. A process left behind can keep a loop Session from ending.
+- **Never block a Stop every time.** A `Stop` hook that always blocks keeps the Session from ending.
+  Block only on a fault the Session can fix, and let it stop once that fault is gone.
+
 A monitor in the Team plugin starts only in a Session you start yourself, and never in the loop.
 
 A worktree you make by hand on Windows gets no Team plugin, as it gets no Plugin. The loop's own

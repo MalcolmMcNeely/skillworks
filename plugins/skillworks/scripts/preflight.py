@@ -8,7 +8,7 @@ import sys
 from configuration.checks import check_configuration
 from configuration.installed_plugins import listed_plugins, plugins_for
 from configuration.plugin_pin import check_plugin_pin
-from configuration.team_plugin import team_plugin_fault, team_plugin_id
+from configuration.team_plugin import team_plugin_fault, team_plugin_id, team_plugin_warnings
 from layers.layers import repo_steering_of
 from output.streams import speaking_any_character
 from runner import Subprocess
@@ -162,6 +162,8 @@ class Preflight:
         if fault:
             raise refusal(fault)
         ok(self.out, "{} installed, from {}/".format(team_plugin_id(self.sidecar), (self.sidecar / FOLDER).as_posix()))
+        for said in team_plugin_warnings(self.sidecar):
+            warn(self.out, said)
 
     # A missing limit means 30, so a team that never set one is never stopped.
     def check_pull_seconds(self):

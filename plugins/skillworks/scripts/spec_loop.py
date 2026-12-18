@@ -41,7 +41,7 @@ from branches.open_the_pull_request import open_the_pull_request
 from clock.clock import Clock
 from configuration.installed_plugins import listed_plugins, plugins_for
 from configuration.plugin_pin import check_plugin_pin
-from configuration.team_plugin import team_plugin_fault
+from configuration.team_plugin import team_plugin_fault, team_plugin_warnings
 from count.deepening_ticket import deepening_ticket
 from count.deepenings import STRONG, filed_within, limit_in, read_strong
 from count.gap_ticket import gap_ticket
@@ -1273,6 +1273,8 @@ class Loop:
         fault = team_plugin_fault(sidecar, main_checkout_of(self.runner, self.root), listed)
         if fault:
             raise stop("ABORT " + fault)
+        for said in team_plugin_warnings(sidecar):
+            self.say("WARN  " + said)
 
     # Before the first ticket, so a spec whose Verdicts could never be counted costs no build.
     def read_shape(self):

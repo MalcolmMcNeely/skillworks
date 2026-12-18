@@ -8673,6 +8673,22 @@ def test_a_run_whose_team_plugin_is_there_and_installed_goes_on_to_its_plan(loop
     assert (ran.status, "DRY" in ran.out) == (0, True), said(ran)
 
 
+def test_a_run_whose_team_hook_has_no_timeout_warns_and_goes_on_to_its_plan(loop):
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    sidecar = given_a_plain_sidecar_below_a_git_repo(loop)
+    hooks = sidecar / "plugins" / "team" / "hooks" / "hooks.json"
+    hooks.parent.mkdir(parents=True)
+    hooks.write_text(json.dumps({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "tidy-up"}]}]}}),
+                     encoding="utf-8")
+
+    ran = loop.run(SPEC, "--dry-run")
+
+    assert (ran.status, "DRY" in ran.out, (
+        "WARN  the Team plugin's Stop hook tidy-up in {}/plugins/team/hooks/hooks.json has no timeout, so one slow "
+        "run of it holds up every step it fires on. Set \"timeout\" on it, in seconds.".format(sidecar.as_posix()))
+        in said(ran)) == (0, True, True), said(ran)
+
+
 def test_a_run_with_steering_in_the_repo_never_asks_for_a_team_plugin(loop):
     given_the_tracker_holds(loop, ONE_OPEN_TICKET)
 

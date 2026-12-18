@@ -1635,6 +1635,114 @@ def test_under_sidecar_steering_a_team_plugin_holding_every_part_that_works_pass
     assert ran.status == 0, said(ran)
 
 
+def team_warnings(ran):
+    return [line for line in ran.out.splitlines() if line.startswith("warn  the Team plugin")]
+
+
+SQL_SERVER = '{"mcpServers": {"sql": {"command": "sql-mcp"}}}'
+
+
+@pytest.mark.parametrize("allowed", [[], ["mcp__plugin_team"], ["mcp__plugin_team_sqlite"]],
+                         ids=["no rule", "a rule naming only the plugin", "a rule naming another server"])
+def test_under_sidecar_steering_a_team_mcp_server_with_no_rule_of_its_own_warns_naming_the_rule_and_goes_on(
+        work, allowed):
+    under_sidecar_steering(work)
+    in_team_plugin(work, {".mcp.json": SQL_SERVER})
+    settings = sidecar_settings(work, json.dumps({"permissions": {"allow": allowed}}))
+
+    ran = preflight(work)
+
+    assert (ran.status, team_warnings(ran)) == (0, [
+        "warn  the Team plugin's MCP server sql has no allow rule in {}, so a loop Session is denied its tools. "
+        "If the loop should use it, add mcp__plugin_team_sql to permissions.allow there.".format(settings)]), \
+        said(ran)
+
+
+def test_under_sidecar_steering_a_team_mcp_server_named_in_the_manifest_with_no_rule_warns(work):
+    under_sidecar_steering(work)
+    in_team_plugin(work, {".claude-plugin/plugin.json": '{"name": "team", "mcpServers": ' + json.dumps(
+        json.loads(SQL_SERVER)["mcpServers"]) + "}"})
+    sidecar_settings(work, "{}")
+
+    ran = preflight(work)
+
+    assert ["MCP server sql has no allow rule" in line for line in team_warnings(ran)] == [True], said(ran)
+
+
+@pytest.mark.parametrize("rule", ["mcp__plugin_team_sql", "mcp__plugin_team_sql__query"])
+def test_under_sidecar_steering_a_team_mcp_server_with_its_rule_passes_with_no_warning(work, rule):
+    under_sidecar_steering(work)
+    in_team_plugin(work, {".mcp.json": SQL_SERVER})
+    sidecar_settings(work, json.dumps({"permissions": {"allow": [rule]}}))
+
+    ran = preflight(work)
+
+    assert (ran.status, team_warnings(ran)) == (0, []), said(ran)
+
+
+@pytest.mark.parametrize("allowed", [[], ["Bash(team-reports:*)"]], ids=["no rule", "a rule for a longer name"])
+def test_under_sidecar_steering_a_team_bin_script_with_no_bash_rule_warns_naming_the_rule_and_goes_on(work, allowed):
+    under_sidecar_steering(work)
+    in_team_plugin(work, {"bin/team-report": "#!/bin/sh\necho report\n"})
+    settings = sidecar_settings(work, json.dumps({"permissions": {"allow": allowed}}))
+
+    ran = preflight(work)
+
+    assert (ran.status, team_warnings(ran)) == (0, [
+        "warn  the Team plugin's bin script {}/bin/team-report has no Bash allow rule in {}, so a loop Session is "
+        "denied it. If the loop should run it, add Bash(team-report:*) to permissions.allow there.".format(
+            team_plugin_folder(work).as_posix(), settings)]), said(ran)
+
+
+@pytest.mark.parametrize("rule", ["Bash(team-report:*)", "Bash(team-report *)", "Bash(team-report)"])
+def test_under_sidecar_steering_a_team_bin_script_with_its_bash_rule_passes_with_no_warning(work, rule):
+    under_sidecar_steering(work)
+    in_team_plugin(work, {"bin/team-report": "#!/bin/sh\necho report\n"})
+    sidecar_settings(work, json.dumps({"permissions": {"allow": [rule]}}))
+
+    ran = preflight(work)
+
+    assert (ran.status, team_warnings(ran)) == (0, []), said(ran)
+
+
+def hooks(*extra_keys):
+    return json.dumps({"hooks": {"PostToolUse": [{"matcher": "Edit", "hooks": [
+        {"type": "command", "command": "lint-it", **keys} for keys in extra_keys]}]}})
+
+
+def test_under_sidecar_steering_a_team_hook_with_no_timeout_warns_and_goes_on(work):
+    under_sidecar_steering(work)
+    in_team_plugin(work, {"hooks/hooks.json": hooks({})})
+
+    ran = preflight(work)
+
+    assert (ran.status, team_warnings(ran)) == (0, [
+        "warn  the Team plugin's PostToolUse hook lint-it in {}/hooks/hooks.json has no timeout, so one slow run of "
+        "it holds up every step it fires on. Set \"timeout\" on it, in seconds.".format(
+            team_plugin_folder(work).as_posix())]), said(ran)
+
+
+def test_under_sidecar_steering_a_team_hook_named_in_the_manifest_with_no_timeout_warns(work):
+    under_sidecar_steering(work)
+    in_team_plugin(work, {".claude-plugin/plugin.json": '{"name": "team", "hooks": ' + hooks({}) + "}"})
+
+    ran = preflight(work)
+
+    assert (ran.status, team_warnings(ran)) == (0, [
+        "warn  the Team plugin's PostToolUse hook lint-it in {}/.claude-plugin/plugin.json has no timeout, so one "
+        "slow run of it holds up every step it fires on. Set \"timeout\" on it, in seconds.".format(
+            team_plugin_folder(work).as_posix())]), said(ran)
+
+
+def test_under_sidecar_steering_a_team_hook_with_a_timeout_passes_with_no_warning(work):
+    under_sidecar_steering(work)
+    in_team_plugin(work, {"hooks/hooks.json": hooks({"timeout": 10})})
+
+    ran = preflight(work)
+
+    assert (ran.status, team_warnings(ran)) == (0, []), said(ran)
+
+
 def test_steering_in_the_repo_is_never_stopped_for_a_team_plugin(work):
     ran = preflight(work)
 
