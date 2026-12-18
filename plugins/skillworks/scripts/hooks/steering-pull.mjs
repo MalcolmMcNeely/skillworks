@@ -37,6 +37,19 @@ function hasRemote(sidecar) {
   }
 }
 
+export function teamPluginTree(sidecar) {
+  if (!existsSync(join(sidecar, ".git"))) return undefined;
+  try {
+    return execFileSync("git", ["-C", sidecar, "rev-parse", "--verify", "--quiet", "HEAD:plugins/team"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      windowsHide: true,
+    }).trim();
+  } catch {
+    return undefined;
+  }
+}
+
 // git hands a remote over https or ssh to a child of its own, and a child left alive would hold the pull open.
 function stopAll(child) {
   try {

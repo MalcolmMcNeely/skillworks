@@ -1,12 +1,12 @@
 import { text } from "node:stream/consumers";
 import { loopFileInBoth, sidecarSteering } from "../layers/steering-folder.mjs";
 import { rulesFault } from "../sidecar/rules-load.mjs";
-import { teamPluginFault } from "../sidecar/team-plugin.mjs";
+import { keepTeamFolders, teamPluginFault } from "../sidecar/team-plugin.mjs";
 import { MOST_CHARACTERS } from "../steering/rules/sent-text.mjs";
 import { forgetGivenRules, removeOldState } from "./given-rules.mjs";
 import { pathRuleList, sessionPathRules, sizeWarnings } from "./session-rules.mjs";
 import { mergeSharedSettings, sharedSettingsText } from "./shared-settings.mjs";
-import { pullSteering } from "./steering-pull.mjs";
+import { pullSteering, teamPluginTree } from "./steering-pull.mjs";
 
 const BETWEEN = "\n\n";
 
@@ -24,9 +24,13 @@ async function pullSidecar(where) {
   const sidecar = sidecarSteering(where);
   if (sidecar === undefined) return undefined;
   const settingsBefore = sharedSettingsText(sidecar);
+  const teamBefore = teamPluginTree(sidecar);
   // Claude Code reads the instruction files again after this hook ends, so pulled rules reach this same Session.
   const pullFault = await pullSteering(sidecar);
   const settingsAfter = sharedSettingsText(sidecar);
+  // Claude Code finds its skills before this hook ends, so a pulled Team skill would wait for the next Session.
+  const reloadSkills = teamPluginTree(sidecar) !== teamBefore;
+  await orReason("The Team plugin's skills and commands folders were not made", () => keepTeamFolders(sidecar));
   const settings = settingsAfter === undefined || settingsAfter === settingsBefore
     ? {}
     : mergeSharedSettings(where, sidecar);
@@ -41,7 +45,7 @@ async function pullSidecar(where) {
       "the repo. Read each Steering file with steering-file.",
   ];
   // The context reaches only the model, and the person has to act on a fault or a settings change.
-  return { toModel, toPerson: [...faults, settings.said].filter(Boolean) };
+  return { toModel, toPerson: [...faults, settings.said].filter(Boolean), reloadSkills };
 }
 
 function roomAfter(notices) {
@@ -57,7 +61,7 @@ async function answerTo(payload) {
   // Claude Code fires SessionStart inside a subagent too, once that subagent compacts.
   const isSession = event === "SessionStart" && agent === undefined;
   if (isSession) await orReason("The state of old Sessions was not removed", () => removeOldState(payload));
-  const { toModel = [], toPerson = [] } =
+  const { toModel = [], toPerson = [], reloadSkills = false } =
     (isSession && await orReason("The Sidecar's Steering was not read", () => pullSidecar(where))) || {};
   // The rules are read last, so the list holds the ones the pull brought.
   const { warnings, list } = (await orReason("The list of Path rules did not load", () => {
@@ -70,7 +74,11 @@ async function answerTo(payload) {
   if (context === "") return undefined;
   const said = [...toPerson, warnings].filter(Boolean);
   return {
-    hookSpecificOutput: { hookEventName: event, additionalContext: context },
+    hookSpecificOutput: {
+      hookEventName: event,
+      additionalContext: context,
+      ...(reloadSkills ? { reloadSkills: true } : {}),
+    },
     ...(said.length > 0 ? { systemMessage: said.join("\n") } : {}),
   };
 }

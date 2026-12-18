@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { mainCheckoutOf } from "./sidecar.mjs";
@@ -81,6 +81,13 @@ function partFault(team) {
       "the Sidecar's docs/skillworks/rules/ instead.";
   }
   return undefined;
+}
+
+// Claude Code looks for these folders only as it loads the plugin; git keeps no empty folder, so the Steering repo shows no change.
+export function keepTeamFolders(sidecar) {
+  const folder = join(sidecar, FOLDER);
+  if (!isFolder(folder)) return;
+  for (const part of ["skills", "commands"]) mkdirSync(join(folder, part), { recursive: true });
 }
 
 export function teamPluginFault(where, sidecar) {

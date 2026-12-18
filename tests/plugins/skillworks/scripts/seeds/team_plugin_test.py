@@ -5,7 +5,7 @@ import pytest
 
 import seed_steering
 from claude_code.real_claude import the_real_claude, the_stand_in_answers
-from conftest import Ran, git, write_steering
+from conftest import PLUGIN, Ran, git, write_steering
 from runner import Subprocess
 from seeds.team_plugin import SETUP
 from session.start import read_rule
@@ -190,13 +190,16 @@ class MainCheckoutSession:
         self.repo = repo
         self.api = api
         self.runner = runner
+        self.sidecar = sidecar
         self.team_skill = sidecar / "plugins" / "team" / "skills" / "greet"
 
-    def run(self):
-        ran = self.runner.run(["claude", "-p", "--output-format", "json"], self.repo.work.as_posix(), stdin=PROMPT)
+    def run(self, *options):
+        earlier = len(self.api.requests)
+        ran = self.runner.run(["claude", "-p", "--output-format", "json", *options], self.repo.work.as_posix(),
+                              stdin=PROMPT)
         assert ran.status == 0, "claude did not end well:\n" + ran.out + ran.err
         return [json.dumps([request.get("system"), request["messages"], request.get("tools")])
-                for request in self.api.requests if request.get("tools")]
+                for request in self.api.requests[earlier:] if request.get("tools")]
 
     def results_of(self, tool):
         messages = [request for request in self.api.requests if request.get("tools")][-1]["messages"]
@@ -233,6 +236,45 @@ def test_a_team_skill_reads_its_own_extra_file_in_the_main_checkout_with_no_prom
 
     answered = main_checkout_session.results_of("Read")
     assert [(is_error, CHECKLIST in content) for is_error, content in answered] == [(False, True)], answered
+
+
+FIRST_PARTS = {
+    "skill": ("plugins/team/skills/greet/SKILL.md",
+              "---\nname: greet\ndescription: Greets the team.\n---\n\n{}\n".format(TEAM_SKILL_BODY)),
+    "slash command": ("plugins/team/commands/greet.md",
+                      "---\ndescription: Greets the team.\n---\n\n{}\n".format(TEAM_SKILL_BODY)),
+}
+
+
+def a_steering_repo_and_a_teammate(repo, sidecar):
+    repo.make_the_sidecar_a_git_repo(sidecar, "team.txt", "team")
+    shared = repo.root / "steering.git"
+    teammate = repo.root / "teammate"
+    git(repo.root, "clone", "--quiet", "--bare", sidecar.as_posix(), shared.as_posix())
+    git(sidecar, "remote", "add", "origin", shared.as_posix())
+    git(sidecar, "push", "--quiet", "-u", "origin", "HEAD")
+    git(repo.root, "clone", "--quiet", "-c", "core.autocrlf=false", shared.as_posix(), teammate.as_posix())
+    repo.configure(teammate)
+    return teammate
+
+
+# The Session before the pull is the first one after setup, and it finds no skills or commands folder.
+@pytest.mark.parametrize("part", FIRST_PARTS)
+def test_the_teams_first_part_a_session_start_hook_pulls_is_listed_in_that_same_session(main_checkout_session, part):
+    # Arrange
+    teammate = a_steering_repo_and_a_teammate(main_checkout_session.repo, main_checkout_session.sidecar)
+    main_checkout_session.run("--plugin-dir", PLUGIN.as_posix())
+    path, text = FIRST_PARTS[part]
+    write(teammate / path, text)
+    git(teammate, "add", "--all")
+    git(teammate, "commit", "--quiet", "-m", "The team's first " + part)
+    git(teammate, "push", "--quiet")
+
+    # Act
+    sent = main_checkout_session.run("--plugin-dir", PLUGIN.as_posix())
+
+    # Assert
+    assert ((main_checkout_session.sidecar / path).is_file(), "team:greet" in sent[0]) == (True, True)
 
 
 def test_a_client_skill_with_the_bare_name_of_a_team_skill_keeps_its_bare_name(main_checkout_session):

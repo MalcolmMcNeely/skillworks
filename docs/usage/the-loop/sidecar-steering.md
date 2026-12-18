@@ -232,6 +232,26 @@ Every loop Session loads the Team plugin through the Sidecar's `.claude/settings
 `team@<repo name>-skillworks` and allows `Skill(team:*)`. That rule lets a Team skill that asks for
 tools of its own, with `allowed-tools`, run in the loop with no denial.
 
+### When a change reaches a Session
+
+A Team skill or slash command that a teammate pushed reaches the Session whose start pulled it. When
+the pull changes the Team plugin, the SessionStart hook tells Claude Code to look for the skills and
+commands again. So every text in that Session comes from one commit of the Steering.
+
+Claude Code looks for the `skills/` and `commands/` folders once, when it loads the Team plugin. So the
+hook makes each of them, empty, when the Team plugin has none. git keeps no empty folder, so the Sidecar
+shows no change. The first Session after setup finds neither folder, so a skill or a slash command that
+Session pulls reaches the next Session. From the second Session on, the team's first skill reaches the
+Session that pulled it, like every other.
+
+An agent, a hook, an MCP server, an LSP server or a mod that a pull changes reaches the next Session.
+Claude Code loads each of them once, when a Session starts.
+
+An edit you make to a Team skill reaches your next Session with no command. Claude Code loads the
+Team plugin from its folder in the Sidecar, so there is no install or update to run.
+
+A loop Session pulls nothing, so a run reads the Team plugin as the run's own pull left it.
+
 ### What it may hold
 
 The Team plugin may hold every part of a plugin that works beside the Plugin:

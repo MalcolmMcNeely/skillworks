@@ -1,4 +1,5 @@
 import { execFileSync, spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -861,6 +862,74 @@ test("a pull that leaves the team's shared settings as they were leaves the loca
 
   // Assert
   assert.deepEqual([await readFile(LOCAL_SETTINGS(), "utf8"), /settings/i.test(context)], [before, false], context);
+});
+
+const TEAM_SKILL = { "plugins/team/skills/greet/SKILL.md": "---\nname: greet\ndescription: Greets the team.\n---\n\nHello.\n" };
+
+async function reloadSkillsFor(marks) {
+  const ran = await start(work, marks);
+  assert.equal(ran.status, 0, ran.err);
+  return JSON.parse(ran.out).hookSpecificOutput.reloadSkills;
+}
+
+test("a Session whose pull changed the Team plugin asks Claude Code to load the skills again", async () => {
+  // Arrange
+  await steeringRepo();
+  await teammatePushes(TEAM_SKILL);
+
+  // Act
+  const reload = await reloadSkillsFor();
+
+  // Assert
+  assert.equal(reload, true);
+});
+
+test("a Session whose pull left the Team plugin as it was does not ask for the skills again", async () => {
+  // Arrange
+  await steeringRepo();
+  await teammatePushes(NEWER_WORDS);
+
+  // Act
+  const reload = await reloadSkillsFor();
+
+  // Assert
+  assert.equal(reload, undefined);
+});
+
+test("a Session leaves a skills folder and a commands folder in a Team plugin that had neither", async () => {
+  // Arrange
+  await sidecarSteering();
+
+  // Act
+  await contextFor(work);
+
+  // Assert
+  const team = join(sidecar, "plugins", "team");
+  assert.deepEqual([existsSync(join(team, "skills")), existsSync(join(team, "commands"))], [true, true]);
+});
+
+test("a Session whose Sidecar holds no Team plugin makes none", async () => {
+  // Arrange
+  await sidecarSteering();
+  await rm(join(sidecar, "plugins", "team"), { recursive: true });
+
+  // Act
+  await start(work);
+
+  // Assert
+  assert.equal(existsSync(join(sidecar, "plugins", "team")), false);
+});
+
+test("a loop Session, which pulls nothing, does not ask for the skills again", async () => {
+  // Arrange
+  await steeringRepo();
+  await teammatePushes(TEAM_SKILL);
+
+  // Act
+  const reload = await reloadSkillsFor({ SKILLWORKS_LOOP_SESSION: "1" });
+
+  // Assert
+  assert.equal(reload, undefined);
 });
 
 test("a loop Session, given the driver's mark, keeps the rules on disk and does not pull", async () => {
