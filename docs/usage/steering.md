@@ -111,7 +111,8 @@ not read.
   a file the globs name. It is also a shell command that only reads one such file, with `cat`, `head`,
   `tail` or `Get-Content`. A `git` command in Bash whose output shows a diff, such as `git diff`,
   `git show` or `git log -p`, is a match for each changed file whose diff header reaches Claude, even
-  through a pipe into `head` or `grep`. A `--stat` list is not a match. The text comes once for the
+  through a pipe into `head` or `grep`. A file the diff deletes is not a match, and a renamed file
+  matches by its new path. A `--stat` list is not a match. The text comes once for the
   Session and once for each subagent, however many files match. After compaction it comes again on the
   next match.
 

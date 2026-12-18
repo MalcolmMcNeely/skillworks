@@ -1,4 +1,4 @@
-import { readFile, realpath, rm, symlink } from "node:fs/promises";
+import { mkdir, readFile, realpath, rm, symlink } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -403,6 +403,55 @@ test("a git show in a worktree matches its paths from the worktree's root", asyn
   git(nested, "commit", "--quiet", "-m", "Add");
 
   assert.ok((await contextAfterShown("git show HEAD", git(nested, "show", "HEAD"), { cwd: nested })).includes(CLOCKS));
+});
+
+test("a file the diff deletes brings no rule", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  await committed("src/a.cs");
+  git(work, "rm", "--quiet", "src/a.cs");
+
+  assert.equal(await contextAfterShown("git diff --cached", git(work, "diff", "--cached")), "");
+});
+
+async function renamed(from, to) {
+  await committed(from);
+  await mkdir(dirname(join(work, to)), { recursive: true });
+  git(work, "mv", from, to);
+  return git(work, "diff", "--cached", "-M");
+}
+
+test("a renamed file brings the rule of its new path", async () => {
+  await pathRule(work, "clocks.md", "lib/*.ts", CLOCKS);
+
+  assert.ok((await contextAfterShown("git diff --cached", await renamed("src/a.cs", "lib/a.ts"))).includes(CLOCKS));
+});
+
+test("a renamed file does not bring a rule that only its old path matches", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+
+  assert.equal(await contextAfterShown("git diff --cached", await renamed("src/a.cs", "lib/a.ts")), "");
+});
+
+test("a file renamed into a folder whose name ends in a space and b brings the rule of its new path", async () => {
+  await pathRule(work, "clocks.md", "lib/**/*.ts", CLOCKS);
+
+  assert.ok((await contextAfterShown("git diff --cached", await renamed("src/a.cs", "lib/a b/c.ts"))).includes(CLOCKS));
+});
+
+test("a path git quotes in a diff header brings its rule", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  await changedSinceCommit("src/café.cs");
+
+  const shown = git(work, "-c", "core.quotePath=true", "diff");
+
+  assert.ok((await contextAfterShown("git diff", shown)).includes(CLOCKS));
+});
+
+test("a path with spaces in a diff header brings its rule", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  await changedSinceCommit("src/a b c.cs");
+
+  assert.ok((await contextAfterShown("git diff", git(work, "diff"))).includes(CLOCKS));
 });
 
 test("a git diff does not bring a rule that a Read brought", async () => {
