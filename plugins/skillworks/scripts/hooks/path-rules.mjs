@@ -53,9 +53,9 @@ function showsAllOf(path, { tool_response: response }) {
 function claimRulesToSend(payload) {
   const { cwd } = payload;
   const touched = touchedPaths(payload);
-  if (touched.length === 0) return { rules: [] };
+  if (touched.length === 0) return [];
   const { repo, rules } = sessionPathRules(cwd);
-  if (rules.length === 0) return { rules: [] };
+  if (rules.length === 0) return [];
   const paths = touched.map((path) => realPath(resolve(cwd, withDrive(path))));
   for (const path of paths) {
     // The list makes Claude read the rule first, and a later match would then send it a second time.
@@ -66,10 +66,9 @@ function claimRulesToSend(payload) {
   const matched = rules
     .map((rule) => ({ rule, by: files.find(({ file }) => matches(rule.globs, file)) }))
     .filter(({ by }) => by !== undefined);
-  const claimed = matched
-    .map(({ rule }) => ({ ...rule, text: ruleAsSent(rule.name, readFileSync(rule.path, "utf8")) }))
+  return matched
+    .map(({ rule, by }) => ({ ...rule, triggerFile: by.path, text: ruleAsSent(rule.name, readFileSync(rule.path, "utf8")) }))
     .filter(({ name }) => claimRule(payload, name));
-  return { file: matched[0]?.by.path, rules: claimed };
 }
 
 function namesToRead(rules) {
@@ -88,13 +87,13 @@ function fitRules(rules) {
 
 try {
   const payload = JSON.parse(await text(process.stdin));
-  const { file, rules } = claimRulesToSend(payload);
+  const rules = claimRulesToSend(payload);
   if (rules.length > 0) {
     const { written, left } = fitRules(rules);
     process.stdout.write(JSON.stringify({
       hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: written },
     }));
-    sendRuleRecords(payload, file, rules.map((rule) => ({ ...rule, given: left.includes(rule) ? "named" : "sent" })));
+    sendRuleRecords(payload, rules.map((rule) => ({ ...rule, given: left.includes(rule) ? "named" : "sent" })));
   }
 } catch (fault) {
   // Claude Code writes stderr to its debug log, and any exit code but zero would show the person an error.

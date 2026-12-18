@@ -413,6 +413,34 @@ test("a git diff does not bring a rule that a Read brought", async () => {
   assert.equal(await contextAfterShown("git diff", git(work, "diff")), "");
 });
 
+test("a rule that many files in one diff match comes once", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  await changedSinceCommit("src/a.cs", "src/b.cs", "src/c.cs");
+
+  assert.equal((await contextAfterShown("git diff", git(work, "diff"))).split(CLOCKS).length - 1, 1);
+});
+
+test("a rule an earlier diff brought does not come again from a second diff", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  await changedSinceCommit("src/a.cs");
+  await contextAfterShown("git diff", git(work, "diff"));
+  await changedSinceCommit("src/b.cs");
+
+  assert.equal(await contextAfterShown("git diff", git(work, "diff")), "");
+});
+
+test("a subagent gets a rule from a diff once, even when its Session already had it", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  await changedSinceCommit("src/a.cs");
+  const shown = git(work, "diff");
+  await contextAfterShown("git diff", shown);
+
+  const contexts = [await contextAfterShown("git diff", shown, { agent: "a1b2" }),
+    await contextAfterShown("git diff", shown, { agent: "a1b2" })];
+
+  assert.deepEqual(contexts.map((context) => context.includes(CLOCKS)), [true, false]);
+});
+
 for (const command of ["echo done", "git diff && rm src/a.cs", "git diff; git status", "git diff > out.diff"]) {
   test(`a diff shown by ${JSON.stringify(command)} brings no rule`, async () => {
     await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
@@ -482,6 +510,23 @@ for (const [said, sizes, named] of [
       [Object.keys(sizes).filter((name) => !named.includes(name)), named]);
   });
 }
+
+test("rules a big diff brings that do not fit are named for Claude to read, and no piece of one is sent", async () => {
+  await ruleOfSize(work, "a.md", 12_000, "src/*.cs");
+  await ruleOfSize(work, "b.md", 6000, "lib/*.ts");
+  await ruleOfSize(work, "c.md", 6000, "docs/*.md");
+  await changedSinceCommit("docs/a.md", "lib/b.ts", "src/a.cs", "src/b.cs");
+
+  const context = await contextAfterShown("git diff", git(work, "diff"));
+
+  const named = await namedIn(context);
+  const given = ["a.md", "b.md", "c.md"].map((name) => {
+    if (isWhole(context, name)) return "whole";
+    const anyPiece = context.includes(`# ${name}`) || context.includes(`${name}: ${END}`);
+    return named.includes(name) && !anyPiece ? "named" : "piece";
+  });
+  assert.deepEqual([context.length <= 10_000, given.sort()], [true, ["named", "named", "whole"]]);
+});
 
 test("a rule the hook named is not named again, and not sent, on the next match", async () => {
   await ruleOfSize(work, "a.md", 6000);
@@ -778,6 +823,21 @@ test("each rule a match brings leaves one record, which says whether its text wa
 
   const given = records.map(attributes).map((got) => [basename(got.file_path), got.given]);
   assert.deepEqual(given, [["a.md", "sent"], ["b.md", "named"], ["c.md", "sent"]]);
+});
+
+test("each record of a rule a diff brought names the first file in the diff that matched that rule", FAILS_AFTER, async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  await pathRule(work, "routes.md", "lib/*.ts", ROUTES);
+  await changedSinceCommit("lib/b.ts", "src/a.cs", "src/b.cs");
+  const shown = shellReadOf("Bash", "git diff", git(work, "diff"));
+
+  const records = await recordsOf(JSON.stringify(shown));
+
+  const triggers = records.map(attributes).map((got) => [basename(got.file_path), got.trigger_file_path]);
+  assert.deepEqual(triggers.sort(), [
+    ["clocks.md", await realpath(join(work, "src", "a.cs"))],
+    ["routes.md", await realpath(join(work, "lib", "b.ts"))],
+  ]);
 });
 
 // A store can drop a record that shares its stamp and its words with another.
