@@ -112,7 +112,10 @@ not read.
   `tail` or `Get-Content`. A `git` command in Bash whose output shows a diff, such as `git diff`,
   `git show` or `git log -p`, is a match for each changed file whose diff header reaches Claude, even
   through a pipe into `head` or `grep`. A file the diff deletes is not a match, and a renamed file
-  matches by its new path. A `--stat` list is not a match. The text comes once for the
+  matches by its new path. A `git` command run alone with `--name-only` or `--name-status` is a match
+  for each file it lists. On a `--name-status` list a renamed file matches by its new path, and a
+  deleted file is not a match. The same list piped through another command is not a match, and a
+  `--stat` list is not a match. The text comes once for the
   Session and once for each subagent, however many files match. After compaction it comes again on the
   next match.
 

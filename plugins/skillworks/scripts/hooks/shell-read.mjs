@@ -79,10 +79,24 @@ function staysInSessionRepo(options) {
   return true;
 }
 
+function gitArgsIn([name, ...args] = []) {
+  return name !== undefined && baseName(name) === "git" && staysInSessionRepo(args) ? args : undefined;
+}
+
 export function showsGitOutput(tool, command) {
   if (tool !== "Bash" || typeof command !== "string") return false;
-  const [[name, ...options] = []] = pipelineIn(command, BASH);
-  return name !== undefined && baseName(name) === "git" && staysInSessionRepo(options);
+  return gitArgsIn(pipelineIn(command, BASH)[0]) !== undefined;
+}
+
+const LIST_FORMATS = new Set(["--name-only", "--name-status"]);
+
+// A list of files has no mark of its own in the output, so only a git command alone may say its output is one.
+export function listFormatOf(tool, command) {
+  if (tool !== "Bash" || typeof command !== "string") return undefined;
+  const args = gitArgsIn(wordsIn(command, BASH));
+  if (args === undefined) return undefined;
+  const endOfOptions = args.indexOf("--");
+  return (endOfOptions < 0 ? args : args.slice(0, endOfOptions)).findLast((arg) => LIST_FORMATS.has(arg));
 }
 
 function takesNext(option, { letters, names }) {

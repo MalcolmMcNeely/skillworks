@@ -381,11 +381,66 @@ test("a git diff piped into grep brings the rule of each header grep let through
   assert.ok((await contextAfterShown("git diff | grep '^diff --git'", headers)).includes(CLOCKS));
 });
 
+test("a rename on a --name-status list brings the rule of its new path", async () => {
+  await pathRule(work, "clocks.md", "lib/*.ts", CLOCKS);
+  await renamed("src/a.cs", "lib/a.ts");
+
+  const shown = git(work, "diff", "--cached", "-M", "--name-status");
+
+  assert.ok((await contextAfterShown("git diff --cached -M --name-status", shown)).includes(CLOCKS));
+});
+
+test("a rename on a --name-status list does not bring a rule that only its old path matches", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  await renamed("src/a.cs", "lib/a.ts");
+
+  const shown = git(work, "diff", "--cached", "-M", "--name-status");
+
+  assert.equal(await contextAfterShown("git diff --cached -M --name-status", shown), "");
+});
+
+test("a file a --name-status list deletes brings no rule", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  await committed("src/a.cs");
+  git(work, "rm", "--quiet", "src/a.cs");
+
+  const shown = git(work, "diff", "--cached", "--name-status");
+
+  assert.equal(await contextAfterShown("git diff --cached --name-status", shown), "");
+});
+
+test("a --name-only list piped through another command brings no rule", async () => {
+  await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
+  await changedSinceCommit("src/a.cs");
+
+  assert.equal(await contextAfterShown("git diff --name-only | sort", git(work, "diff", "--name-only")), "");
+});
+
 test("a git diff --stat brings no rule", async () => {
   await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
   await changedSinceCommit("src/a.cs");
 
   assert.equal(await contextAfterShown("git diff --stat", git(work, "diff", "--stat")), "");
+});
+
+test("a bare git diff --name-only brings the rule of each file it lists", async () => {
+  await pathRule(work, "clocks.md", "src/a.cs", CLOCKS);
+  await pathRule(work, "routes.md", "lib/b.ts", ROUTES);
+  await changedSinceCommit("src/a.cs", "lib/b.ts");
+
+  const context = await contextAfterShown("git diff --name-only", git(work, "diff", "--name-only"));
+
+  assert.deepEqual([CLOCKS, ROUTES].map((text) => context.includes(text)), [true, true]);
+});
+
+test("a bare git diff --name-status brings the rule of each file it lists", async () => {
+  await pathRule(work, "clocks.md", "src/a.cs", CLOCKS);
+  await pathRule(work, "routes.md", "lib/b.ts", ROUTES);
+  await changedSinceCommit("src/a.cs", "lib/b.ts");
+
+  const context = await contextAfterShown("git diff --name-status", git(work, "diff", "--name-status"));
+
+  assert.deepEqual([CLOCKS, ROUTES].map((text) => context.includes(text)), [true, true]);
 });
 
 test("a git diff run from a folder below the repo root matches its paths from the root", async () => {

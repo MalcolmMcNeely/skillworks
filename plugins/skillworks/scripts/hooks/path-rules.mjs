@@ -8,8 +8,8 @@ import { fitText, linesThatFit, ruleAsSent } from "../steering/rules/sent-text.m
 import { claimRule } from "./given-rules.mjs";
 import { sendRuleRecords } from "./records/rule-records.mjs";
 import { sessionPathRules } from "./session-rules.mjs";
-import { filesADiffChanges } from "./git-grammar.mjs";
-import { fileReadBy, showsGitOutput } from "./shell-read.mjs";
+import { filesADiffChanges, filesAListNames } from "./git-grammar.mjs";
+import { fileReadBy, listFormatOf, showsGitOutput } from "./shell-read.mjs";
 
 // Node reads the /c/ of a Git Bash path as a folder of the current drive.
 function withDrive(path) {
@@ -21,17 +21,19 @@ function fileInRepo(file, repo) {
   return checkout?.repo === repo ? relative(checkout.root, file).split(sep).join("/") : undefined;
 }
 
-// The output decides and not the command's flags, so a diff touches only the files whose headers reached Claude.
-function filesShownBy({ cwd, tool_response: response }) {
+// A diff touches only the files whose headers reached Claude. A list of files has no headers, so its format comes from the command.
+function filesShownBy({ cwd, tool_response: response }, listFormat) {
   const root = checkoutOf(cwd)?.root;
   const shown = response?.stdout;
-  return root === undefined || typeof shown !== "string" ? [] : filesADiffChanges(shown).map((file) => join(root, file));
+  if (root === undefined || typeof shown !== "string") return [];
+  const listed = listFormat === undefined ? [] : filesAListNames(shown, listFormat);
+  return [...filesADiffChanges(shown), ...listed].map((file) => join(root, file));
 }
 
 function touchedPaths(payload) {
   const { tool_name: tool, tool_input: input } = payload;
   if (tool !== "Bash" && tool !== "PowerShell") return typeof input?.file_path === "string" ? [input.file_path] : [];
-  if (showsGitOutput(tool, input?.command)) return filesShownBy(payload);
+  if (showsGitOutput(tool, input?.command)) return filesShownBy(payload, listFormatOf(tool, input.command));
   const read = fileReadBy(tool, input?.command);
   return read === undefined ? [] : [read];
 }

@@ -69,6 +69,18 @@ export function filesADiffChanges(shown) {
   return entriesIn(shown.split(/\r?\n/)).filter((entry) => !isDeletion(entry)).map(newPathOf);
 }
 
+// Git quotes a path that holds a tab, so a tab on a status line always parts two fields.
+const STATUS_LINE = /^([A-Z])[0-9]*\t(.*)$/;
+
+export function filesAListNames(shown, format) {
+  const lines = shown.split(/\r?\n/).filter((line) => line !== "");
+  if (format === "--name-only") return lines.map(unquoted);
+  return lines
+    .map((line) => STATUS_LINE.exec(line))
+    .filter((status) => status !== null && status[1] !== "D")
+    .map(([, , paths]) => unquoted(paths.split("\t").at(-1)));
+}
+
 export function baseName(value) {
   return value.split(/[\\/]/).pop().replace(/\.exe$/i, "").toLowerCase();
 }
