@@ -9,6 +9,7 @@ from configuration.checks import check_configuration
 from configuration.installed_plugins import listed_plugins, plugins_for
 from configuration.plugin_pin import check_plugin_pin
 from configuration.team_plugin import team_plugin_fault, team_plugin_id, team_plugin_warnings
+from configuration.team_plugin_reader import read_team_plugin
 from layers.layers import repo_steering_of
 from output.streams import speaking_any_character
 from runner import Subprocess
@@ -158,11 +159,14 @@ class Preflight:
     def check_team_plugin(self, listed):
         if self.sidecar is None:
             return
-        fault = team_plugin_fault(self.sidecar, main_checkout_of(self.runner, self.top), lambda: listed)
+        team = read_team_plugin(self.sidecar)
+        plugin_id = team_plugin_id(self.sidecar)
+        fault = team_plugin_fault(self.sidecar, team, plugin_id, main_checkout_of(self.runner, self.top),
+                                  lambda: listed)
         if fault:
             raise refusal(fault)
-        ok(self.out, "{} installed, from {}/".format(team_plugin_id(self.sidecar), (self.sidecar / FOLDER).as_posix()))
-        for said in team_plugin_warnings(self.sidecar):
+        ok(self.out, "{} installed, from {}/".format(plugin_id, (self.sidecar / FOLDER).as_posix()))
+        for said in team_plugin_warnings(self.sidecar, team):
             warn(self.out, said)
 
     # A missing limit means 30, so a team that never set one is never stopped.

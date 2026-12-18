@@ -4,7 +4,6 @@ from pathlib import Path
 from configuration.checks import SETTINGS_FILE
 from configuration.installed_plugins import plugins_for
 from configuration.plugin_pin import MARKETPLACE_FILE, read_json
-from configuration.team_plugin_reader import read_object, read_team_plugin
 from seeds.team_plugin import FOLDER, TEAM
 
 PLUGIN_COMMANDS = Path(__file__).resolve().parents[2] / "bin"
@@ -17,15 +16,13 @@ def team_plugin_id(sidecar):
 
 # The list is read only once the Team plugin is there, because asking Claude Code for it is a process of its own.
 # Setup installs the Team plugin for the main checkout, and a worktree inside it loads that install.
-def team_plugin_fault(sidecar, main_checkout, read_listed):
-    team = read_team_plugin(sidecar)
+def team_plugin_fault(sidecar, team, plugin_id, main_checkout, read_listed):
     if team is None:
         return ("the Sidecar holds no Team plugin at {}/, so no Session of the run would have the team's skills. "
                 "Run /skillworks:skillworks-setup again to make it.".format((sidecar / FOLDER).as_posix()))
     part = part_fault(team) or clashing_command(team)
     if part:
         return part
-    plugin_id = team_plugin_id(sidecar)
     plugins = plugins_for(read_listed(), main_checkout)
     if plugins is None:
         return ("could not read whether {} is installed, because claude plugin list --json gave nothing the "
@@ -68,13 +65,12 @@ def clashing_command(team):
 
 
 # A team may keep a tool for people and away from the loop on purpose, so these only warn.
-def team_plugin_warnings(sidecar):
-    team = read_team_plugin(sidecar)
+def team_plugin_warnings(sidecar, team):
     if team is None:
         return []
     # Every loop Session is handed the Sidecar's settings file, so its allow rules are the ones the loop runs under.
     settings = sidecar / SETTINGS_FILE
-    permissions = read_object(settings).get("permissions")
+    permissions = read_json(settings).get("permissions")
     allow = permissions.get("allow") if isinstance(permissions, dict) else None
     allowed = [rule for rule in allow if isinstance(rule, str)] if isinstance(allow, list) else []
     shown = settings.as_posix()

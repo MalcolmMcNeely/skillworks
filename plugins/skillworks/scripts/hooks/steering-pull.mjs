@@ -2,6 +2,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { LOOP_FILE } from "../layers/steering-folder.mjs";
+import { FOLDER } from "../sidecar/team-plugin.mjs";
 
 // The driver pulls once for a whole run, so a Session of the run reads the commit the run holds.
 export const LOOP_SESSION_VARIABLE = "SKILLWORKS_LOOP_SESSION";
@@ -40,7 +41,7 @@ function hasRemote(sidecar) {
 export function teamPluginTree(sidecar) {
   if (!existsSync(join(sidecar, ".git"))) return undefined;
   try {
-    return execFileSync("git", ["-C", sidecar, "rev-parse", "--verify", "--quiet", "HEAD:plugins/team"], {
+    return execFileSync("git", ["-C", sidecar, "rev-parse", "--verify", "--quiet", `HEAD:${FOLDER}`], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
       windowsHide: true,

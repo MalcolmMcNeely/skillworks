@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { mainCheckoutOf } from "./sidecar.mjs";
 
-const FOLDER = "plugins/team";
+export const FOLDER = "plugins/team";
 
 function shown(path) {
   return path.replaceAll("\\", "/");

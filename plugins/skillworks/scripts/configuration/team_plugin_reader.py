@@ -1,7 +1,7 @@
-import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from configuration.plugin_pin import read_json
 from seeds.team_plugin import FOLDER
 
 
@@ -33,8 +33,8 @@ def read_team_plugin(sidecar):
     if not team.is_dir():
         return None
     manifest = team / ".claude-plugin" / "plugin.json"
-    manifest_object = read_object(manifest)
-    agent = read_object(team / "settings.json").get("agent")
+    manifest_object = read_json(manifest)
+    agent = read_json(team / "settings.json").get("agent")
     return TeamPlugin(
         folder=team,
         skills=sorted(path.name for path in held_in(team / "skills") if (path / "SKILL.md").is_file()),
@@ -51,14 +51,6 @@ def read_team_plugin(sidecar):
         workflows=files_in(team / "workflows"),
         rules=files_in(team / "rules"),
     )
-
-
-def read_object(path):
-    try:
-        held = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return held if isinstance(held, dict) else {}
 
 
 def as_list(value):
@@ -83,7 +75,7 @@ def manifest_part(team, manifest, manifest_object, key, default):
         if isinstance(place, dict):
             held.append((manifest, place))
         elif isinstance(place, str) and place and (team / place).is_file():
-            held.append((team / place, read_object(team / place)))
+            held.append((team / place, read_json(team / place)))
     return held
 
 
