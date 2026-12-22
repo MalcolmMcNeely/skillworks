@@ -101,7 +101,7 @@ def test_the_example_row_in_the_seed_is_no_row():
 
 # --- the writing half --------------------------------------------------------
 
-INDEX = "docs/skillworks/reuse.md"
+INDEX_FILE = "docs/skillworks/reuse.md"
 
 DATES_FILE = "docs/skillworks/reuse/dates.md"
 
@@ -130,7 +130,7 @@ def removing(use, path):
 
 
 def written(dates, change, areas=DATES_AREA):
-    held = {INDEX: index(areas=areas)}
+    held = {INDEX_FILE: index(areas=areas)}
     if dates is not None:
         held[DATES_FILE] = dates
     return map_with(held.get, change)
@@ -198,15 +198,15 @@ def test_an_area_the_index_does_not_name_gets_its_file_and_a_row_in_the_index():
 
     assert written(None, adding(added=added)) == {
         "docs/skillworks/reuse/form-fields.md": "# Form fields\n\n" + HEADER + NEW_ROW,
-        INDEX: index(areas=DATES_AREA
-                     + "| Form fields | Laying out a form | `docs/skillworks/reuse/form-fields.md` |\n")}
+        INDEX_FILE: index(areas=DATES_AREA
+                          + "| Form fields | Laying out a form | `docs/skillworks/reuse/form-fields.md` |\n")}
 
 
 def test_the_first_area_of_the_seed_takes_out_the_line_that_says_there_is_none_and_nothing_else():
     seed = SEED.read_text(encoding="utf-8")
     ruled = "| Area | What it covers | File |\n|---|---|---|\n"
 
-    after = map_with({INDEX: seed}.get, adding())[INDEX]
+    after = map_with({INDEX_FILE: seed}.get, adding())[INDEX_FILE]
 
     assert after == seed.replace(ruled, ruled + DATES_AREA).replace("This table names no area yet.\n", "")
 
@@ -225,12 +225,14 @@ def test_a_removal_of_a_row_that_is_gone_changes_nothing():
 
 @pytest.mark.parametrize("held, change, why", [
     ({}, adding(), "docs/skillworks/reuse.md is missing"),
-    ({INDEX: "# Reuse map\n"}, adding(), "docs/skillworks/reuse.md holds no table of areas"),
-    ({INDEX: index(areas=DATES_AREA), DATES_FILE: "# Dates\n"}, adding(),
+    ({INDEX_FILE: "# Reuse map\n"}, adding(), "docs/skillworks/reuse.md holds no table of areas"),
+    ({INDEX_FILE: index(areas=DATES_AREA), DATES_FILE: "# Dates\n"}, adding(),
      "docs/skillworks/reuse/dates.md holds no table of Reusables"),
-    ({INDEX: index(areas="| Dates | Showing a date | |\n")}, adding(), "the index names no file for the area Dates"),
-    ({INDEX: index()}, adding(added=Added("##", "", "Pick a date", "")), "the area ## gives no name for its file"),
-    ({INDEX: index(areas=DATES_AREA), DATES_FILE: HEADER + DATES}, moving(("Old", "src/old.ts"), ("New", "src/new.ts")),
+    ({INDEX_FILE: index(areas="| Dates | Showing a date | |\n")}, adding(),
+     "the index names no file for the area Dates"),
+    ({INDEX_FILE: index()}, adding(added=Added("##", "", "Pick a date", "")), "the area ## gives no name for its file"),
+    ({INDEX_FILE: index(areas=DATES_AREA), DATES_FILE: HEADER + DATES},
+     moving(("Old", "src/old.ts"), ("New", "src/new.ts")),
      "no row of the map names `Old` at src/old.ts"),
 ])
 def test_a_change_the_map_has_no_place_for_says_why(held, change, why):

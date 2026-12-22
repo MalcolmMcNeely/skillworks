@@ -8801,7 +8801,7 @@ def test_a_run_without_sidecar_steering_writes_no_steering_commit(loop):
 
 # --- the Reuse map -----------------------------------------------------------
 
-FORMS_AREA = "docs/skillworks/reuse/forms.md"
+FORMS_FILE = "docs/skillworks/reuse/forms.md"
 
 GOOD_ROW = "| Read the base | `base` | `base.py` | |"
 
@@ -8825,12 +8825,12 @@ def write_reuse_map(top, *rows, filled=True, area_file=True):
         index = index.replace("filled: false", "filled: true")
     if rows or not area_file:
         ruled = "| Area | What it covers | File |\n|---|---|---|\n"
-        index = index.replace(ruled, ruled + "| Forms | Laying out a form | `{}` |\n".format(FORMS_AREA))
+        index = index.replace(ruled, ruled + "| Forms | Laying out a form | `{}` |\n".format(FORMS_FILE))
     path = Path(top) / "docs" / "skillworks" / "reuse.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(index, encoding="utf-8", newline="\n")
     if rows and area_file:
-        held = Path(top) / FORMS_AREA
+        held = Path(top) / FORMS_FILE
         held.parent.mkdir(parents=True, exist_ok=True)
         held.write_text(forms_area_holding(*rows), encoding="utf-8", newline="\n")
 
@@ -9077,7 +9077,7 @@ def test_a_row_somebody_else_landed_while_the_ticket_was_built_is_not_listed(loo
     sessions.then[FINISH] = all_of(
         committed(loop.runner), closed(tracker),
         lambda: loop.repo.push_from_elsewhere(
-            FORMS_AREA, forms_area_holding(GOOD_ROW, LAYOUT_ROW), "A row by hand"))
+            FORMS_FILE, forms_area_holding(GOOD_ROW, LAYOUT_ROW), "A row by hand"))
 
     ran = loop.run(SPEC)
 
@@ -9085,7 +9085,7 @@ def test_a_row_somebody_else_landed_while_the_ticket_was_built_is_not_listed(loo
     assert map_lines(loop) == []
 
 
-def test_under_sidecar_steering_no_row_is_listed_as_written_by_the_run(loop):
+def test_under_sidecar_steering_a_ticket_that_lands_in_the_run_writes_no_row(loop):
     given_a_reuse_map(loop, GOOD_ROW)
     given_a_ticket_that_writes_the_map(loop, GOOD_ROW, LAYOUT_ROW)
     sidecar = given_a_plain_sidecar_below_a_git_repo(loop)
@@ -9094,10 +9094,11 @@ def test_under_sidecar_steering_no_row_is_listed_as_written_by_the_run(loop):
 
     ran = loop.run(SPEC)
 
-    assert ("DONE  #168" in loop.log(), map_lines(loop)) == (True, []), said(ran)
+    assert ("DONE  #168" in loop.log(), map_lines(loop), forms_in(sidecar)) == (
+        True, [], forms_area_holding(GOOD_ROW)), said(ran)
 
 
-ADDED = {"kind": "added", "area": "Forms", "need": "Lay out a page", "use": "Layout", "path": "src/layout.py"}
+ADDED ={"kind": "added", "area": "Forms", "need": "Lay out a page", "use": "Layout", "path": "src/layout.py"}
 
 MOVED = {"kind": "moved", "old-use": "Mailer", "old-path": "src/mailer.py", "use": "Post", "path": "src/post.py"}
 
@@ -9275,7 +9276,7 @@ def given_a_ready_change_to_a_bad_row(loop):
 
 
 def forms_in(sidecar):
-    return (sidecar / FORMS_AREA).read_text(encoding="utf-8")
+    return (sidecar / FORMS_FILE).read_text(encoding="utf-8")
 
 
 def test_a_run_writes_a_ready_change_before_it_checks_the_rows_and_lists_it_as_written(loop):
@@ -9342,7 +9343,7 @@ def given_a_steering_repo_with_a_map(loop, *rows):
 
 def test_a_run_writes_a_ready_change_onto_the_map_its_pull_brought_and_commits_nothing(loop):
     steering = given_a_steering_repo_with_a_map(loop, BAD_ROW)
-    pushed = steering.teammate_pushes(FORMS_AREA, forms_area_holding(GOOD_ROW, BAD_ROW))
+    pushed = steering.teammate_pushes(FORMS_FILE, forms_area_holding(GOOD_ROW, BAD_ROW))
     leave_waiting(steering.sidecar, READY)
 
     stopped_at_the_first_ticket(loop)
@@ -9387,7 +9388,7 @@ def test_a_sidecar_that_is_a_git_repo_with_no_steering_repo_gets_no_reminder(loo
     stopped_at_the_first_ticket(loop)
 
     assert (map_lines(loop), git(sidecar, "diff", "--name-only", "--", "docs").split()) == (
-        [ONE_CHANGE], [FORMS_AREA])
+        [ONE_CHANGE], [FORMS_FILE])
 
 
 @pytest.mark.parametrize("line", [

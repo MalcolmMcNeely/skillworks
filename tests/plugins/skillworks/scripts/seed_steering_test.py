@@ -1973,7 +1973,7 @@ def test_the_closing_note_names_each_reusable_left_out_with_the_reason():
             in note)
 
 
-def test_the_build_opens_the_reuse_map_only_for_a_need_the_section_does_not_cover():
+def test_while_it_writes_the_code_the_build_opens_the_reuse_map_only_for_a_need_the_section_does_not_cover():
     assert ("Read `${CLAUDE_SKILL_DIR}/REUSE-MAP.md` when the ticket needs a part that more than one feature "
             "could use and no line of the section covers it.") in flat_building()
 
