@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 Find the team's Reusables in the code and write a row for each one into the Reuse map. A Reusable is code the team wants used again and never built a second time. The map is an index and one file for each area, and the index says how to read them.
 
-The skill takes no argument. It writes the files of the map and nothing else. It commits nothing, because a person reads the result first. It asks for no yes on a row or an area, so work through every section below in one turn and end with the report.
+The skill takes no argument. It writes the files of the map, and under Sidecar Steering the list of changes that wait for them, and nothing else. It commits nothing, because a person reads the result first. It asks for no yes on a row or an area, so work through every section below in one turn and end with the report.
 
 The map belongs to the team. Change only the lines a section below tells you to change. Leave every other line as the team wrote it, uncommitted edits among them. So change a file that exists with small edits, and never write the whole file again.
 
@@ -19,6 +19,25 @@ Read `steering-file docs/skillworks/reuse.md`, the index of the map. If `steerin
 The index is `docs/skillworks/reuse.md`, and the area files go in `docs/skillworks/reuse/`. Both paths start at the repo root, unless Sidecar Steering is on. It is on when the Steering sits in the Sidecar, the folder beside the repo's main checkout with `-skillworks` on the end of its name. The Session's start then says so, and gives the Sidecar's full path. Under Sidecar Steering, write every file of the map in the Sidecar, and never in the repo. Both paths then start at the Sidecar's root. The paths inside the map stay the same: the index still names an area's file with no Sidecar in its path, and a Reusable's path still starts at the root of the repo that holds the code.
 
 `steering-file` is how you read the map. The edit tool may ask you to open a file with the read tool before it changes it. Open the same file at the place this section names, just before the edit.
+
+## Clear the waiting changes of a dropped branch
+
+Do this section only under Sidecar Steering. With the Steering in the repo no change waits, so skip it and say nothing about waiting changes, in the report too.
+
+A change the loop made to the map waits in the Sidecar until the default branch holds its code. When the branch was dropped, that never happens. Run this from the repo that holds the code, and never change the list by hand:
+
+```bash
+write-map-changes --clear-dropped
+```
+
+It first writes each waiting change whose code the default branch holds, so a merge that deleted its branch loses no row. Then it clears each change whose branch is gone from `origin` and whose code the default branch does not hold. Keep what it prints for the report:
+
+- **`ok`**: a change it wrote to the map.
+- **`clear`**: a change it cleared, with its branch.
+- **`wait`**: a change that keeps waiting. Leave it out of the report.
+- **`WARN`**: what it could not do. When `origin` cannot be reached, the command clears nothing and says so here.
+
+Whatever it prints, go on to the next section.
 
 ## Read the map
 
@@ -41,7 +60,7 @@ The team chose these entries, so keep one that the search would not have picked.
 
 ## Mend the rows whose path is gone
 
-Check that each row's path is a file or a folder in the checkout. Change or remove a row only when its path points to no file and no folder. A row whose path is there stays as it is, even when you would word it another way or would not have added it.
+Check that each row's path is a file or a folder in the checkout. Change or remove a row only when its path points to no file and no folder. A row whose path is there stays as it is, even when you would word it another way or would not have added it. Leave a row that `write-map-changes` wrote in this run, even when its path is not in the checkout: the default branch holds the path, and the checkout is behind it.
 
 For a row whose path is gone, find the commit that took the path away, and what that commit did with it:
 
@@ -87,6 +106,7 @@ Weigh each returned row before you write it:
 - Add nothing the "Leave out" list names.
 - Add no row whose Used by does not meet the bar.
 - Add no row whose path is not a file or a folder in the checkout. Mend the path first when the right one is plain.
+- Add no row for a part that `write-map-changes` took out in this run, or for the old path of one it moved. A checkout behind the default branch can still hold that code.
 - When two agents returned the same part, write one row.
 
 Then write, in this order:
@@ -111,7 +131,10 @@ Write every row in the report, because the user judges the result from this list
 - **Added**: each new row, with its Use, its path and its area.
 - **Mended**: each row that changed, with its old path and its new one. List here too each entry of an older list that is now a row.
 - **Removed**: each row that was taken out, with the path that is gone.
-- **Left for you**: each row, entry, area or folder that a section above told you to name in the report, with what is wrong with it.
+- **Cleared**: each waiting change the command cleared, with its branch, which is gone from `origin`.
+- **Left for you**: each row, entry, area or folder that a section above told you to name in the report, with what is wrong with it. Put each `WARN` line of `write-map-changes` here too.
+
+A row that `write-map-changes` wrote goes under Added, Mended or Removed with the others, with the ticket its `ok` line names.
 
 When nothing changed, say that the map was up to date. When the search found no Reusable, say so, and say that the map now reads as filled.
 

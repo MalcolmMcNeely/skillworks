@@ -83,10 +83,13 @@ class Team:
             git(host, "commit", "--quiet", "-m", "Forms")
         git(host, "push", "--quiet", "origin", "HEAD")
 
-    def run(self, *argv):
+    def drops_the_branch(self):
+        git(self.repo.work, "push", "--quiet", "origin", "--delete", BRANCH)
+
+    def run(self, *argv, runner=None):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.chdir(self.repo.work):
-            status = write_changes.main(list(argv), self.runner, out, err, lambda seconds: None)
+            status = write_changes.main(list(argv), runner or self.runner, out, err, lambda seconds: None)
         return Ran(status, out.getvalue(), err.getvalue())
 
 
@@ -311,6 +314,136 @@ def test_an_origin_that_cannot_be_read_warns_and_every_change_keeps_waiting(team
     assert ran.err.startswith("WARN  no waiting change was written to the Reuse map, because origin could not be read")
 
 
+# --- the waiting changes of a dropped branch ---------------------------------
+
+def test_a_change_whose_branch_is_gone_and_whose_code_was_never_merged_is_cleared_when_asked(team):
+    team.waits(ADDED, MOVED, REMOVED)
+
+    ran = team.run("--clear-dropped")
+
+    assert (ran.status, read(team.forms), team.waiting()) == (0, HEADER + FORM_ROW, []), ran
+    assert ran.out == (
+        "clear 7/1 added `Layout` to the area Forms, at src/layout.py, because feature/forms is gone from origin\n"
+        "clear 7/1 changed `Form` to `Sheet`, now at src/sheet.py, because feature/forms is gone from origin\n"
+        "clear 7/1 removed `Form`, which was at src/form.py, because feature/forms is gone from origin\n")
+
+
+@pytest.mark.parametrize("how", [("--no-ff", "--no-edit"), ("--squash",)])
+def test_a_change_whose_branch_was_deleted_by_its_merge_is_written_and_never_cleared(team, how):
+    team.waits(ADDED)
+    team.on_the_branch(team.adds("src/layout.py"))
+    team.merged(*how)
+    team.drops_the_branch()
+
+    ran = team.run("--clear-dropped")
+
+    assert (read(team.forms), team.waiting()) == (HEADER + FORM_ROW + LAYOUT_ROW, []), ran
+    assert ran.out == "ok    " + SAID_OF_LAYOUT + "\n"
+
+
+def test_a_change_whose_branch_is_still_on_origin_keeps_waiting(team):
+    team.waits(ADDED)
+    team.on_the_branch(team.adds("src/layout.py"))
+
+    ran = team.run("--clear-dropped")
+
+    assert (read(team.forms), team.waiting(), "clear" in ran.out) == (HEADER + FORM_ROW, [ADDED], False), ran
+
+
+def test_a_branch_this_clone_still_remembers_is_dropped_once_origin_has_none(team):
+    team.waits(ADDED)
+    team.on_the_branch(team.adds("src/layout.py"))
+    git(team.repo.origin, "update-ref", "-d", "refs/heads/" + BRANCH)
+
+    ran = team.run("--clear-dropped")
+
+    assert team.waiting() == [], ran
+
+
+def test_a_merged_change_that_cannot_be_written_is_not_cleared_when_its_branch_is_gone(team):
+    no_row = {"kind": "moved", "old-use": "Old", "old-path": "src/old.py", "use": "New", "path": "src/form.py"}
+    team.waits(no_row)
+
+    ran = team.run("--clear-dropped")
+
+    assert (team.waiting(), "it keeps waiting" in ran.err) == ([no_row], True), ran
+
+
+def test_a_move_whose_branch_was_dropped_is_cleared_and_the_merged_row_before_it_is_written(team):
+    team.waits(ADDED)
+    team.waits(LAYOUT_MOVED, ticket="8/1")
+    team.on_the_branch(team.adds("src/layout.py"))
+    team.merged("--squash")
+    team.drops_the_branch()
+
+    ran = team.run("--clear-dropped")
+
+    assert (read(team.forms), team.waiting()) == (HEADER + FORM_ROW + LAYOUT_ROW, []), ran
+
+
+@pytest.mark.parametrize("unread, why", [
+    ("ls-remote --heads", "origin could not be read"),
+    ("ls-remote --symref", "origin could not be read, or it names no default branch"),
+    ("fetch --quiet", "origin could not be read"),
+])
+def test_an_origin_that_cannot_be_reached_clears_nothing_and_says_so(team, unread, why):
+    team.waits(ADDED)
+    team.runner.refuse(unread, "fatal: unable to access origin")
+
+    ran = team.run("--clear-dropped")
+
+    assert (ran.status, read(team.forms), team.waiting()) == (0, HEADER + FORM_ROW, [ADDED]), ran
+    assert ran.err == ("WARN  no waiting change was written to the Reuse map and none was cleared, because "
+                       "{}: fatal: unable to access origin\n").format(why)
+
+
+# The command asks origin more than once, so a race is forced by acting straight after one of its git calls.
+class ActsAfter:
+    def __init__(self, runner, word, act):
+        self.runner = runner
+        self.word = word
+        self.act = act
+
+    def run(self, args, **options):
+        ran = self.runner.run(args, **options)
+        if self.word in args:
+            self.act()
+        return ran
+
+
+def test_a_change_that_starts_to_wait_after_origin_was_asked_is_not_cleared(team):
+    team.waits(ADDED)
+    late = {**ADDED, "use": "Late", "path": "src/late.py"}
+
+    def lands():
+        team.waits(late, ticket="9/1")
+
+    ran = team.run("--clear-dropped", runner=ActsAfter(team.runner, "--heads", lands))
+
+    assert team.waiting() == [late], ran
+
+
+def test_a_branch_merged_and_deleted_after_origin_was_asked_loses_no_row(team):
+    team.waits(ADDED)
+    team.on_the_branch(team.adds("src/layout.py"))
+
+    def merges_and_drops():
+        team.merged("--squash")
+        team.drops_the_branch()
+
+    ran = team.run("--clear-dropped", runner=ActsAfter(team.runner, "fetch", merges_and_drops))
+
+    assert team.waiting() == [ADDED], ran
+
+
+def test_without_the_flag_a_change_whose_branch_is_gone_keeps_waiting(team):
+    team.waits(ADDED)
+
+    ran = team.run()
+
+    assert team.waiting() == [ADDED], ran
+
+
 # --- nothing to write --------------------------------------------------------
 
 def test_with_nothing_waiting_the_command_says_so_and_reads_no_origin(team):
@@ -339,4 +472,4 @@ def test_the_command_runs_from_the_plugins_bin_folder(team):
 
 
 def test_an_argument_is_a_misuse(team):
-    assert team.run("7") == (64, "", "usage: write-map-changes\n")
+    assert team.run("7") == (64, "", "usage: write-map-changes [--clear-dropped]\n")

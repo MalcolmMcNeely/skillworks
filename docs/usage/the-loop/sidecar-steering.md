@@ -359,6 +359,11 @@ The loop writes the rows into the map in the Sidecar and commits nothing. A pers
 and pushes them, as in [Change the Steering](#change-the-steering). Until then your teammates do not get the
 rows. When the Sidecar has a Steering repo, the end of the run reminds you.
 
+When you drop a branch, run `/skillworks:update-reuse-map` to clear its waiting changes. The skill clears a
+change only when its branch is gone from `origin` and your default branch does not hold its code. When it
+cannot reach `origin`, it clears nothing and tells you. A run of the loop never clears a change.
+[When you drop a branch](../reuse-map.md#when-you-drop-a-branch) says more.
+
 The end of each run lists the rows it wrote and the changes still waiting.
 [Why a change waits](../reuse-map.md#why-a-change-waits-under-sidecar-steering) says how a change gets on
 the list.

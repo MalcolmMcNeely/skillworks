@@ -9265,6 +9265,16 @@ def test_a_run_writes_a_ready_change_before_it_checks_the_rows_and_lists_it_as_w
     assert (map_lines(loop), lines_under(loop, ONE_CHANGE)) == ([ONE_CHANGE], [SAID_OF_THE_READY_ROW])
 
 
+def test_a_run_never_clears_a_waiting_change_whose_branch_is_gone_from_origin(loop):
+    sidecar = given_the_steering_sits_in_the_sidecar(loop)
+    write_reuse_map(sidecar, GOOD_ROW)
+    leave_waiting(sidecar, ADDED)
+
+    ran = stopped_at_the_first_ticket(loop)
+
+    assert [entry["change"] for entry in waiting_in(sidecar)] == [ADDED], said(ran)
+
+
 def test_the_cut_reads_a_map_that_already_holds_the_ready_change(loop, runner):
     given_a_ready_change_to_a_bad_row(loop)
 

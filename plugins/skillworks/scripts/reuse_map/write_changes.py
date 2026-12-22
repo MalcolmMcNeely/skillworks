@@ -19,11 +19,14 @@ from sidecar.sidecar_git import reason_in
 from steering.steering_file import sidecar_steering
 from stop import Stop, misuse, refusal
 
-USAGE = "usage: write-map-changes\n"
+CLEAR_DROPPED = "--clear-dropped"
+
+USAGE = "usage: write-map-changes [{}]\n".format(CLEAR_DROPPED)
 
 
 class Written(NamedTuple):
     rows: list
+    cleared: list
     waiting: list
     warnings: list
 
@@ -44,6 +47,14 @@ def paths_on_the_default_branch(runner, where, wait):
     if fault:
         raise refusal("git would not list origin/{}: {}".format(branch, fault))
     return paths
+
+
+# Origin itself is asked, because this clone keeps its own copy of a branch long after origin dropped it.
+def branches_on_origin(runner, where):
+    asked = runner.run(["git", "-C", where, "ls-remote", "--heads", "origin"])
+    if asked.status != 0:
+        raise refusal("origin could not be read: " + reason_in(asked.err))
+    return {line.split("\t", 1)[1].removeprefix("refs/heads/") for line in asked.out.splitlines() if "\t" in line}
 
 
 # Bytes both ways, so no line ending the team chose is changed.
@@ -78,16 +89,21 @@ def write_chain(folder, chain):
 
 
 # A fault becomes a warning and is never raised, so the run that asks for this goes on whatever it meets.
-def write_ready_changes(runner, where, wait, clock=None):
-    rows, warnings = [], []
+def write_ready_changes(runner, where, wait, clock=None, clear_dropped=False):
+    rows, dropped, cleared, warnings = [], [], [], []
     entries = []
     if sidecar_steering(where) is None:
-        return Written(rows, entries, warnings)
+        return Written(rows, cleared, entries, warnings)
 
-    def write_each(folder, held):
+    # A ticket that Lands after origin was asked pushes a branch the answer lacks, so only a change seen before counts.
+    def is_dropped(entry):
+        return clear_dropped and entry in entries and entry["branch"] not in branches
+
+    def settle(folder, held):
         done = []
         for chain in chains_of(held):
             ready = ready_part(chain, paths)
+            dropped.extend(entry for entry in chain[len(ready):] if is_dropped(entry))
             if not ready:
                 continue
             try:
@@ -96,32 +112,39 @@ def write_ready_changes(runner, where, wait, clock=None):
             except (CannotWrite, OSError, ValueError) as failed:
                 warnings.append("{} {}: it could not be written to the Reuse map, so it keeps waiting: {}".format(
                     tickets_of(ready), "; ".join(said_of(entry["change"]) for entry in ready), failed))
-        return done
+        return done + dropped
 
     try:
         waiting = Waiting(runner, where, clock)
         entries = waiting.entries()
         if entries:
+            # Asked before the fetch, or a branch merged and deleted between the two would read as dropped.
+            branches = branches_on_origin(runner, where) if clear_dropped else set()
             paths = paths_on_the_default_branch(runner, where, wait)
-            waiting.take_out(write_each)
+            waiting.take_out(settle)
+            cleared = dropped
             entries = waiting.entries()
     except (OSError, ValueError, Stop) as failed:
-        warnings.append("{} waiting change was written to the Reuse map, because {}".format(
-            "not every" if rows else "no", reason_of(failed)))
-    return Written(rows, entries, warnings)
+        warnings.append("{} waiting change was written to the Reuse map{}, because {}".format(
+            "not every" if rows else "no", " and none was cleared" if clear_dropped and not cleared else "",
+            reason_of(failed)))
+    return Written(rows, cleared, entries, warnings)
 
 
 def main(argv, runner, out, err, wait, where=None):
     where = where or os.getcwd()
     try:
-        if argv:
+        if argv not in ([], [CLEAR_DROPPED]):
             raise misuse(USAGE)
         if sidecar_steering(where) is None:
             out.write("the Steering sits in the repo, so each ticket changes the Reuse map itself and no change waits\n")
             return 0
-        written = write_ready_changes(runner, Path(where).as_posix(), wait)
+        written = write_ready_changes(runner, Path(where).as_posix(), wait, clear_dropped=CLEAR_DROPPED in argv)
         for said in written.rows:
             out.write("ok    {}\n".format(said))
+        for entry in written.cleared:
+            out.write("clear {} {}, because {} is gone from origin\n".format(
+                entry["ticket"], said_of(entry["change"]), entry["branch"]))
         for entry in written.waiting:
             out.write("wait  {}\n".format(said_of_waiting(entry)))
         for said in written.warnings:

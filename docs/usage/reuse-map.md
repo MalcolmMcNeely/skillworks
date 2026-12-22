@@ -152,6 +152,21 @@ To write the ready changes without a run, ask Claude to run the `write-map-chang
 A change that cannot be written gives a warning and keeps waiting, and the run goes on. This happens when
 the map has no row for a Reusable that moved, or when the loop cannot read `origin`.
 
+### When you drop a branch
+
+A branch you drop is never merged, so its changes would wait for ever. Delete the branch on `origin`. The next
+time you run `/skillworks:update-reuse-map`, it clears each waiting change whose branch is gone from `origin`
+and whose code your default branch does not hold. The list at its end names each change it cleared, with its
+branch. After that, the end of a run no longer reports them.
+
+- **A merge that deleted the branch loses nothing.** Your default branch holds the code, so the skill writes
+  the change to the map.
+- **A branch still on `origin` keeps its changes waiting**, even when nobody works on it.
+- **When the skill cannot reach `origin`, it clears nothing**, and tells you.
+
+A run of the loop never clears a waiting change. With the Steering in the repo no change waits, so the skill
+says nothing about them.
+
 ### Who pushes the map
 
 You do. No script commits or pushes the map. The rows sit in your Sidecar as uncommitted edits, so check them,
@@ -174,7 +189,8 @@ Only a person can start it. Claude never starts it by itself, because the search
 Helper agents search the code, each in its own folders, and return rows. A part goes in only when more than
 one feature uses it or is meant to. The skill picks the areas from what the agents find, writes the area
 files, names each area in the index, and sets `filled` to `true`. It asks you nothing on the way. It ends
-with a list of the rows it added, mended and removed, and of anything it could not settle.
+with a list of the rows it added, mended and removed, the waiting changes it cleared, and anything it could
+not settle.
 
 The skill commits nothing. Read the change, take out any row you do not want, and commit the rest. Under
 [Sidecar Steering](steering.md#steering-in-the-sidecar) the skill writes the map in the Sidecar and never

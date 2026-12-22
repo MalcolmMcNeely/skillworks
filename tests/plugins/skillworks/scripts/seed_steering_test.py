@@ -4469,6 +4469,9 @@ def test_the_reuse_map_page_says_how_the_loop_keeps_the_map_in_step_and_what_it_
     "Your default branch no longer holds the row's old path.",
     "a plain merge and a squash merge both count",
     "No script commits or pushes the map.",
+    "The next time you run `/skillworks:update-reuse-map`, it clears each waiting change whose branch is gone "
+    "from `origin` and whose code your default branch does not hold.",
+    "A run of the loop never clears a waiting change.",
 ])
 def test_the_reuse_map_page_says_why_a_change_waits_under_sidecar_steering(said):
     assert said in reuse_map_page_section("Why a change waits under Sidecar Steering")
@@ -4480,6 +4483,7 @@ def test_the_reuse_map_page_says_why_a_change_waits_under_sidecar_steering(said)
     "with a Steering repo and with none",
     "Each run writes the waiting changes that are ready, once, when it starts.",
     "A person checks them, then commits and pushes them",
+    "When you drop a branch, run `/skillworks:update-reuse-map` to clear its waiting changes.",
 ])
 def test_the_sidecar_steering_page_says_where_a_waiting_change_is_kept_when_it_is_written_and_who_pushes_it(said):
     page = SIDECAR_STEERING_PAGE.read_text(encoding="utf-8")
@@ -4605,6 +4609,40 @@ def test_update_reuse_map_ends_with_every_row_it_added_mended_and_removed():
     report = section(skill_text("update-reuse-map"), "Report")
 
     assert [name for name in ("Added", "Mended", "Removed") if "- **{}**".format(name) not in report] == []
+
+
+CLEAR_THE_DROPPED = "Clear the waiting changes of a dropped branch"
+
+
+@pytest.mark.parametrize("said", [
+    "Do this section only under Sidecar Steering.",
+    "With the Steering in the repo no change waits, so skip it and say nothing about waiting changes, "
+    "in the report too.",
+    "```bash write-map-changes --clear-dropped ```",
+    "When `origin` cannot be reached, the command clears nothing",
+])
+def test_update_reuse_map_clears_the_changes_of_a_dropped_branch_with_the_command_and_only_in_a_sidecar(said):
+    assert said in update_reuse_map_section(CLEAR_THE_DROPPED)
+
+
+def test_update_reuse_map_clears_before_it_reads_the_map_the_command_may_change():
+    text = skill_text("update-reuse-map")
+
+    assert text.index("\n## {}\n".format(CLEAR_THE_DROPPED)) < text.index("\n## Read the map\n")
+
+
+@pytest.mark.parametrize("heading, said", [
+    ("Mend the rows whose path is gone", "Leave a row that `write-map-changes` wrote in this run"),
+    ("Write the map", "Add no row for a part that `write-map-changes` took out in this run"),
+])
+def test_update_reuse_map_undoes_nothing_the_command_wrote_when_the_checkout_is_behind(heading, said):
+    assert said in update_reuse_map_section(heading)
+
+
+def test_update_reuse_map_lists_each_change_it_cleared_with_its_branch():
+    report = update_reuse_map_section("Report")
+
+    assert "- **Cleared**: each waiting change the command cleared, with its branch" in report
 
 
 def test_update_reuse_map_carries_no_fact_about_this_repo():
