@@ -43,8 +43,9 @@ _Avoid_: Stuck, walled, refused
 
 **Build helper**:
 A program a build starts that stays open after the build ends, so that the next build starts faster.
-It belongs to no Session and no Step, so it holds memory after both have ended. A team says whether
-its builds close or keep theirs.
+It belongs to no Session and no Step, so it holds memory after both have ended. There are two kinds,
+the MSBuild helper and the Compiler server, and a team says for each kind whether its builds close
+or keep it.
 _Avoid_: Build server, node, daemon, worker
 
 **Check maker**:
@@ -75,6 +76,11 @@ as they were and why. It is the richest record of intention the loop keeps, and 
 conflict reads it back. On GitHub it is the comment the ticket closes with, and with files it is a
 section of the ticket's own file, so one word serves both Trackers.
 _Avoid_: Closing comment, close comment, resolution
+
+**Compiler server**:
+The Build helper that compiles C#. Every build on the PC shares the one server, so its memory does
+not grow with each loop.
+_Avoid_: Compiler helper, shared compiler
 
 **Context backfill**:
 The Hidden skill that writes a repo's first glossary, context map and ADRs from its code and its
@@ -240,6 +246,11 @@ _Avoid_: Arrival, injection, attachment
 What the Plugin runs and no team edits: its skills, the scripts they drive, the hooks and the output
 style. It runs from the Plugin, so every repo runs the same code and one update reaches them all.
 _Avoid_: Engine, tooling, framework
+
+**MSBuild helper**:
+The Build helper that runs a share of a build's projects. One build can leave many open, so their
+memory grows with each loop.
+_Avoid_: MSBuild node, MSBuild server
 
 **Name check**:
 The judge that reads the commits a spec's tickets Landed against the glossary once the Gaps are
