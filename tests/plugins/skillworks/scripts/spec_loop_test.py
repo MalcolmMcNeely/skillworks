@@ -650,39 +650,16 @@ def test_a_machine_with_no_node_stops_the_run_before_any_ticket(loop, runner):
     assert "ABORT node could not read the rules: node: not found" in said(ran)
 
 
-def test_a_missing_steering_file_stops_the_dry_run_naming_the_file_and_setup(loop):
+@pytest.mark.parametrize("name", ["review-standards.md", "deepening-check.md", "simplify-check.md", "reuse.md"])
+def test_a_missing_steering_file_stops_the_dry_run_naming_the_file_and_setup(loop, name):
     given_the_tracker_holds(loop, ONE_OPEN_TICKET)
-    (loop.repo.work / "docs" / "skillworks" / "review-standards.md").unlink()
+    (loop.repo.work / "docs" / "skillworks" / name).unlink()
 
     ran = loop.run(SPEC, "--dry-run")
 
     assert ran.status == 1
-    assert ("ABORT docs/skillworks/review-standards.md is missing, and setup seeds it. "
-            "Run /skillworks:skillworks-setup to write it again.") in said(ran)
-    assert "DRY" not in ran.out
-
-
-def test_a_repo_with_no_deepening_check_file_stops_the_dry_run_naming_setup(loop):
-    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
-    (loop.repo.work / "docs" / "skillworks" / "deepening-check.md").unlink()
-
-    ran = loop.run(SPEC, "--dry-run")
-
-    assert ran.status == 1
-    assert ("ABORT docs/skillworks/deepening-check.md is missing, and setup seeds it. "
-            "Run /skillworks:skillworks-setup to write it again.") in said(ran)
-    assert "DRY" not in ran.out
-
-
-def test_a_repo_with_no_simplify_check_file_stops_the_dry_run_naming_setup(loop):
-    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
-    (loop.repo.work / "docs" / "skillworks" / "simplify-check.md").unlink()
-
-    ran = loop.run(SPEC, "--dry-run")
-
-    assert ran.status == 1
-    assert ("ABORT docs/skillworks/simplify-check.md is missing, and setup seeds it. "
-            "Run /skillworks:skillworks-setup to write it again.") in said(ran)
+    assert ("ABORT docs/skillworks/{} is missing, and setup seeds it. "
+            "Run /skillworks:skillworks-setup to write it again.").format(name) in said(ran)
     assert "DRY" not in ran.out
 
 

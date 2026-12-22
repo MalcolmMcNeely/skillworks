@@ -36,6 +36,7 @@ WHERE = {
     "surfaces.md": "docs/skillworks/surfaces.md",
     "deepening-check.md": "docs/skillworks/deepening-check.md",
     "simplify-check.md": "docs/skillworks/simplify-check.md",
+    "reuse.md": "docs/skillworks/reuse.md",
 }
 
 WORKING_FOLDERS = [".spec-loop/", ".handoff/", ".claude/worktrees/", ".context-backfill/"]
@@ -2117,6 +2118,61 @@ def test_this_repos_simplify_check_file_holds_the_seeds_baseline_both_team_lists
             if line.startswith("enabled:")] != []
 
 
+def table_lines(text):
+    return [line for line in outside_fences(text).splitlines() if line.startswith("|")]
+
+
+def test_the_reuse_map_seed_names_no_area():
+    assert table_lines(seeded("reuse.md")) == ["| Area | What it covers | File |", "|---|---|---|"]
+
+
+def test_the_reuse_map_seed_leaves_no_part_out():
+    assert items(section(seeded("reuse.md"), "Leave out")) == []
+
+
+def test_the_reuse_map_seed_starts_as_not_filled():
+    seed = seeded("reuse.md")
+
+    assert settings_block(SETUP / "seeds" / "reuse.md") == ["filled: false"]
+    assert seed.rstrip("\n").endswith("```")
+
+
+def test_the_reuse_map_seed_shows_one_example_row_inside_a_fence():
+    fences = worked_examples(seeded("reuse.md"))
+
+    assert len(fences) == 1
+    header, rule, *rows = fences[0].splitlines()
+    assert (header, rule, len(rows)) == ("| Need | Use | Path | Trap |", "|---|---|---|---|", 1)
+    assert len(rows[0].strip("|").split("|")) == 4
+
+
+def test_the_reuse_map_seed_tells_an_unfilled_map_from_a_filled_map_with_no_row():
+    seed = " ".join(seeded("reuse.md").split())
+
+    assert 'An unfilled map never means "there are no Reusables".' in seed
+    assert "A filled map with no row means the search found none." in seed
+
+
+def test_setup_seeds_no_area_file_of_the_reuse_map(repo, runner):
+    ran = run_seed(runner, repo.work)
+
+    assert (ran.status, (repo.work / "docs" / "skillworks" / "reuse").exists()) == (0, False), ran.err
+
+
+def above_the_areas(text):
+    return text.split("\n## Areas\n", 1)[0]
+
+
+def test_this_repo_holds_its_own_reuse_map_with_its_base_copy():
+    ours = (ROOT / WHERE["reuse.md"]).read_text(encoding="utf-8")
+
+    assert above_the_areas(ours) == above_the_areas(seeded("reuse.md"))
+    for heading in ("Areas", "Leave out"):
+        assert "\n## {}\n".format(heading) in ours, heading
+    assert [line for line in settings_block(ROOT / WHERE["reuse.md"]) if line.startswith("filled:")] != []
+    assert (ROOT / BASES / "reuse.md").is_file()
+
+
 def test_tdd_finds_the_glossary_through_the_domain_docs_and_names_no_glossary_file_itself():
     tdd = skill_text("tdd")
 
@@ -2988,7 +3044,7 @@ THIS_REPO = ["Skillworks.", "slnx", "Studio", "Dashboard", "Loki", "Aspire", "do
 
 def test_the_seeds_carry_no_fact_about_this_repo():
     names = sorted(WHERE)
-    assert len(names) == 17
+    assert len(names) == 18
     for name in names:
         text = seeded(name)
         for fact in THIS_REPO:
@@ -3112,8 +3168,12 @@ def unread_steering(seeds, readers, folder_readers):
     return sorted(seed for seed in seeds if not readers.get(seed) and not (seed in RULES and folder_readers))
 
 
-def test_every_steering_file_setup_seeds_has_a_page_that_reads_it():
-    assert unread_steering(seed_steering.PLACES, STEERING_READERS, RULES_FOLDER_READERS) == []
+# Setup seeds the Reuse map before any skill reads it. The first skill that does takes it off this list.
+SEEDED_AHEAD_OF_ITS_READER = ["reuse.md"]
+
+
+def test_only_a_steering_file_seeded_ahead_of_its_reader_has_no_page_that_reads_it():
+    assert unread_steering(seed_steering.PLACES, STEERING_READERS, RULES_FOLDER_READERS) == SEEDED_AHEAD_OF_ITS_READER
 
 
 def test_a_seed_no_page_reads_is_caught():
@@ -3122,14 +3182,18 @@ def test_a_seed_no_page_reads_is_caught():
 
 STEERING_PATH = re.compile(r"docs/skillworks/[\w./*<>-]*")
 
-PATHS_SETUP_WRITES = set(seed_steering.PLACES.values()) | {
+# The team adds its own area files, so setup writes none, and a page may still name their folder.
+REUSE_AREAS_FOLDER = "docs/skillworks/reuse/"
+
+PATHS_A_PAGE_MAY_NAME = set(seed_steering.PLACES.values()) | {
+    REUSE_AREAS_FOLDER,
     "docs/skillworks/", RULES_FOLDER, RULES_FOLDER + "*.md", seed_steering.BASES + "/",
     seed_steering.BASES + "/" + agent_skills.BASE_NAME}
 
 
 # A page that points at a file setup never writes sends a team's session to a file that is not there.
 def unseeded_steering(text):
-    return sorted({path.rstrip(".") for path in STEERING_PATH.findall(text)} - PATHS_SETUP_WRITES)
+    return sorted({path.rstrip(".") for path in STEERING_PATH.findall(text)} - PATHS_A_PAGE_MAY_NAME)
 
 
 def test_no_plugin_page_names_a_steering_file_setup_does_not_seed():
@@ -4024,6 +4088,27 @@ def test_the_steering_page_lists_the_machinery_no_team_edits():
 
 def test_the_usage_front_page_lists_the_steering_page():
     assert "(steering.md)" in (ROOT / "docs" / "usage" / "README.md").read_text(encoding="utf-8")
+
+
+REUSE_MAP_PAGE = ROOT / "docs" / "usage" / "reuse-map.md"
+
+
+def test_the_usage_front_page_and_the_steering_page_link_the_reuse_map_page():
+    for page in (ROOT / "docs" / "usage" / "README.md", STEERING_PAGE):
+        assert "(reuse-map.md)" in page.read_text(encoding="utf-8"), page
+
+
+def test_the_reuse_map_page_shows_the_seeds_example_row():
+    assert worked_examples(seeded("reuse.md"))[0] in worked_examples(REUSE_MAP_PAGE.read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("said", [
+    "`docs/skillworks/reuse.md`", "`docs/skillworks/reuse/`", "`filled: false`",
+    'An unfilled map never means "there are no Reusables".',
+    "A team set up before the Reuse map existed has its loop stopped at the preflight until it runs "
+    "`/skillworks:skillworks-setup` again."])
+def test_the_reuse_map_page_says_the_shape_the_state_and_what_an_older_team_does(said):
+    assert said in " ".join(REUSE_MAP_PAGE.read_text(encoding="utf-8").split())
 
 
 USAGE_FRONT_PAGE = "https://github.com/MalcolmMcNeely/skillworks/blob/main/docs/usage/README.md"

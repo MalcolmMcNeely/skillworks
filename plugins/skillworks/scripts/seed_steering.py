@@ -32,7 +32,7 @@ RULES = ("comments.md", "determinism.md", "file-placement.md", "testing.md", "wo
 
 FILES = ("issue-tracker.md", "domain.md", "adr-format.md", "placement-checks.md", "review-standards.md",
          "review-architecture.md", "review-spec.md", "suite.json", "loop.json", "surfaces.md", "deepening-check.md",
-         "simplify-check.md")
+         "simplify-check.md", "reuse.md")
 
 PLACES = {**{name: "{}/{}".format(RULES_FOLDER, name) for name in RULES},
           **{name: "{}/{}".format(STEERING_FOLDER, name) for name in FILES}}
