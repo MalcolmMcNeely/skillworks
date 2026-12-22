@@ -8,7 +8,8 @@
         "docs/skillworks/loop.json",
         "docs/skillworks/domain.md",
         "docs/skillworks/adr-format.md",
-        "docs/skillworks/surfaces.md"
+        "docs/skillworks/surfaces.md",
+        "docs/skillworks/reuse.md"
       ]
     },
     {

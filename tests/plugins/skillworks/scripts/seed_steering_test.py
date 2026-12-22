@@ -1743,11 +1743,85 @@ def test_the_grill_names_the_surfaces_file_and_the_four_rules_for_asking():
     assert "skip" in walk
 
 
-def test_the_grills_sum_up_lists_each_surfaces_answer():
-    grill = skill_text("grill")
-    sum_up = grill.split("Sum up", 1)[1].split("\n### ", 1)[0]
+def grill_step(number):
+    return " ".join(skill_text("grill").split("\n### {}. ".format(number), 1)[1].split("\n### ", 1)[0].split())
 
-    assert "Surface" in sum_up
+
+def grills_interview():
+    return grill_step(2)
+
+
+def grills_sum_up():
+    return grill_step(4)
+
+
+def test_the_grills_sum_up_lists_each_surfaces_answer():
+    assert "Surface" in grills_sum_up()
+
+
+def grill_reuse_map_text():
+    return (SKILLS / "grill" / "REUSE-MAP.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("said", [
+    "**Check the Reuse map when the design is about to make a new Reusable.**",
+    "start one general-purpose helper agent",
+    "`${CLAUDE_SKILL_DIR}/REUSE-MAP.md`",
+    "When the design makes no new Reusable, say nothing about the map.",
+])
+def test_the_grill_hands_the_reuse_map_to_a_helper_only_when_the_design_is_about_to_make_a_new_reusable(said):
+    assert said in grills_interview()
+
+
+def test_the_grill_never_reads_the_reuse_map_in_its_own_session():
+    assert "Never read the map in this Session" in grills_interview()
+    assert "docs/skillworks/reuse" not in skill_text("grill")
+
+
+def test_the_grills_sum_up_names_each_new_reusable_with_its_need():
+    assert "Each new Reusable the design makes, with the need it meets." in grills_sum_up()
+
+
+def test_the_grills_helper_writes_the_ready_changes_before_it_reads_the_map():
+    text = " ".join(grill_reuse_map_text().split())
+
+    assert text.index("```bash write-map-changes ```") < text.index(read_of("docs/skillworks/reuse.md"))
+
+
+@pytest.mark.parametrize("said", [
+    "read the file of each area the need falls in, with `steering-file <path>`, and no other area file",
+    "**When `filled` is anything but `true`, the map is not filled.**",
+    "Never answer from the map that there is no such Reusable.",
+    "Your last message is all the grill gets, and it goes into a Session with little room left. Return at most four lines",
+])
+def test_the_grills_helper_reads_only_the_areas_of_the_need_and_returns_a_few_lines(said):
+    assert said in " ".join(grill_reuse_map_text().split())
+
+
+def test_the_grills_helper_stops_when_the_index_of_the_reuse_map_is_missing():
+    assert says_stop(grill_reuse_map_text(), read_of("docs/skillworks/reuse.md"))
+
+
+def test_the_grills_helper_carries_no_fact_about_this_repo():
+    assert [fact for fact in THIS_REPO if fact in grill_reuse_map_text()] == []
+
+
+def test_each_command_the_grills_helper_runs_is_allowed_in_the_form_the_text_gives_it():
+    text = grill_reuse_map_text()
+    allowed = json.loads((SETUP / "settings.json").read_text(encoding="utf-8"))["permissions"]["allow"]
+    fenced = [line for block in re.findall(r"^ *```bash\n(.*?)^ *```", text, re.MULTILINE | re.DOTALL)
+              for line in block.splitlines()]
+    commands = fenced + re.findall(r"`(steering-file [^`]+)`", text)
+
+    assert {command.split()[0] for command in commands} == {"write-map-changes", "steering-file"}
+    assert [command for command in commands if "Bash({}:*)".format(command.split()[0]) not in allowed] == []
+
+
+def test_the_spec_writes_each_new_reusable_as_an_implementation_decision_of_its_own():
+    decisions = " ".join(section(spec_template(skill_text("to-spec")), "Implementation Decisions").split())
+
+    assert ("Write each new Reusable the design makes as a decision of its own. It says that the part is a Reusable, "
+            "what need it meets, and that it goes in the Reuse map") in decisions
 
 
 def step_map_row(step):
@@ -1768,7 +1842,7 @@ def test_the_step_map_shows_each_adr_writer_loading_the_adr_shape_file(step):
 
 
 def test_the_grill_page_says_a_settled_adr_goes_to_the_setting_in_the_teams_shape():
-    page = (ROOT / "docs" / "usage" / "the-loop" / "the-grill.md").read_text(encoding="utf-8")
+    page = GRILL_PAGE.read_text(encoding="utf-8")
     paragraphs = [paragraph for paragraph in page.split("\n\n") if "`docs/skillworks/adr-format.md`" in paragraph]
 
     assert len(paragraphs) == 1
@@ -3446,7 +3520,8 @@ STEERING_READERS = {
     "deepening-check.md": ["spec-deepening-check/SKILL.md"],
     "simplify-check.md": ["spec-simplify-check/SKILL.md"],
     "reuse.md": ["update-reuse-map/SKILL.md", "skillworks-setup/SKILL.md", "to-tickets/SKILL.md",
-                 "implement/REUSE-MAP.md", "implement/CHANGE-THE-MAP.md", "review-changes/spec.md"],
+                 "implement/REUSE-MAP.md", "implement/CHANGE-THE-MAP.md", "review-changes/spec.md",
+                 "grill/REUSE-MAP.md"],
 }
 
 
@@ -3764,6 +3839,8 @@ STOPS_PAGE = ROOT / "docs" / "usage" / "the-loop" / "stops.md"
 READING_A_RUN_PAGE = ROOT / "docs" / "usage" / "the-loop" / "reading-a-run.md"
 
 STEP_MAP_PAGE = ROOT / "docs" / "usage" / "the-loop" / "step-map.md"
+
+GRILL_PAGE = ROOT / "docs" / "usage" / "the-loop" / "the-grill.md"
 
 
 def full_run_chart():
@@ -4439,6 +4516,24 @@ def test_the_reuse_map_page_says_how_the_cut_uses_the_map(said):
 
 
 @pytest.mark.parametrize("said", [
+    "The grill looks in the map only when the design is about to make a new Reusable.",
+    "A new Reusable you settle on becomes a decision of the spec",
+])
+def test_the_reuse_map_page_says_how_the_grill_uses_the_map_and_where_a_new_reusable_goes(said):
+    assert said in reuse_map_page_section("How the loop uses the map")
+
+
+@pytest.mark.parametrize("said", [
+    "When the design is about to make a new Reusable, the grill looks in your [Reuse map](../reuse-map.md)",
+    "you hear its name, its path and its trap before you agree to a second",
+    "When the design makes no new Reusable, you hear nothing about the map.",
+])
+def test_the_grill_page_says_when_the_grill_looks_in_the_map_and_what_you_hear(said):
+    page = GRILL_PAGE.read_text(encoding="utf-8")
+    assert said in " ".join(section(page, "The grill").split())
+
+
+@pytest.mark.parametrize("said", [
     "The build uses the Reusables its ticket names.",
     "While it writes the code, it opens the map only for a need the ticket does not cover.",
     "The `spec` review checks each Reusable the ticket names.",
@@ -4482,6 +4577,7 @@ def test_the_reuse_map_page_says_why_a_change_waits_under_sidecar_steering(said)
     "It stays on this machine",
     "with a Steering repo and with none",
     "Each run writes the waiting changes that are ready, once, when it starts.",
+    "The grill writes the ready changes too, each time it looks in the map.",
     "A person checks them, then commits and pushes them",
     "When you drop a branch, run `/skillworks:update-reuse-map` to clear its waiting changes.",
 ])
@@ -4515,6 +4611,10 @@ def test_the_steering_page_says_the_build_and_the_spec_review_read_the_reuse_map
 def steering_page_reuse_map_row():
     [row] = [line for line in STEERING_PAGE.read_text(encoding="utf-8").splitlines() if line.startswith("| `reuse.md` |")]
     return row
+
+
+def test_the_steering_page_says_the_grill_reads_the_reuse_map():
+    assert "The grill, through a helper agent, when the design is about to make a new Reusable." in steering_page_reuse_map_row()
 
 
 def test_the_steering_page_says_the_cut_reads_the_reuse_map():

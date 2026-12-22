@@ -11,6 +11,19 @@ have not made yet waits for that decision.
 Finding facts is never your job. A question that needs a fact from the code or the Tracker goes to a
 sub-agent. The decisions are yours. The lookups are not.
 
+When the design is about to make a new Reusable, the grill looks in your [Reuse map](../reuse-map.md)
+first. A Reusable is code your team wants used again and never built a second time. A helper agent does
+the look-up and brings back a few lines, so the map takes no room from the design. You hear one of these:
+
+- **A Reusable already meets the need.** Then you hear its name, its path and its trap before you agree
+  to a second.
+- **The map names none.** Then the design goes on.
+- **The map is not filled.** Nobody has searched the code yet, so the map cannot say that there is none.
+  The helper looks in the code for that one need, and tells you what it found.
+- **The map's index is missing.** Run `/skillworks:skillworks-setup` to write it.
+
+When the design makes no new Reusable, you hear nothing about the map.
+
 Your glossary, `CONTEXT.md`, and your ADRs are edited the moment a word or a decision settles, not at
 the end. Every Session after this one starts with an empty context, and can only find those decisions
 in the repo.
@@ -54,7 +67,7 @@ pushes nothing of it. It commits and pushes what the interview changed on disk t
 branch, and it reports the spec's number. With `pr`, the spec names its own branch: under
 `## Branch` in the issue, or as `branch` in `spec.md`, and the grill worktree is removed once the
 spec is published. Its Surfaces section holds the requirement the grill captured for each Surface
-the change touches.
+the change touches. Each new Reusable you settled on is an implementation decision of its own.
 
 The loop counts the drift check's Verdicts against the spec, so three sections come in a fixed shape,
 the **counted shape**:

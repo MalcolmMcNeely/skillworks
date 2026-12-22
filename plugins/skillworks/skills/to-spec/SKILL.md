@@ -101,6 +101,8 @@ A numbered list of the implementation decisions that were made, from 1 with no n
 - API contracts
 - Specific interactions
 
+Write each new Reusable the design makes as a decision of its own. It says that the part is a Reusable, what need it meets, and that it goes in the Reuse map, the team's list of its Reusables. A Reusable is code the team wants used again and never built a second time. The Cut plans each one from its decision, and the drift check judges whether it was built.
+
 Do not include specific file paths or code snippets. They may end up being outdated very quickly.
 
 Exception: if a prototype produced a snippet that encodes a decision more precisely than prose can (state machine, reducer, schema, type shape), inline it within the relevant decision and note briefly that it came from a prototype. Trim to the decision-rich parts — not a working demo, just the important bits. Indent the snippet under its decision, so it stays part of that item.

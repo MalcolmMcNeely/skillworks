@@ -8197,8 +8197,8 @@ def test_the_cut_reads_the_tracker_the_domain_docs_and_the_reuse_map_on_demand()
                            "docs/skillworks/reuse.md"]
 
 
-@pytest.mark.parametrize("step", ["build", "spec"])
-def test_the_build_and_the_spec_review_each_read_the_reuse_map_on_demand(step):
+@pytest.mark.parametrize("step", ["grill", "build", "spec"])
+def test_the_grill_the_build_and_the_spec_review_each_read_the_reuse_map_on_demand(step):
     held = {step["name"]: step["on-demand"] for step in listed_steps()}
 
     assert "docs/skillworks/reuse.md" in held[step]

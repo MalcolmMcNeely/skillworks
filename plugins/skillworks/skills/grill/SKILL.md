@@ -31,6 +31,15 @@ The checkout stays on the branch it is on for the whole grill. A developer who s
 Call the Skill tool with "skillworks:grilling", then with "skillworks:domain-modeling". The first owns the questions, the
 second owns the words. Both run on every round.
 
+**Check the Reuse map when the design is about to make a new Reusable.** A Reusable is code the team
+wants used again and never built a second time, and the Reuse map is the team's list of them. Before
+you ask about the new part, start one general-purpose helper agent, because it runs a command. Give it
+the need in one sentence, and tell it to read `${CLAUDE_SKILL_DIR}/REUSE-MAP.md` and do what it says.
+Never read the map in this Session, because the grill needs its room for the design. Pass on what the
+helper returns with your next question about the part: a Reusable that exists, a map that is not
+filled, or a missing file and what writes it. When the design makes no new Reusable, say nothing about
+the map.
+
 ### 3. Walk the Surfaces when the frontier is empty
 
 A Surface is a place a change can have to reach besides the code that does the work, such as the
@@ -60,6 +69,7 @@ Sum up the shape that was settled:
 
 - The problem, as the developer stated it.
 - The design that answers it, and the decisions that shaped it.
+- Each new Reusable the design makes, with the need it meets.
 - Each Surface the change touches, with the requirement its answer captured.
 - The words and the ADRs written along the way, each one already pushed.
 - What the session ruled out, and why.

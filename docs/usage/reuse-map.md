@@ -6,8 +6,8 @@ its Reusables. Each row names a need and the Reusable that meets it. It is not a
 
 The map is [Steering](steering.md), so your team owns it. It is not a rule: `CLAUDE.md` does not import
 it and no hook loads it, so it costs a Session nothing until the Session reads it. At the start of a run
-the loop checks its rows, as [Bad rows](#bad-rows) says. The Cut, the build and the `spec` review use the
-map, as [How the loop uses the map](#how-the-loop-uses-the-map) says, and the build
+the loop checks its rows, as [Bad rows](#bad-rows) says. The grill, the Cut, the build and the `spec`
+review use the map, as [How the loop uses the map](#how-the-loop-uses-the-map) says, and the build
 [keeps it in step](#how-the-loop-keeps-the-map-in-step) with its own work.
 
 ## The index
@@ -61,6 +61,15 @@ An unfilled map never means "there are no Reusables". `/skillworks:update-reuse-
 yourself.
 
 ## How the loop uses the map
+
+The grill looks in the map only when the design is about to make a new Reusable. A helper agent reads the
+index and the file of each area the need falls in, and brings back a few lines. So you hear that one already
+exists before you agree to a second. When the map is not filled, the helper says so, and looks in the code
+for that one need. [The grill](the-loop/the-grill.md#the-grill) says what you hear.
+
+A new Reusable you settle on becomes a decision of the spec. The decision says that the part is a Reusable,
+what need it meets, and that it goes in the map. The Cut then plans it in a ticket, and the
+[drift check](the-loop/drift-check.md) judges whether it was built.
 
 The Cut is the step that breaks a spec into tickets. The Cut reads the index, then the file of each area
 the spec's work touches, once for the whole spec. It writes the Reusables each ticket uses into that
@@ -147,7 +156,8 @@ for the code as it is now.
 A write changes only the rows it is about. Every other line stays as it was, your uncommitted edits among
 them. An area with no file yet gets one, and the index names the area. `filled` does not change.
 
-To write the ready changes without a run, ask Claude to run the `write-map-changes` command in your repo.
+The grill writes the ready changes too, each time it looks in the map. To write them at any other time, ask
+Claude to run the `write-map-changes` command in your repo.
 
 A change that cannot be written gives a warning and keeps waiting, and the run goes on. This happens when
 the map has no row for a Reusable that moved, or when the loop cannot read `origin`.

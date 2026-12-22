@@ -353,9 +353,13 @@ with a Steering repo and with none.
 Each run writes the waiting changes that are ready, once, when it starts. It does so after it pulls the
 Steering repo, and before it cuts any ticket. A new or moved row is ready when your default branch on
 `origin` holds its path. A removal is ready when your default branch no longer holds the path. So a squash
-merge counts too. To write them without a run, ask Claude to run `write-map-changes` in your repo.
+merge counts too.
 
-The loop writes the rows into the map in the Sidecar and commits nothing. A person checks them, then commits
+The grill writes the ready changes too, each time it looks in the map. It looks when the design is about to
+make a new Reusable, as [The grill](the-grill.md#the-grill) says. To write them at any other time, ask Claude
+to run `write-map-changes` in your repo.
+
+Each of these writes the rows into the map in the Sidecar and commits nothing. A person checks them, then commits
 and pushes them, as in [Change the Steering](#change-the-steering). Until then your teammates do not get the
 rows. When the Sidecar has a Steering repo, the end of the run reminds you.
 
