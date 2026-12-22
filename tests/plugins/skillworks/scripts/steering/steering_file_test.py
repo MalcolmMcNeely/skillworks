@@ -176,7 +176,7 @@ SKILLS = PLUGIN / "skills"
 
 STEP_LIST = PLUGIN / "scripts" / "steering" / "steps.json"
 
-# A file key judges that file alone, because review-changes holds one axis file per review.
+# A file key judges that file alone, because one skill can hold a file that only one step reads.
 SERVES = {
     "grill": ["grill"],
     "grilling": ["grill"],
@@ -184,6 +184,7 @@ SERVES = {
     "to-spec": ["write-spec"],
     "to-tickets": ["cut"],
     "implement": ["build", "fix", "finish"],
+    "implement/REUSE-MAP.md": ["build"],
     "tdd": ["build"],
     "codebase-design": ["build"],
     "review-standards": ["standards"],

@@ -33,6 +33,12 @@ Apply each team check only to the paths it names. A check that names no paths co
 
 If `steering-file docs/skillworks/review-spec.md` says the file is missing, stop. Review nothing and edit nothing. Tell the user that the review file is missing, that `/skillworks:skillworks-setup` writes it, and that nothing was reviewed. In loop mode this is work you cannot do, so begin the report with a line that starts with `BLOCKED` and holds that message: the driver reads that line and stops the loop at once. In report-only mode, that message is the whole report.
 
+### The Reuse map
+
+The Reuse map is the team's list of its Reusables: code the team wants used again and never built a second time. Read it only when the ticket has a `## Reusables` section and the change leaves out a Reusable that section names. Read the index, `steering-file docs/skillworks/reuse.md`, then the file of the area that holds the Reusable's row, with `steering-file <path>`. The row's Need says what the Reusable is for, which the ticket's line does not. An unfilled map never means that there are no Reusables, and a Reusable with no row is judged from the ticket's line and the code.
+
+If `steering-file docs/skillworks/reuse.md` says the file is missing, stop, and edit nothing. Tell the user that the index of the Reuse map is missing, that `/skillworks:skillworks-setup` writes it, and that the review was not finished. In loop mode this is work you cannot do, so begin the report with a line that starts with `BLOCKED` and holds that message. In report-only mode, that message is the whole report.
+
 ### The change
 
 In report-only mode, run the commands the caller handed over. In loop mode, the step runs before anything is committed, so the change is the working tree:
@@ -56,6 +62,8 @@ Three kinds of finding, and every one of them quotes the ticket line it turns on
 3. **Asked for, built wrong.** The change looks like it delivers the criterion, but the code would not do what the ticket described.
 
 Walk the acceptance criteria one at a time. A criterion with no evidence in the diff is a finding, not a pass.
+
+Then walk the Reusables. Check each line of the ticket's `## Reusables` section against the code: the change uses the Reusable, or the build left it out with a reason that holds against the code. Extending the Reusable is using it. For a line marked **New**, check that the change makes the Reusable. The reason is in a `CHOSE` line the caller hands over, or in the ticket's Closing note when the ticket is closed. Open the Reusable at its path and judge the reason there: a reason holds when the Reusable does not meet what this ticket needs, and extending it would be wrong for the code that already uses it. A Reusable left out with no reason, or with a reason that does not hold, is a Missing or partial finding, and quotes the line of the section. It is fixed as any other finding is, by using the Reusable or extending it. Where the reason holds, there is no finding. A ticket with no such section adds nothing here.
 
 Then walk the Surfaces. A Surface is a place a change can have to reach besides the code that does the work, such as the README or the user docs. The spec's Surfaces section names each Surface the change touches, with what it has to say once the change Lands. Check the change against each Surface the spec names for this ticket: one the ticket names, or one this ticket's change reaches. Open the Surface at the path the spec gives, or at its "Where it lives" in `steering-file docs/skillworks/surfaces.md`, and read whether it says what this change needs. A Surface left out of step is a Missing or partial finding, and quotes the Surfaces section line it turns on. A spec whose Surfaces section says "None", or that has none, adds nothing here.
 
@@ -101,4 +109,4 @@ Every acceptance criterion is delivered. No findings on this change.
 
 Under the heading, write one entry for each finding: its kind, the ticket line it turns on, quoted, the file and line, and in loop mode whether you fixed it or left it, with the reason. A criterion that is delivered gets no entry. Write every finding. This last message is the whole report: the loop pastes it, and no earlier message of this session, into the next step's prompt, and in report-only mode it is all the caller gets. So keep each entry short, and never drop a finding to make the report shorter.
 
-A turn that ends without that heading fails the step and stops the loop. The one turn that may end without it is the `BLOCKED` turn for a missing review file.
+A turn that ends without that heading fails the step and stops the loop. The one turn that may end without it is the `BLOCKED` turn for a missing review file or a missing index of the Reuse map.

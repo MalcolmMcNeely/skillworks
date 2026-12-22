@@ -177,6 +177,10 @@ SPEC_HANDED = (
     "The build wrote each `DEPARTS` line below for this ticket. Judge each one as your axis file "
     "says under Judging a Departure.")
 
+LEFT_OUT_HANDED = (
+    "The build wrote each `CHOSE` line below for this ticket. Judge each one as your axis file says "
+    "where it walks the Reusables.")
+
 DRIFT_HANDED = (
     "A build of this spec wrote each `DEPARTS` line below, in this run or an earlier one. Judge each "
     "one as the skill says under Judging a Departure.")
@@ -835,7 +839,7 @@ class Loop:
         if step.name == "finish":
             return asked + self.suite_report(ticket), ""
         if step.name == "spec":
-            return asked + self.build_departures(ticket), ""
+            return asked + self.build_departures(ticket) + self.reusables_left_out(ticket), ""
         if step.name != "fix":
             return asked, ""
         reports, reason = self.review_reports(ticket)
@@ -863,6 +867,12 @@ class Loop:
     def build_departures(self, ticket):
         departures = [line for line in self.built.get(ticket, []) if line.startswith("DEPARTS")]
         return handed("The build wrote these Departures", SPEC_HANDED, departures)
+
+    # The review runs before the Closing note exists, so without this line it never sees the reason.
+    def reusables_left_out(self, ticket):
+        left_out = [line for line in self.built.get(ticket, [])
+                    if line.startswith("CHOSE") and "reusable" in line.lower()]
+        return handed("The Reusables the build left out", LEFT_OUT_HANDED, left_out)
 
     # Read from the Journal, so a Departure built in a run that stopped still keeps the spec open.
     def spec_departures(self):

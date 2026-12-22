@@ -62,6 +62,28 @@ reviews edit nothing, and `implement` fixes what they found. Run `/skillworks:re
 its own to review a branch against a fixed point. For a check on correctness alone, run Claude
 Code's own `/code-review`.
 
+## The Reusables in a ticket
+
+A ticket can carry [a `## Reusables` section](tickets.md#the-reusables-a-ticket-names), which names the
+code your team wants used again. A ticket with no such section changes nothing here.
+
+Before it writes code, `build` reads the section and uses each Reusable where it fits. When one does not
+fit, it extends that Reusable. When that is wrong too, it builds what the ticket needs. It opens your
+[Reuse map](../reuse-map.md) only for a need the section does not cover.
+
+A Reusable left out is a Choice, so `build` writes a `CHOSE` line that names it and says why:
+
+```
+CHOSE to leave out the Reusable `LocalDate`, because it shows one day and this ticket shows a span of days.
+```
+
+[The list at the end of the run](reading-a-run.md) shows it, and so does the ticket's Closing note.
+
+`spec` checks each line of the section. The change uses the Reusable, or the reason `build` gave holds
+against the code. The script hands `spec` each `CHOSE` line about a Reusable, so it can judge the reason.
+A Reusable left out with no reason, or with a reason that does not hold, is a finding, and `spec` fixes
+it as it fixes any other. In a review by hand it only reports it.
+
 ## The Suite
 
 The Suite is the checks your repo names in `docs/skillworks/suite.json`. The script runs them itself,

@@ -47,7 +47,8 @@
         "docs/skillworks/suite.json",
         "docs/skillworks/domain.md",
         "docs/skillworks/rules/testing.md",
-        "docs/skillworks/rules/determinism.md"
+        "docs/skillworks/rules/determinism.md",
+        "docs/skillworks/reuse.md"
       ]
     },
     {
@@ -69,7 +70,8 @@
         "docs/skillworks/loop.json",
         "docs/skillworks/issue-tracker.md",
         "docs/skillworks/review-spec.md",
-        "docs/skillworks/surfaces.md"
+        "docs/skillworks/surfaces.md",
+        "docs/skillworks/reuse.md"
       ]
     },
     {

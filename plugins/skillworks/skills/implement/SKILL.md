@@ -64,6 +64,18 @@ Begin your report with the `BLOCKED` line, and say the same below it, so it reac
 
 ## Building
 
+**Read the ticket's `## Reusables` section before you write code.** A Reusable is code the team wants used again and never built a second time. Each line names one, with its path, what this ticket uses it for, and its trap: what goes wrong when it is used without care. Open the code at the path, and take the first of these that is right:
+
+1. **Use it** where it fits, and mind its trap.
+2. **Extend it** when it does not fit as it is, and keep it right for the code that already uses it.
+3. **Build what the ticket needs** when extending it is wrong too, because code bent around a wrong part is worse than a second part. Then leave the Reusable out, and say so in your report in a line of this form, one for each. The spec review judges the reason against the code, so give one the code shows:
+
+       CHOSE to leave out the Reusable `<Use>`, because <reason>.
+
+A line marked **New** is a Reusable this ticket makes. Build it for the need and at the path the line gives. A ticket with no `## Reusables` section names no Reusable, and that does not say that none exists.
+
+Read `${CLAUDE_SKILL_DIR}/REUSE-MAP.md` when the ticket needs a part that more than one feature could use and no line of the section covers it. It says how to look in the Reuse map, the team's list of its Reusables. Otherwise leave the map closed, because the Cut has already searched it for this ticket.
+
 For every change that has behaviour to test, call the Skill tool with "skillworks:tdd".
 
 Run typechecking and single test files regularly.
@@ -86,7 +98,7 @@ With `--stop-after-tests`, leave the change uncommitted and the ticket open, and
 
 ## Reviewing
 
-Call the Skill tool with "skillworks:review-changes", the skill a person types as `/skillworks:review-changes`, on the uncommitted change, and give it the ticket number. An uncommitted change carries no `Ticket:` trailer, so the Spec axis has nothing to find the ticket in unless you pass it.
+Call the Skill tool with "skillworks:review-changes", the skill a person types as `/skillworks:review-changes`, on the uncommitted change, and give it the ticket number. An uncommitted change carries no `Ticket:` trailer, so the Spec axis has nothing to find the ticket in unless you pass it. Give it each `CHOSE` line about a Reusable too, because the Spec axis judges the reason and the Closing note is not written yet.
 
 Its fan-out to sub-agents needs a session still awake to read what comes back, so a headless run cannot use it. That is why the spec loop runs the three axes as three steps of its own instead, and why the difference stays.
 
@@ -129,7 +141,7 @@ Run no review of your own, and fix no finding here. Under the spec loop the thre
 Run no tests here either. One step owns that gate: under the spec loop the driver ran the whole suite and put the passing output in this prompt, and under a hand run the section above has just run it. A result reported here would be one nobody else saw.
 
 1. **Read the passing suite output you were handed.** The checks that ran are what proved the work, and the Closing note names them. A check that did not run has a line of its own in that output, saying it did not run and naming the Proof that holds its inputs: an earlier pass on the same files. The Closing note names each such check and its Proof beside the ones that passed, so a reader sees what this run proved and what an earlier one did. Where no line says a check did not run, every check ran, and the Closing note says nothing about checks that did not run. A check that went red and then passed is a Flake, and the output lists each one under `## Flakes` with the file that keeps its red output. The Closing note names each Flake and its kept file, so the ticket's record says its green took more than one run. Where the output lists no Flake, the Closing note says nothing about Flakes.
-2. **Write the Closing note.** Say what was done, which tests prove it, which checks did not run, each Flake and its kept file, any finding left unfixed with the reason, and each question the ticket puts to a person with the answer the build gave, so the developer can change that answer later from the ticket. Write it with the Write tool to `.spec-loop/closing-notes/<n>.md`, with the ticket as you were given it in place of `<n>`, such as `642` or `7/2`. Git ignores `.spec-loop/`, so the note leaves the working tree clean.
+2. **Write the Closing note.** Say what was done, which tests prove it, which checks did not run, each Flake and its kept file, any finding left unfixed with the reason, each Reusable the change leaves out, whether the ticket or the Reuse map named it, with the reason, and each question the ticket puts to a person with the answer the build gave, so the developer can change that answer later from the ticket. Write it with the Write tool to `.spec-loop/closing-notes/<n>.md`, with the ticket as you were given it in place of `<n>`, such as `642` or `7/2`. Git ignores `.spec-loop/`, so the note leaves the working tree clean.
 3. **Commit to the branch you are on.** Under the spec loop that is the Job branch, and the ticket Lands on its Target branch later. Under a hand run it is the Target branch, which `target-branch` in `steering-file docs/skillworks/loop.json` names; when that says `pr`, it is the branch the spec names, under `## Branch` on GitHub or as `branch` in `spec.md` with the files Tracker. Do not push. A spec loop pushes the ticket itself, by a step of its own that runs after this one, so the push is checked rather than taken on trust.
    - **Name the ticket in the message.** See "Two conventions the loop leans on" in `steering-file docs/skillworks/issue-tracker.md` for the form, and for why it is not a closing word. With the files Tracker the trailer names the spec and the ticket, as `Ticket: 7/2`.
 4. **Leave the working tree clean.** A caller may be driving you in a loop and will stop if it is not.

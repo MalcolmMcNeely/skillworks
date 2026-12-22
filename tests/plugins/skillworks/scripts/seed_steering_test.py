@@ -1863,6 +1863,94 @@ def test_to_tickets_carries_no_fact_about_this_repo():
     assert [fact for fact in THIS_REPO if fact in skill_text("to-tickets")] == []
 
 
+def flat_building():
+    return " ".join(section(skill_text("implement"), "Building").split())
+
+
+def build_reuse_map_text():
+    return (SKILLS / "implement" / "REUSE-MAP.md").read_text(encoding="utf-8")
+
+
+def test_the_build_reads_the_reusables_section_before_it_writes_code():
+    building = flat_building()
+
+    assert "**Read the ticket's `## Reusables` section before you write code.**" in building
+    assert building.index("`## Reusables`") < building.index('"skillworks:tdd"')
+
+
+def test_the_build_uses_a_reusable_else_extends_it_else_builds_what_the_ticket_needs():
+    building = flat_building()
+
+    assert (building.index("1. **Use it** where it fits")
+            < building.index("2. **Extend it** when it does not fit")
+            < building.index("3. **Build what the ticket needs** when extending it is wrong too"))
+
+
+def test_a_reusable_the_build_leaves_out_gets_a_chose_line_that_names_it_and_the_reason():
+    assert "    CHOSE to leave out the Reusable `<Use>`, because <reason>." in section(skill_text("implement"), "Building")
+
+
+def test_the_closing_note_names_each_reusable_left_out_with_the_reason():
+    finishing = section(skill_text("implement"), "Finishing")
+    [note] = [line for line in finishing.splitlines() if line.startswith("2. **Write the Closing note.**")]
+
+    assert ("each Reusable the change leaves out, whether the ticket or the Reuse map named it, with the reason"
+            in note)
+
+
+def test_the_build_opens_the_reuse_map_only_for_a_need_the_section_does_not_cover():
+    assert ("Read `${CLAUDE_SKILL_DIR}/REUSE-MAP.md` when the ticket needs a part that more than one feature "
+            "could use and no line of the section covers it.") in flat_building()
+
+
+@pytest.mark.parametrize("said", [
+    "Read the index, `steering-file docs/skillworks/reuse.md`.",
+    "read the file of each area that need falls in, with `steering-file <path>`, and no other area file",
+    "**When `filled` is anything but `true`, the map is not filled.**",
+    "Never take it to mean that there are no Reusables.",
+])
+def test_the_build_reads_only_the_areas_of_the_need_and_an_unfilled_map_as_unknown(said):
+    assert said in " ".join(build_reuse_map_text().split())
+
+
+def test_the_build_stops_on_the_blocked_line_when_the_index_of_the_reuse_map_is_missing():
+    assert says_stop(build_reuse_map_text(), "`BLOCKED`", read_of("docs/skillworks/reuse.md"))
+
+
+def test_the_build_carries_no_fact_about_this_repo_on_the_reuse_map():
+    assert [fact for fact in THIS_REPO if fact in build_reuse_map_text()] == []
+
+
+def reusables_walk():
+    [walk] = [part for part in axis_text("review-spec").split("\n\n") if part.startswith("Then walk the Reusables.")]
+    return walk
+
+
+@pytest.mark.parametrize("said", [
+    "Check each line of the ticket's `## Reusables` section",
+    "the change uses the Reusable, or the build left it out with a reason that holds against the code",
+    "A Reusable left out with no reason, or with a reason that does not hold, is a Missing or partial finding",
+    "A ticket with no such section adds nothing here.",
+])
+def test_the_spec_review_checks_each_reusable_was_used_or_left_out_for_a_reason_that_holds(said):
+    assert said in reusables_walk()
+
+
+def test_the_spec_review_reads_the_reuse_map_as_unknown_when_it_is_not_filled():
+    reading = section(axis_text("review-spec"), "What to read")
+
+    assert "An unfilled map never means that there are no Reusables" in reading
+
+
+def test_the_spec_review_stops_when_the_index_of_the_reuse_map_is_missing():
+    assert says_stop(axis_text("review-spec"), read_of("docs/skillworks/reuse.md"), "`BLOCKED`", "In loop mode")
+
+
+def test_a_review_by_hand_hands_the_spec_axis_the_reason_for_each_reusable_left_out():
+    assert "each `CHOSE` line about a Reusable" in section(skill_text("implement"), "Reviewing")
+    assert "each `CHOSE` line about a Reusable" in section(skill_text("review-changes"), "Spawn the sub-agents in parallel")
+
+
 def test_the_spec_review_checks_each_surface_the_spec_names_for_the_ticket():
     review = axis_text("review-spec")
 
@@ -3247,7 +3335,8 @@ STEERING_READERS = {
     "surfaces.md": ["grill/SKILL.md", "to-spec/SKILL.md", "spec-drift-check/SKILL.md", "review-changes/spec.md"],
     "deepening-check.md": ["spec-deepening-check/SKILL.md"],
     "simplify-check.md": ["spec-simplify-check/SKILL.md"],
-    "reuse.md": ["update-reuse-map/SKILL.md", "skillworks-setup/SKILL.md", "to-tickets/SKILL.md"],
+    "reuse.md": ["update-reuse-map/SKILL.md", "skillworks-setup/SKILL.md", "to-tickets/SKILL.md",
+                 "implement/REUSE-MAP.md", "review-changes/spec.md"],
 }
 
 
@@ -4237,6 +4326,24 @@ def test_the_reuse_map_page_says_how_to_fill_the_map_keep_it_and_mend_its_bad_ro
 ])
 def test_the_reuse_map_page_says_how_the_cut_uses_the_map(said):
     assert said in reuse_map_page_section("How the loop uses the map")
+
+
+@pytest.mark.parametrize("said", [
+    "The build uses the Reusables its ticket names, and opens the map only for a need the ticket does not cover.",
+    "The `spec` review checks each Reusable the ticket names.",
+    "It opens the map only when the build left one out",
+    "The [Simplify check](the-loop/simplify-check.md) stays as the net",
+])
+def test_the_reuse_map_page_says_how_the_build_and_the_spec_review_use_the_map_and_what_stays_as_the_net(said):
+    assert said in reuse_map_page_section("How the loop uses the map")
+
+
+@pytest.mark.parametrize("said", [
+    "The build, for a need its ticket does not cover.",
+    "The `spec` review, when a build left a Reusable out.",
+])
+def test_the_steering_page_says_the_build_and_the_spec_review_read_the_reuse_map(said):
+    assert said in steering_page_reuse_map_row()
 
 
 def steering_page_reuse_map_row():

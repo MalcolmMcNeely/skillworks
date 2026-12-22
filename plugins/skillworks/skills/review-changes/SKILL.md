@@ -61,6 +61,8 @@ Give each sub-agent the same four things, and let it read the rest itself:
 - The commit list, or a line saying the change is uncommitted.
 - The ticket or spec: its number and Tracker, or the fetched contents.
 
+Give the Spec sub-agent one thing more, when this session or the caller has it: each `CHOSE` line about a Reusable that the build wrote, copied as it is. It holds the reason that axis judges.
+
 Say in each prompt that the sub-agent edits nothing. A review by hand reports, and the user decides what to change.
 
 ## Aggregate

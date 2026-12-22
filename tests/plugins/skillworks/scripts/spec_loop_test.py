@@ -3880,6 +3880,10 @@ SPEC_HANDED = (
     "The build wrote each `DEPARTS` line below for this ticket. Judge each one as your axis file "
     "says under Judging a Departure.")
 
+LEFT_OUT_HANDED = (
+    "The build wrote each `CHOSE` line below for this ticket. Judge each one as your axis file says "
+    "where it walks the Reusables.")
+
 DRIFT_HANDED = (
     "A build of this spec wrote each `DEPARTS` line below, in this run or an earlier one. Judge each "
     "one as the skill says under Judging a Departure.")
@@ -4094,6 +4098,24 @@ def test_the_spec_review_is_handed_the_departures_the_build_wrote(loop, runner):
 
     assert prompt_asking(runner, "/skillworks:review-spec 168").endswith(
         "\n\n## The build wrote these Departures\n\n" + SPEC_HANDED + "\n\n" + A_DEPARTURE + "\n")
+
+
+A_REUSABLE_LEFT_OUT = ("CHOSE to leave out the Reusable `LocalDate`, because it shows a day and the ticket "
+                       "needs a time span.")
+
+
+def test_the_spec_review_is_handed_the_reason_for_each_reusable_the_build_left_out_and_no_other_choice(
+        loop, runner):
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    given_sessions_that_report(loop).says["implement"] = "\n".join(
+        ("Built.", A_CHOICE, A_REUSABLE_LEFT_OUT, A_HAND_CHECK))
+
+    loop.run(SPEC)
+
+    review = prompt_asking(runner, "/skillworks:review-spec 168")
+    assert review.endswith(
+        "\n\n## The Reusables the build left out\n\n" + LEFT_OUT_HANDED + "\n\n" + A_REUSABLE_LEFT_OUT + "\n")
+    assert A_CHOICE not in review
 
 
 def test_the_standards_and_architecture_reviews_are_handed_no_departure(loop, runner):
@@ -6651,6 +6673,16 @@ def test_the_steps_page_says_the_reviews_start_fresh_and_fix_and_finish_resume()
             "own work. `fix` and `finish` resume the build Session") in page
 
 
+@pytest.mark.parametrize("said", [
+    "Before it writes code, `build` reads the section and uses each Reusable where it fits.",
+    "When one does not fit, it extends that Reusable. When that is wrong too, it builds what the ticket needs.",
+    "`spec` checks each line of the section.",
+    "[The list at the end of the run](reading-a-run.md) shows it, and so does the ticket's Closing note.",
+])
+def test_the_steps_page_says_what_the_build_and_the_spec_review_do_with_the_reusables(said):
+    assert said in flat(page_section(page_text(STEPS_PAGE), "## The Reusables in a ticket"))
+
+
 def test_the_landing_page_holds_rebasing_and_landing_with_the_push_race_and_the_turn():
     text = (ROOT / LANDING_PAGE).read_text(encoding="utf-8")
     page = " ".join(text.split())
@@ -8155,6 +8187,13 @@ def test_the_cut_reads_the_tracker_the_domain_docs_and_the_reuse_map_on_demand()
 
     assert held["cut"] == ["docs/skillworks/issue-tracker.md", "docs/skillworks/domain.md",
                            "docs/skillworks/reuse.md"]
+
+
+@pytest.mark.parametrize("step", ["build", "spec"])
+def test_the_build_and_the_spec_review_each_read_the_reuse_map_on_demand(step):
+    held = {step["name"]: step["on-demand"] for step in listed_steps()}
+
+    assert "docs/skillworks/reuse.md" in held[step]
 
 
 def test_the_deepening_check_reads_its_own_file_the_tracker_and_the_domain_docs_on_demand():
