@@ -66,7 +66,9 @@ from position.position import (BASELINE, BUILDING, CUTTING, DEEPENING_CHECK, DON
                                position_time, written_whole)
 from position.position import FULL_RUN as DOING_FULL_RUN
 from reuse_map.bad_rows import check_reuse_map
+from reuse_map.change_file import said_of
 from reuse_map.changed_rows import rows_changed_between
+from reuse_map.waiting import Waiting
 from runner import Subprocess
 from seed_steering import missing_steering
 from session.start import start_session
@@ -1034,6 +1036,13 @@ class Loop:
             self.say("LIST  this run wrote {} to the Reuse map{}".format(
                 how_many(len(self.map_changes), "change", "changes"),
                 "".join("\n      " + said for said in self.map_changes)))
+        waiting = self.waiting_changes()
+        if waiting:
+            self.say("LIST  {} to the Reuse map {} branch to merge{}".format(
+                how_many(len(waiting), "change", "changes"),
+                "waits for its" if len(waiting) == 1 else "wait for their",
+                "".join("\n      {} {}, waiting for {}".format(
+                    entry["ticket"], said_of(entry["change"]), entry["branch"]) for entry in waiting)))
         bad = self.reuse_map.bad
         if bad:
             self.say("LIST  the Reuse map has {}. Run {} to mend {}{}".format(
@@ -1042,6 +1051,18 @@ class Loop:
         if not self.reuse_map.filled:
             self.say("LIST  the Reuse map is not filled, so nobody has searched the code for "
                      "Reusables yet. Run {} to fill it".format(UPDATE_REUSE_MAP))
+
+    # Every spec's and not this run's alone, since a change can wait long after the run that left it.
+    def waiting_changes(self):
+        if self.sidecar_steering() is None:
+            return []
+        # Read as the run ends, so a list that cannot be read must not take the place of why it ended.
+        try:
+            return Waiting(self.runner, self.root, self.clock).entries()
+        except (OSError, ValueError, Stop) as failed:
+            self.say("WARN  the changes waiting for the Reuse map could not be read, {}: {}".format(
+                type(failed).__name__, str(failed).strip()))
+            return []
 
     def list_what_sessions_wrote(self):
         self.list_deepenings_built()
@@ -1658,7 +1679,8 @@ class Loop:
             self.say(line)
         said = Lines(heard)
         landed = land_ticket.main(
-            [self.job_worktree, ticket, session], self.runner, said, said, self.wait,
+            [self.job_worktree, ticket, session, land_ticket.SPEC_FLAG, self.spec],
+            self.runner, said, said, self.wait,
             self.permission_mode, self.target, self.tracker,
             lambda flake: self.keep_flake(ticket, "land", flake),
             lambda ran, failed: self.keep_resolution(ticket, ran, failed))

@@ -97,9 +97,9 @@ Under a hand run, check the work against the whole Suite with `skillworks-suite`
 - The ticket has a line marked **New**.
 - The change moves, renames or removes code that more than one feature uses or is meant to, or a Reusable the ticket names.
 
-Under Sidecar Steering, which the Session's start names, skip this and write nothing to the map. With neither case, the ticket owes the map nothing.
+Under Sidecar Steering, which the Session's start names, leave the map as it is, and write the same changes to the change file that text names. With neither case, the ticket owes the map nothing.
 
-Building is done when the typecheck is clean, every test the change adds or touches passes, and the map holds each change the ticket owes it.
+Building is done when the typecheck is clean, every test the change adds or touches passes, and the map, or the change file under Sidecar Steering, holds each change the ticket owes.
 
 With `--stop-after-tests`, leave the change uncommitted and the ticket open, and report which tests pass.
 
@@ -125,7 +125,7 @@ Work reaches this section three ways, and it covers all of them:
 4. **Fix a failing suite the prompt carries.** The driver ran the whole suite as often as the Suite file asks and read a failure every time, so treat it as the work. Make the suite green. Do not weaken a test to get there, and say so in your report if the failure turns out to be nothing this ticket caused. The driver runs the whole Suite after this Session, so run only the tests that failed, as a Trial, and do not run `skillworks-suite` over the whole Suite.
 5. **A prompt carrying neither a report nor a failing suite has nothing to fix**, so go straight on.
 
-**Check the Reuse map again when code has moved since Building.** A fix, or the Edit of an axis, can move, rename or remove a Reusable after its row was written. When one did, make the row say what the code now holds, as "Change the Reuse map with the code" in Building says.
+**Check the Reuse map again when code has moved since Building.** A fix, or the Edit of an axis, can move, rename or remove a Reusable after its row was written. When one did, make the row, or the change file under Sidecar Steering, say what the code now holds, as "Change the Reuse map with the code" in Building says.
 
 Run the tests of a fix as Building runs them: a test that a check with an image runs is run as a Trial, and never on the host. Under the spec loop, run only the tests of your fix, as Trials, and never run `skillworks-suite` over the whole Suite.
 

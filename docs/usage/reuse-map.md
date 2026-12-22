@@ -105,7 +105,30 @@ The `spec` review checks that the ticket made each change it owes, and fixes one
 The end of the run lists each row the run wrote, as [Reading a run](the-loop/reading-a-run.md) shows. A
 ticket that did not Land adds nothing to that list.
 
-Under [Sidecar Steering](steering.md#steering-in-the-sidecar) the build writes nothing to the map.
+Under [Sidecar Steering](steering.md#steering-in-the-sidecar) the same changes wait first, as the next
+section says.
+
+## Why a change waits under Sidecar Steering
+
+Under Sidecar Steering the map sits in the Sidecar. Your whole team reads the map there, and the code is
+still on the spec's branch. A row for that code would send a teammate to a file that is not there. So the
+build does not touch the map, and each change waits until the spec's branch is merged:
+
+1. The build writes the ticket's changes to a small file in its own worktree,
+   `.spec-loop/reuse-map-changes.json`. It writes the same changes it would make to the map: a new row
+   with its area, a moved or renamed row, or a row to take out.
+2. The `spec` review checks that file as it checks a change to the map.
+3. When the ticket Lands, the loop puts its changes on a waiting list in the Sidecar,
+   `waiting-map-changes.jsonl`, with the spec, the ticket and the branch. A ticket that does not Land adds
+   nothing.
+
+The end of the run lists each change still waiting, and the branch it waits for, as
+[Reading a run](the-loop/reading-a-run.md) shows. The list holds the changes of every spec, and not of this
+run alone. [Sidecar Steering](the-loop/sidecar-steering.md#a-change-to-the-reuse-map-waits) says where the
+list is kept.
+
+When the loop cannot read a ticket's file, it gives a warning that names the ticket, and the run goes on.
+Once the branch is merged, run `/skillworks:update-reuse-map` to bring the map in step.
 
 ## Fill the map
 

@@ -5,12 +5,13 @@ import sys
 from pathlib import Path
 
 from output.streams import speaking_any_character
+from reuse_map.waiting import LIST as WAITING_LIST
 from runner import Subprocess
 from seeds import merge, old_folder
 from seeds.answers import took_an_answer
 from seeds.outcome import ASKS, BASES, Outcome, report, write
 from seeds.team_plugin import seed_the_team_plugin
-from sidecar.landed import LIST
+from sidecar.landed import LIST as LANDED_LIST
 from sidecar import sidecar_git
 from sidecar.local_import import LOCAL_INSTRUCTIONS_FILE, add_import, holds_import
 from sidecar.locator import main_checkout_of, sidecar_of
@@ -57,13 +58,13 @@ SIDECAR_STEERING = "--sidecar-steering"
 
 STEERING_REPO = "--steering-repo"
 
-SIDECAR_IGNORES = [SPECS + "/", LIST]
+SIDECAR_IGNORES = [SPECS + "/", LANDED_LIST, WAITING_LIST]
 
 WORKING_FOLDERS_WHY = "# The Skillworks working folders. Transient, and never committed."
 
 FILES_OF_THIS_MACHINE_WHY = "# The Skillworks files of this machine alone. Never committed."
 
-SIDECAR_IGNORES_WHY = "# The specs and the landed record stay on this machine, so a push sends only Steering."
+SIDECAR_IGNORES_WHY = "# The loop's own records stay on this machine, so a push sends only Steering."
 
 LOOP_SEED = "loop.json"
 

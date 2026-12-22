@@ -90,6 +90,10 @@ When your Steering sits in the repo, `build` changes the map in the same change 
 row of a new Reusable its ticket plans, and mends or removes the row of one it moved, renamed or removed.
 `fix` mends a row when code moved after `build` wrote it.
 
+Under [Sidecar Steering](sidecar-steering.md#a-change-to-the-reuse-map-waits), `build` leaves the map alone
+and writes the same changes to a small file in its worktree. `spec` checks that file in place of the map.
+When the ticket Lands, its changes wait in the Sidecar.
+
 `spec` checks that the ticket made each change it owes the map. A missing row, a wrong row, or a row nobody
 planned is a finding, and `spec` fixes it as it fixes any other.
 [How the loop keeps the map in step](../reuse-map.md#how-the-loop-keeps-the-map-in-step) says what each row

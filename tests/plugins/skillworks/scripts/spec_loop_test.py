@@ -9097,11 +9097,146 @@ def test_under_sidecar_steering_no_row_is_listed_as_written_by_the_run(loop):
     assert ("DONE  #168" in loop.log(), map_lines(loop)) == (True, []), said(ran)
 
 
+ADDED = {"kind": "added", "area": "Forms", "need": "Lay out a page", "use": "Layout", "path": "src/layout.py"}
+
+MOVED = {"kind": "moved", "old-use": "Mailer", "old-path": "src/mailer.py", "use": "Post", "path": "src/post.py"}
+
+REMOVED = {"kind": "removed", "use": "OldForm", "path": "src/old_form.py"}
+
+ONE_WAITS = "LIST  1 change to the Reuse map waits for its branch to merge"
+
+SAID_OF_THE_WAITING_ROW = "      #168 added `Layout` to the area Forms, at src/layout.py, waiting for main"
+
+
+def write_change_file(where, text):
+    path = Path(where) / ".spec-loop" / "reuse-map-changes.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8", newline="\n")
+
+
+def given_a_ticket_that_writes_a_change_file(loop, *changes, text=None, tickets=ONE_OPEN_TICKET):
+    given_a_reuse_map(loop, GOOD_ROW)
+    tracker = given_the_tracker_holds(loop, tickets)
+    sessions = given_sessions_that_report(loop)
+    sessions.then["168 --stop-after-tests"] = lambda: write_change_file(
+        loop.runner.where, json.dumps({"changes": changes}) if text is None else text)
+    sessions.then[FINISH] = all_of(committed(loop.runner), closed(tracker))
+
+
+def given_the_steering_sits_in_the_sidecar(loop):
+    sidecar = given_a_plain_sidecar_below_a_git_repo(loop)
+    write_reuse_map(sidecar, GOOD_ROW)
+    write_suite(sidecar, project_suite()[0])
+    return sidecar
+
+
+def waiting_in(sidecar):
+    path = sidecar / "waiting-map-changes.jsonl"
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()] if path.is_file() else []
+
+
+@pytest.mark.parametrize("with_a_steering_repo", [False, True])
+def test_a_landed_tickets_map_changes_wait_in_the_sidecar_with_the_spec_the_ticket_and_the_branch(
+        loop, with_a_steering_repo):
+    given_a_ticket_that_writes_a_change_file(loop, ADDED, MOVED, REMOVED)
+    sidecar = given_the_steering_sits_in_the_sidecar(loop)
+    if with_a_steering_repo:
+        loop.repo.make_the_sidecar_a_git_repo(sidecar, ".gitignore", ".specs/\n")
+
+    ran = loop.run(SPEC)
+
+    assert waiting_in(sidecar) == [
+        {"spec": SPEC, "ticket": "#168", "branch": "main", "change": change}
+        for change in (ADDED, MOVED, REMOVED)], said(ran)
+
+
+def test_the_end_of_the_run_lists_each_waiting_change_and_the_branch_it_waits_for(loop):
+    given_a_ticket_that_writes_a_change_file(loop, ADDED, MOVED, REMOVED)
+    given_the_steering_sits_in_the_sidecar(loop)
+
+    loop.run(SPEC)
+
+    several_wait = "LIST  3 changes to the Reuse map wait for their branch to merge"
+    assert (map_lines(loop), lines_under(loop, several_wait)) == ([several_wait], [
+        SAID_OF_THE_WAITING_ROW,
+        "      #168 changed `Mailer` to `Post`, now at src/post.py, waiting for main",
+        "      #168 removed `OldForm`, which was at src/old_form.py, waiting for main"])
+
+
+def test_a_run_that_stops_lists_a_change_an_earlier_run_left_waiting(loop):
+    given_a_reuse_map(loop, GOOD_ROW)
+    sidecar = given_the_steering_sits_in_the_sidecar(loop)
+    (sidecar / "waiting-map-changes.jsonl").write_text(json.dumps(
+        {"spec": "7", "ticket": "7/2", "branch": "feature/é", "change": ADDED}) + "\n", encoding="utf-8", newline="\n")
+
+    ran = stopped_at_the_first_ticket(loop)
+
+    assert (ran.status, lines_under(loop, ONE_WAITS)) == (
+        1, ["      7/2 added `Layout` to the area Forms, at src/layout.py, waiting for feature/é"])
+
+
+def test_a_ticket_that_does_not_land_leaves_no_change_waiting(loop):
+    given_a_ticket_that_writes_a_change_file(loop, ADDED)
+    sidecar = given_the_steering_sits_in_the_sidecar(loop)
+    loop.repo.refuse_pushes()
+
+    ran = loop.run(SPEC)
+
+    assert ("did not reach main" in loop.log(), waiting_in(sidecar), map_lines(loop)) == (True, [], []), said(ran)
+
+
+def test_a_change_the_same_ticket_already_left_waiting_is_not_added_again(loop):
+    given_a_ticket_that_writes_a_change_file(loop, ADDED, ADDED, REMOVED)
+    sidecar = given_the_steering_sits_in_the_sidecar(loop)
+    already = {"spec": SPEC, "ticket": "#168", "branch": "main", "change": ADDED}
+    (sidecar / "waiting-map-changes.jsonl").write_text(json.dumps(already) + "\n", encoding="utf-8", newline="\n")
+
+    loop.run(SPEC)
+
+    assert waiting_in(sidecar) == [already, {**already, "change": REMOVED}]
+
+
+def test_a_change_whose_text_holds_a_hidden_line_break_is_still_listed_at_the_end_of_the_run(loop):
+    given_a_ticket_that_writes_a_change_file(loop, {**ADDED, "trap": "UTC only.\u2028Never local."})
+    given_the_steering_sits_in_the_sidecar(loop)
+
+    loop.run(SPEC)
+
+    assert lines_under(loop, ONE_WAITS) == [SAID_OF_THE_WAITING_ROW]
+
+
+@pytest.mark.parametrize("text, fault", [
+    ("{not json", "it is not JSON"),
+    (json.dumps({"changes": [{"kind": "added", "area": "Forms"}]}), 'change 1: it names no "need"'),
+])
+def test_a_change_file_that_cannot_be_read_gives_a_warning_and_the_run_goes_on(loop, text, fault):
+    given_a_ticket_that_writes_a_change_file(loop, text=text)
+    sidecar = given_the_steering_sits_in_the_sidecar(loop)
+
+    ran = loop.run(SPEC)
+
+    [warned] = [line for line in map_lines(loop) if line.startswith("WARN")]
+    assert (".spec-loop/reuse-map-changes.json cannot be read: " + fault in warned,
+            "DONE  #168" in loop.log(), waiting_in(sidecar)) == (True, True, []), said(ran)
+
+
+def test_with_the_steering_in_the_repo_no_change_is_put_on_the_waiting_list(loop):
+    given_a_ticket_that_writes_a_change_file(loop, ADDED)
+
+    ran = loop.run(SPEC)
+
+    sidecar = loop.repo.work.with_name(loop.repo.work.name + "-skillworks")
+    assert (ran.status, waiting_in(sidecar), map_lines(loop)) == (0, [], []), said(ran)
+
+
 @pytest.mark.parametrize("line", [
     ONE_BAD_ROW, "      " + SAID_OF_THE_BAD_ROW.replace("main", "master"), NOT_FILLED,
     "LIST  this run wrote 3 changes to the Reuse map",
     "      #202 added `Layout` to docs/skillworks/reuse/forms.md, at src/layout.py",
     "      #203 changed `Mailer` to `Post` in docs/skillworks/reuse/mail.md, now at src/post.py",
-    "      #203 removed `OldForm` from docs/skillworks/reuse/forms.md"])
+    "      #203 removed `OldForm` from docs/skillworks/reuse/forms.md",
+    "LIST  2 changes to the Reuse map wait for their branch to merge",
+    "      7/1 added `Layout` to the area Forms, at src/layout.py, waiting for feature/PROJ-12/slug",
+    "      7/2 changed `Mailer` to `Post`, now at src/post.py, waiting for feature/PROJ-12/slug"])
 def test_the_reading_a_run_page_shows_the_lines_about_the_reuse_map(line):
     assert line in page_text(READING_A_RUN_PAGE)

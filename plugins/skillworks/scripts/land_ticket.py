@@ -38,6 +38,8 @@ from filelock import FileLock, Timeout
 from fetch_origin import ATTEMPTS as FETCH_ATTEMPTS
 from fetch_origin import fetch_origin
 from output.streams import speaking_any_character
+from reuse_map.change_file import CHANGE_FILE, read_changes
+from reuse_map.waiting import Waiting
 from runner import Subprocess
 from session.start import start_session
 from sidecar.landed import Landed
@@ -589,6 +591,31 @@ class Landing:
         self.say("{} listed {} in the Sidecar".format(
             self.named, "its commit" if len(landing) == 1 else "its {} commits".format(len(landing))))
 
+    # The push is done and cannot be taken back, so a change that cannot be kept warns and stops nothing.
+    def keep_map_changes(self):
+        path = Path(self.worktree) / CHANGE_FILE
+        if not path.is_file():
+            return
+        try:
+            changes, faults = read_changes(path.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError) as failed:
+            changes, faults = [], [str(failed)]
+        for fault in faults:
+            self.warn_of_a_lost_change("{} cannot be read: {}".format(CHANGE_FILE, fault))
+        if not changes:
+            return
+        try:
+            Waiting(self.runner, self.worktree).add(
+                self.spec or "", self.tracker.commit_ticket(self.ticket), self.target, changes)
+        except (OSError, ValueError, Stop) as failed:
+            self.warn_of_a_lost_change("the Sidecar would not keep it: {}".format(
+                failed.said.strip() if isinstance(failed, Stop) else failed))
+
+    def warn_of_a_lost_change(self, why):
+        self.out.write("WARN  {} landed, and a change it owes the Reuse map does not wait in the Sidecar, because "
+                       "{}. Once {} is merged, run /skillworks:update-reuse-map to bring the map in step\n".format(
+                           self.named, why, self.target))
+
     # The finishing step closed the ticket naming the commits it made, which a rebase replaces.
     def name_the_rebased(self, built):
         landed = listed(self.git("log", "--reverse", "--format=%h",
@@ -641,6 +668,7 @@ class Landing:
                     "from fetch to push" if kept else "for its push"))
                 if self.landed is not None:
                     self.list_landed(landing)
+                    self.keep_map_changes()
                 if rebased and self.tracker.close_names_commits:
                     self.name_the_rebased(built)
                 return

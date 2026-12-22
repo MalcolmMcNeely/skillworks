@@ -229,7 +229,7 @@ then writes:
 | `.claude/settings.local.json` in your main checkout | The same settings, for the sessions you start yourself. After each pull that changes the Sidecar's `.claude/settings.json`, the SessionStart hook merges it into this file again and keeps your own entries. [The team's settings](the-loop/sidecar-steering.md#the-teams-settings) says how. |
 | `CLAUDE.local.md` in your main checkout | One import of the Sidecar's `CLAUDE.md`, such as `@../shop-skillworks/CLAUDE.md`, so Claude Code loads the team's rules. Setup makes the file when there is none. When you already have one, setup adds the import and changes nothing else in it. |
 | Your repo's git exclude file, `.git/info/exclude` | The working folders, `.claude/settings.local.json` and `CLAUDE.local.md`. Git reads it like `.gitignore`, but nobody else sees it. |
-| The Sidecar's `.gitignore` | `.specs/` and `landed-commits.tsv`, so a push of the Sidecar sends only Steering. A Sidecar set up before this file existed gets it the next time setup runs. |
+| The Sidecar's `.gitignore` | `.specs/`, `landed-commits.tsv` and `waiting-map-changes.jsonl`, so a push of the Sidecar sends only Steering. An older Sidecar gets the file, or a line it lacks, the next time setup runs. |
 
 The repo's tracked files never change: not `.gitignore`, not `CLAUDE.md`, not `.claude/settings.json`.
 

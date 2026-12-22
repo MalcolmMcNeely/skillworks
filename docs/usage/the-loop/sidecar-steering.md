@@ -38,8 +38,9 @@ team that does not use Skillworks. Answer yes. Setup then writes:
   the file when there is none, and keeps all you wrote in one that is there.
 - The working folders, `.claude/settings.local.json` and `CLAUDE.local.md` in your repo's git exclude
   file, `.git/info/exclude`, and never in `.gitignore`. So git never shows them.
-- A `.gitignore` in the Sidecar that ignores `.specs/` and `landed-commits.tsv`, so a push of the
-  Sidecar sends only Steering. An older Sidecar gets it the next time setup runs.
+- A `.gitignore` in the Sidecar that ignores `.specs/`, `landed-commits.tsv` and
+  `waiting-map-changes.jsonl`, so a push of the Sidecar sends only Steering. An older Sidecar gets the
+  lines it lacks the next time setup runs.
 - [The Team plugin](#the-team-plugin), in `plugins/team/` in the Sidecar, for your team's own skills.
 
 The repo's tracked files never change. [Setup](../setup.md#sidecar-steering) says more.
@@ -107,8 +108,8 @@ The first member already has a Sidecar, with the Steering setup wrote. To share 
    git push -u origin HEAD
    ```
 
-The Sidecar's `.gitignore` keeps `.specs/` and `landed-commits.tsv` out, so the push sends only
-Steering. Setup commits and pushes nothing itself.
+The Sidecar's `.gitignore` keeps `.specs/`, `landed-commits.tsv` and `waiting-map-changes.jsonl` out, so
+the push sends only Steering. Setup commits and pushes nothing itself.
 
 A Sidecar set up before its `.gitignore` can still track `.specs/` in git, from the days when the
 Tracker committed. The `.gitignore` does not untrack a file git already tracks, and setup does not
@@ -337,6 +338,21 @@ The loop still needs to know which commits are a ticket's. Each time a ticket La
 ticket's commits to a list in the Sidecar, `landed-commits.tsv`. The landing, the drift check, the
 Name check and `review-changes` read that list where they read the trailer before. A commit you make
 by hand is in no list, so it counts toward no ticket.
+
+## A change to the Reuse map waits
+
+The [Reuse map](../reuse-map.md) sits in the Sidecar with the rest of the Steering, so it must not name
+code your default branch does not hold yet. When a ticket that changes the map Lands, the loop keeps the
+change on a waiting list in the Sidecar, `waiting-map-changes.jsonl`, beside `landed-commits.tsv`. Each
+line holds one change, with the spec, the ticket and the branch it waits for.
+
+It stays on this machine. The Sidecar's `.gitignore` names it, so a push of the Steering never sends it,
+and a teammate never sees a change that waits on your machine. It works in the same way for a Sidecar
+with a Steering repo and with none.
+
+The end of each run lists the changes still waiting.
+[Why a change waits](../reuse-map.md#why-a-change-waits-under-sidecar-steering) says how a change gets on
+the list.
 
 ## The loop stops when the branch is rewritten under it
 

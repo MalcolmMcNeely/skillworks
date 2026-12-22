@@ -2,7 +2,7 @@
 
 Write into the Reuse map what this ticket did to the team's Reusables, in the same change as the code, so the map and the code never disagree. It ends when each row the ticket owes says what the code now holds, and `git diff` shows no other change to the map.
 
-**Under Sidecar Steering, stop here and change nothing.** It is on when the Session's start says that the Steering sits in the Sidecar. The map then sits outside your worktree, and this ticket's code is not yet where the team can use it, so write no row in the Sidecar and none in the repo.
+**Under Sidecar Steering, do not touch the map.** It is on when the Session's start says that the Steering sits in the Sidecar. The whole team reads the map there, and the default branch does not hold this ticket's code yet, so write no row in the Sidecar and none in the repo. The ticket owes the same changes. Do "What the ticket owes" and "Find the rows" below, then skip "Write the rows" and write the change file, as the section after it says. When the ticket Lands, its changes go on a waiting list.
 
 ## What the ticket owes
 
@@ -44,5 +44,47 @@ When the index does not name the area, add one row to its table under Areas: the
 **A row that is taken out** leaves its area as it is, also when the table is then empty.
 
 **Leave `filled` as it is**, in the YAML block at the end of the index. A map that is not filled gets the row too, and still reads `filled: false`, because one row does not mean that anybody has searched the code.
+
+## Write the change file, under Sidecar Steering
+
+Write every change the ticket owes to `.spec-loop/reuse-map-changes.json` in your worktree, with the Write tool. Git ignores `.spec-loop/`, so the file is never part of the commit. It holds one entry for each row, of one of three kinds:
+
+```json
+{
+  "changes": [
+    {
+      "kind": "added",
+      "area": "Dates",
+      "covers": "Reading, showing and picking dates",
+      "need": "Show a date in the reader's own time zone",
+      "use": "LocalDate",
+      "path": "src/shared/local-date.ts",
+      "trap": "It takes a time in UTC only."
+    },
+    {
+      "kind": "moved",
+      "old-use": "Mailer",
+      "old-path": "src/mail/mailer.ts",
+      "use": "Post",
+      "path": "src/shared/post.ts"
+    },
+    {
+      "kind": "removed",
+      "use": "OldForm",
+      "path": "src/forms/old-form.ts"
+    }
+  ]
+}
+```
+
+- **`added`** is a new row. Take each value as "A new row" above says, but write a `|` as it is, because `\|` breaks the JSON. `area` is the area the ticket's line names. Give `covers`, the work the area covers, when the index does not name that area, and leave it out when it does. Leave out `trap` when there is none.
+- **`moved`** is a row whose Reusable was moved, renamed or both. `old-use` and `old-path` are what the row says now. `use` and `path` are what the code now holds, and one of them may be the same as before. When the map already has a row for a Reusable that a line marked **New** plans, and its name or path is wrong now, write this kind and not `added`.
+- **`removed`** is a row to take out. `use` and `path` are what the row says now.
+
+A Reusable an earlier ticket of this spec made may have no row yet, because its own change is still waiting. When this ticket moves, renames or removes such a Reusable, and the ticket's `## Reusables` section names it, write the change all the same, with the name and the path that line gives as the old ones.
+
+The file holds this ticket's changes and no others, so write it whole, over any file an earlier ticket left there. Write no file when the ticket owes the map nothing. When a file is there all the same, such as after a fix took the Reusable out again, write it with an empty `changes` list, because what it holds goes on the waiting list as this ticket's.
+
+## When the index is missing
 
 If `steering-file docs/skillworks/reuse.md` says the file is missing, stop. Tell the user that it is missing, that `/skillworks:skillworks-setup` writes it, and that the map was not changed. Begin that report with the `BLOCKED` line, as Blocked in `SKILL.md` says.

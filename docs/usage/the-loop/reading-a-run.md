@@ -127,10 +127,22 @@ and only a run with its Steering in the repo has it:
       #203 removed `OldForm` from docs/skillworks/reuse/forms.md
 ```
 
+Under [Sidecar Steering](sidecar-steering.md) a change to the map waits until its branch is merged. There
+the driver lists each change still waiting, with the ticket that made it and the branch it waits for. A
+change an earlier run left waiting is in the list too:
+
+```
+2026-09-28 18:52:31 LIST  2 changes to the Reuse map wait for their branch to merge
+      7/1 added `Layout` to the area Forms, at src/layout.py, waiting for feature/PROJ-12/slug
+      7/2 changed `Mailer` to `Post`, now at src/post.py, waiting for feature/PROJ-12/slug
+```
+
+[Why a change waits](../reuse-map.md#why-a-change-waits-under-sidecar-steering) says more.
+
 Then the driver says what it found in the Reuse map at the start of the
 run. One `LIST` line counts the bad rows and names the command that mends them, and each bad row
 follows it. Another `LIST` line says that the map is not filled, and names the command that fills it.
-Each of the three is there only when it has something to say, after a stop as well as after a clean finish:
+Each of the four is there only when it has something to say, after a stop as well as after a clean finish:
 
 ```
 2026-09-28 18:52:31 LIST  the Reuse map has 1 bad row. Run /skillworks:update-reuse-map to mend it

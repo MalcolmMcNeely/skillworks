@@ -9,6 +9,7 @@ from branches.open_the_pull_request import open_the_pull_request
 from conftest import PLUGIN, ROOT, Ran, Repo, git, launch, sidecar_steering, write_steering
 from count.deepening_ticket import TITLE as DEEPENING_TITLE
 from count.simplify_ticket import TITLE as SIMPLIFY_TITLE
+from reuse_map.change_file import CHANGE_FILE, OPTIONAL, OWED, read_changes
 from seeds import agent_skills
 from steering.rules.loads import PATH_RULE, steering_rules
 from suite import Suite
@@ -1933,10 +1934,35 @@ def test_the_build_changes_the_map_once_the_code_is_built_and_only_for_its_own_w
     assert "The change moves, renames or removes code that more than one feature uses or is meant to" in building
 
 
-@pytest.mark.parametrize("text", [flat_building, change_the_map_text])
-def test_under_sidecar_steering_the_build_is_told_to_write_nothing_to_the_map(text):
-    assert re.search(r"Under Sidecar Steering, .*?(skip this and write nothing to the map|stop here and change nothing)",
-                     text())
+@pytest.mark.parametrize("text, said", [
+    (flat_building, "Under Sidecar Steering, which the Session's start names, leave the map as it is"),
+    (change_the_map_text, "**Under Sidecar Steering, do not touch the map.**"),
+])
+def test_under_sidecar_steering_the_build_is_told_to_leave_the_map_alone_and_write_the_change_file(text, said):
+    assert (said in text(), "change file" in text()) == (True, True)
+
+
+def change_file_section():
+    return section(change_the_map_text(), "Write the change file, under Sidecar Steering")
+
+
+def test_the_change_file_the_build_is_shown_is_one_the_loop_reads_in_full():
+    [example] = re.findall(r"```json\n(.*?)```", change_file_section(), re.DOTALL)
+
+    changes, faults = read_changes(example)
+
+    assert (CHANGE_FILE in change_file_section(), [change["kind"] for change in changes], faults) == (
+        True, ["added", "moved", "removed"], [])
+
+
+@pytest.mark.parametrize("said", [
+    "with the Write tool",
+    "A Reusable an earlier ticket of this spec made may have no row yet",
+    "Write no file when the ticket owes the map nothing.",
+    "write a `|` as it is, because `\\|` breaks the JSON",
+])
+def test_the_build_is_told_how_to_write_the_change_file(said):
+    assert said in " ".join(change_file_section().split())
 
 
 @pytest.mark.parametrize("owed", [
@@ -1988,10 +2014,21 @@ def reuse_map_walk():
     "A row the ticket owes and the change lacks is a Missing or partial finding.",
     "A row for a part that no line marked **New** plans",
     "is fixed as any other finding is",
-    "Under Sidecar Steering, which the Session's start names, skip this walk",
+    "Under Sidecar Steering, which the Session's start names, check the change file in place of the map: "
+    "`.spec-loop/reuse-map-changes.json`",
+    "Any edit to the map itself is a Not asked for finding there",
 ])
 def test_the_spec_review_checks_each_change_the_ticket_owes_the_map(said):
     assert said in reuse_map_walk()
+
+
+@pytest.mark.parametrize("kind", sorted(OWED))
+def test_the_spec_review_names_each_value_the_loop_reads_in_a_change_of_each_kind(kind):
+    [line] = [line for line in reuse_map_walk().splitlines() if line.startswith('- `"kind": "{}"`'.format(kind))]
+
+    named = set(re.findall(r"`([a-z-]+)`", line))
+
+    assert named == set(OWED[kind] + OPTIONAL[kind])
 
 
 def reusables_walk():
@@ -4418,10 +4455,42 @@ def test_the_reuse_map_page_says_how_the_build_and_the_spec_review_use_the_map_a
     "still says `filled: false`",
     "The loop never adds a part that no ticket planned as a Reusable",
     "A ticket that did not Land adds nothing to that list.",
-    "Under [Sidecar Steering](steering.md#steering-in-the-sidecar) the build writes nothing to the map.",
 ])
 def test_the_reuse_map_page_says_how_the_loop_keeps_the_map_in_step_and_what_it_never_adds(said):
     assert said in reuse_map_page_section("How the loop keeps the map in step")
+
+
+@pytest.mark.parametrize("said", [
+    "Your whole team reads the map there, and the code is still on the spec's branch.",
+    "A ticket that does not Land adds nothing.",
+    "`waiting-map-changes.jsonl`",
+    "The end of the run lists each change still waiting, and the branch it waits for",
+])
+def test_the_reuse_map_page_says_why_a_change_waits_under_sidecar_steering(said):
+    assert said in reuse_map_page_section("Why a change waits under Sidecar Steering")
+
+
+@pytest.mark.parametrize("said", [
+    "`waiting-map-changes.jsonl`, beside `landed-commits.tsv`",
+    "It stays on this machine",
+    "with a Steering repo and with none",
+])
+def test_the_sidecar_steering_page_says_where_a_waiting_change_is_kept_and_that_it_stays_on_the_machine(said):
+    page = SIDECAR_STEERING_PAGE.read_text(encoding="utf-8")
+    part = page.split("\n## A change to the Reuse map waits\n", 1)[1].split("\n## ", 1)[0]
+    assert said in " ".join(part.split())
+
+
+@pytest.mark.parametrize("page", ["the-loop/sidecar-steering.md", "setup.md"])
+def test_a_page_that_names_what_the_sidecars_git_ignores_names_the_waiting_list(page):
+    text = " ".join((USER_DOCS / page).read_text(encoding="utf-8").split())
+    assert "`.specs/`, `landed-commits.tsv` and `waiting-map-changes.jsonl`" in text
+
+
+def test_setups_text_names_each_file_the_sidecars_git_ignores():
+    assert ("ignores `.specs/`, `landed-commits.tsv` and `waiting-map-changes.jsonl`, so a push of the Sidecar sends "
+            "only Steering, and an older Sidecar gets the lines it lacks on this run") in setup_section(
+                "### 1. Seed the Steering")
 
 
 @pytest.mark.parametrize("said", [
@@ -5699,7 +5768,7 @@ def test_the_sidecar_steering_page_says_how_to_approve_the_import_and_what_to_do
         assert named in part, named
 
 
-SIDECAR_IGNORES = [".specs/", "landed-commits.tsv"]
+SIDECAR_IGNORES = [".specs/", "landed-commits.tsv", "waiting-map-changes.jsonl"]
 
 
 def sidecar_ignores(repo):
@@ -5719,6 +5788,17 @@ def test_a_sidecar_from_before_the_gitignore_gets_it_on_a_rerun(repo, runner):
     ran = run_seed(runner, repo.work)
 
     assert (ran.status, [line for line in SIDECAR_IGNORES if line not in sidecar_ignores(repo)]) == (0, []), ran.err
+
+
+def test_a_sidecar_from_before_the_waiting_list_gets_its_line_alone_on_a_rerun(repo, runner):
+    run_seed(runner, repo.work, "--sidecar-steering")
+    held = "# Ours\nnotes/\n.specs/\nlanded-commits.tsv\n"
+    (sidecar_of(repo) / ".gitignore").write_text(held, encoding="utf-8", newline="\n")
+
+    ran = run_seed(runner, repo.work)
+
+    assert "added waiting-map-changes.jsonl to the Sidecar's .gitignore" in ran.out, ran.err
+    assert (sidecar_ignores(repo)[:4], sidecar_ignores(repo)[-1]) == (held.splitlines(), "waiting-map-changes.jsonl")
 
 
 def test_without_sidecar_steering_no_sidecar_gitignore_is_written(repo, runner):
