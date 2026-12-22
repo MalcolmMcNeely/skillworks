@@ -310,6 +310,16 @@ Rerun is a Flake. The team's command finds the tests that went red, so the loop 
 runner's output.
 _Avoid_: Retry, recheck, failed-only run
 
+**Reusable**:
+Code the team wants used again and never built a second time, such as a component, a service or a
+helper that serves more than one feature.
+_Avoid_: Shared part, building block, shared system
+
+**Reuse map**:
+The team's own list of its Reusables, one Steering file that points to a file for each area. Each
+line names a need and the Reusable that meets it. It is not a full list of the code.
+_Avoid_: Reuse list, catalogue, inventory
+
 **Runner**:
 The one way the driver reaches another program. It is injected, so a test supplies its own rather
 than putting a fake on `PATH`.
