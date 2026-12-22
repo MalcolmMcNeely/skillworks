@@ -1,9 +1,8 @@
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
-from steering.steering_file import sidecar_steering
-
-from reuse_map.reuse_map import INDEX_FILE, read_index, read_rows
+from reuse_map.map_readers import steering_reader
+from reuse_map.reuse_map import INDEX_FILE, named, read_index, read_rows
 
 
 class Checked(NamedTuple):
@@ -11,28 +10,6 @@ class Checked(NamedTuple):
     bad: list
     # Set when git would not list the branch, so no row was judged and none may be called bad.
     fault: str
-
-
-# Under repo Steering a Session reads the map in a worktree cut from origin, so a checkout left behind would mislead.
-def steering_reader(runner, top, branch):
-    sidecar = sidecar_steering(top)
-
-    def from_sidecar(path):
-        try:
-            return (sidecar / path).read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            return None
-
-    def from_branch(path):
-        ran = runner.run(["git", "-C", Path(top).as_posix(), "cat-file", "blob", "origin/{}:{}".format(branch, path)])
-        return ran.out if ran.status == 0 else None
-    return from_sidecar if sidecar else from_branch
-
-
-def named(row):
-    if row.use:
-        return "`{}`".format(row.use)
-    return 'the row for "{}"'.format(row.need) if row.need else "a row with no name"
 
 
 def bad_rows(areas, read, on_branch, branch):

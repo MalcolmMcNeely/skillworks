@@ -116,10 +116,21 @@ Each Departure in the list is a point where two parts of the ticket or the spec 
 first. Each Hand check in the list is a check for you to run. When the loop ends, the Session that
 started it names each item in the list to you, one by one.
 
-After these lists, the driver says what it found in [the Reuse map](../reuse-map.md) at the start of the
+After these lists, the driver lists each row this run wrote to [the Reuse map](../reuse-map.md), with the
+ticket that wrote it. A row is `added`, `changed` or `removed`. The list holds only tickets that Landed,
+and only a run with its Steering in the repo has it:
+
+```
+2026-09-28 18:52:31 LIST  this run wrote 3 changes to the Reuse map
+      #202 added `Layout` to docs/skillworks/reuse/forms.md, at src/layout.py
+      #203 changed `Mailer` to `Post` in docs/skillworks/reuse/mail.md, now at src/post.py
+      #203 removed `OldForm` from docs/skillworks/reuse/forms.md
+```
+
+Then the driver says what it found in the Reuse map at the start of the
 run. One `LIST` line counts the bad rows and names the command that mends them, and each bad row
 follows it. Another `LIST` line says that the map is not filled, and names the command that fills it.
-Each line is there only when it has something to say, after a stop as well as after a clean finish:
+Each of the three is there only when it has something to say, after a stop as well as after a clean finish:
 
 ```
 2026-09-28 18:52:31 LIST  the Reuse map has 1 bad row. Run /skillworks:update-reuse-map to mend it
@@ -127,7 +138,7 @@ Each line is there only when it has something to say, after a stop as well as af
 2026-09-28 18:52:31 LIST  the Reuse map is not filled, so nobody has searched the code for Reusables yet. Run /skillworks:update-reuse-map to fill it
 ```
 
-Neither one stops a run. [Bad rows](../reuse-map.md#bad-rows) says what makes a row bad. A run that stops
+None of them stops a run. [Bad rows](../reuse-map.md#bad-rows) says what makes a row bad. A run that stops
 before it has fetched the Target branch has not read the map, so it says nothing about it.
 
 A check that flakes in a ticket's `suite` step, or in its landing, adds a `FLAKE` line that names

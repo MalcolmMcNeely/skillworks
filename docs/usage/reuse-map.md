@@ -7,7 +7,8 @@ its Reusables. Each row names a need and the Reusable that meets it. It is not a
 The map is [Steering](steering.md), so your team owns it. It is not a rule: `CLAUDE.md` does not import
 it and no hook loads it, so it costs a Session nothing until the Session reads it. At the start of a run
 the loop checks its rows, as [Bad rows](#bad-rows) says. The Cut, the build and the `spec` review use the
-map, as [How the loop uses the map](#how-the-loop-uses-the-map) says.
+map, as [How the loop uses the map](#how-the-loop-uses-the-map) says, and the build
+[keeps it in step](#how-the-loop-keeps-the-map-in-step) with its own work.
 
 ## The index
 
@@ -69,17 +70,42 @@ ticket, so no build has to search for them again.
 When the map is not filled, the Cut searches the code itself for Reusables the spec's work needs. So the
 loop helps you before you fill the map. The Cut never writes to the map.
 
-The build uses the Reusables its ticket names, and opens the map only for a need the ticket does not
-cover. Then it reads the index and the file of each area that need falls in. When the map is not filled,
+The build uses the Reusables its ticket names. While it writes the code, it opens the map only for a need
+the ticket does not cover. Then it reads the index and the file of each area that need falls in. When the map is not filled,
 the build takes that as "nobody knows yet", and looks in the code before it writes a new part.
 
 The `spec` review checks each Reusable the ticket names. The change uses it, or the build left it out for
-a reason that holds. It opens the map only when the build left one out, to read what the Reusable is for.
+a reason that holds. When the build left one out, it opens the map to read what the Reusable is for. It
+also opens the map to check the rows the ticket had to change.
 [The Reusables in a ticket](the-loop/steps.md#the-reusables-in-a-ticket) says what each step does, and
 where you see a Reusable that was left out.
 
 The [Simplify check](the-loop/simplify-check.md) stays as the net. It does not read the map. It looks for
 copied code after every ticket has Landed, so it still finds a copy of code the map does not name.
+
+## How the loop keeps the map in step
+
+When your Steering sits in the repo, the build changes the map in the same change as the code. So the map
+and the code Land together. The loop asks you nothing about it.
+
+| What the ticket does | What the build writes to the map |
+|---|---|
+| Builds a new Reusable the ticket plans | Its row, with the path it was built at, also when the plan gave another. An area with no file yet gets one, and the index names the area. |
+| Moves or renames a Reusable the map names | The new path and the new name, in its row. |
+| Removes a Reusable the map names | It takes the row out. |
+
+The build changes only the rows its ticket is about, and keeps the rest of the file as it was. A map that
+is not filled gets the row too, and still says `filled: false`.
+
+The loop never adds a part that no ticket planned as a Reusable, however useful the part looks. It never
+mends a row that was wrong before the ticket. Both are yours to do, by hand or with
+`/skillworks:update-reuse-map`.
+
+The `spec` review checks that the ticket made each change it owes, and fixes one that is missing or wrong.
+The end of the run lists each row the run wrote, as [Reading a run](the-loop/reading-a-run.md) shows. A
+ticket that did not Land adds nothing to that list.
+
+Under [Sidecar Steering](steering.md#steering-in-the-sidecar) the build writes nothing to the map.
 
 ## Fill the map
 

@@ -35,7 +35,14 @@ If `steering-file docs/skillworks/review-spec.md` says the file is missing, stop
 
 ### The Reuse map
 
-The Reuse map is the team's list of its Reusables: code the team wants used again and never built a second time. Read it only when the ticket has a `## Reusables` section and the change leaves out a Reusable that section names. Read the index, `steering-file docs/skillworks/reuse.md`, then the file of the area that holds the Reusable's row, with `steering-file <path>`. The row's Need says what the Reusable is for, which the ticket's line does not. An unfilled map never means that there are no Reusables, and a Reusable with no row is judged from the ticket's line and the code.
+The Reuse map is the team's list of its Reusables: code the team wants used again and never built a second time. Read it only in these cases:
+
+- The ticket has a `## Reusables` section, and the change leaves out a Reusable that section names.
+- The ticket has a line marked **New**.
+- The change edits a file of the map.
+- The change moves, renames or removes code that more than one feature uses or is meant to, or a Reusable the ticket names.
+
+Read the index, `steering-file docs/skillworks/reuse.md`, then the file of the area that holds the Reusable's row, with `steering-file <path>`. For code that was moved, renamed or removed, read the file of every area the index names, because the row may sit in any of them. An area file that is missing never stops the review. The row's Need says what the Reusable is for, which the ticket's line does not. An unfilled map never means that there are no Reusables, and a Reusable with no row is judged from the ticket's line and the code.
 
 If `steering-file docs/skillworks/reuse.md` says the file is missing, stop, and edit nothing. Tell the user that the index of the Reuse map is missing, that `/skillworks:skillworks-setup` writes it, and that the review was not finished. In loop mode this is work you cannot do, so begin the report with a line that starts with `BLOCKED` and holds that message. In report-only mode, that message is the whole report.
 
@@ -64,6 +71,15 @@ Three kinds of finding, and every one of them quotes the ticket line it turns on
 Walk the acceptance criteria one at a time. A criterion with no evidence in the diff is a finding, not a pass.
 
 Then walk the Reusables. Check each line of the ticket's `## Reusables` section against the code: the change uses the Reusable, or the build left it out with a reason that holds against the code. Extending the Reusable is using it. For a line marked **New**, check that the change makes the Reusable. The reason is in a `CHOSE` line the caller hands over, or in the ticket's Closing note when the ticket is closed. Open the Reusable at its path and judge the reason there: a reason holds when the Reusable does not meet what this ticket needs, and extending it would be wrong for the code that already uses it. A Reusable left out with no reason, or with a reason that does not hold, is a Missing or partial finding, and quotes the line of the section. It is fixed as any other finding is, by using the Reusable or extending it. Where the reason holds, there is no finding. A ticket with no such section adds nothing here.
+
+Then walk the Reuse map. The ticket that builds, moves, renames or removes a Reusable changes the map in the same change. Under Sidecar Steering, which the Session's start names, skip this walk: the build may not write the map there, so a row it did not write is no finding, and you write none. Otherwise check the map against the code, row by row:
+
+- **A line marked New** owes one row in the area it names, with the path the Reusable was built at, also when the plan gave another. An area that had no file has one now, and the index names it.
+- **A Reusable the map names that the change moved or renamed** owes its row the new path and the new name.
+- **A Reusable the map names that the change removed** owes that its row is gone.
+- **Every other line of the map** is as it was at the base of the change. `filled` is too, so a map that was not filled still reads as not filled.
+
+A row the ticket owes and the change lacks is a Missing or partial finding. A row with a wrong path, name or area is an Asked for, built wrong finding. A row for a part that no line marked **New** plans, or any other edit to the map the ticket does not ask for, is a Not asked for finding, because the team decides what goes in the map. Each one quotes the ticket's line, or the row when no line of the ticket names it, and is fixed as any other finding is, with a small edit to the map in the worktree. A row that was already wrong before this change is standing debt, and no finding.
 
 Then walk the Surfaces. A Surface is a place a change can have to reach besides the code that does the work, such as the README or the user docs. The spec's Surfaces section names each Surface the change touches, with what it has to say once the change Lands. Check the change against each Surface the spec names for this ticket: one the ticket names, or one this ticket's change reaches. Open the Surface at the path the spec gives, or at its "Where it lives" in `steering-file docs/skillworks/surfaces.md`, and read whether it says what this change needs. A Surface left out of step is a Missing or partial finding, and quotes the Surfaces section line it turns on. A spec whose Surfaces section says "None", or that has none, adds nothing here.
 

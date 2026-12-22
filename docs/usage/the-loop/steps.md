@@ -68,8 +68,8 @@ A ticket can carry [a `## Reusables` section](tickets.md#the-reusables-a-ticket-
 code your team wants used again. A ticket with no such section changes nothing here.
 
 Before it writes code, `build` reads the section and uses each Reusable where it fits. When one does not
-fit, it extends that Reusable. When that is wrong too, it builds what the ticket needs. It opens your
-[Reuse map](../reuse-map.md) only for a need the section does not cover.
+fit, it extends that Reusable. When that is wrong too, it builds what the ticket needs. While it writes
+the code, it opens your [Reuse map](../reuse-map.md) only for a need the section does not cover.
 
 A Reusable left out is a Choice, so `build` writes a `CHOSE` line that names it and says why:
 
@@ -83,6 +83,17 @@ CHOSE to leave out the Reusable `LocalDate`, because it shows one day and this t
 against the code. The script hands `spec` each `CHOSE` line about a Reusable, so it can judge the reason.
 A Reusable left out with no reason, or with a reason that does not hold, is a finding, and `spec` fixes
 it as it fixes any other. In a review by hand it only reports it.
+
+### The Reuse map changes with the code
+
+When your Steering sits in the repo, `build` changes the map in the same change as the code. It writes the
+row of a new Reusable its ticket plans, and mends or removes the row of one it moved, renamed or removed.
+`fix` mends a row when code moved after `build` wrote it.
+
+`spec` checks that the ticket made each change it owes the map. A missing row, a wrong row, or a row nobody
+planned is a finding, and `spec` fixes it as it fixes any other.
+[How the loop keeps the map in step](../reuse-map.md#how-the-loop-keeps-the-map-in-step) says what each row
+gets.
 
 ## The Suite
 

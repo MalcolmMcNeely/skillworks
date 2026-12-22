@@ -74,7 +74,7 @@ Begin your report with the `BLOCKED` line, and say the same below it, so it reac
 
 A line marked **New** is a Reusable this ticket makes. Build it for the need and at the path the line gives. A ticket with no `## Reusables` section names no Reusable, and that does not say that none exists.
 
-Read `${CLAUDE_SKILL_DIR}/REUSE-MAP.md` when the ticket needs a part that more than one feature could use and no line of the section covers it. It says how to look in the Reuse map, the team's list of its Reusables. Otherwise leave the map closed, because the Cut has already searched it for this ticket.
+Read `${CLAUDE_SKILL_DIR}/REUSE-MAP.md` when the ticket needs a part that more than one feature could use and no line of the section covers it. It says how to look in the Reuse map, the team's list of its Reusables. Otherwise leave the map closed while you write the code, because the Cut has already searched it for this ticket.
 
 For every change that has behaviour to test, call the Skill tool with "skillworks:tdd".
 
@@ -92,7 +92,14 @@ Under the spec loop, run only the tests near your work, as Trials, and never run
 
 Under a hand run, check the work against the whole Suite with `skillworks-suite`, and never with the test commands the Suite file names. It keeps a Proof of each check that passes, so a check whose inputs have not changed does not run again.
 
-Building is done when the typecheck is clean and every test the change adds or touches passes.
+**Change the Reuse map with the code.** Once the code sits where it will stay, read `${CLAUDE_SKILL_DIR}/CHANGE-THE-MAP.md` and do what it says when either of these holds, because a row that points to the wrong place misleads every later ticket:
+
+- The ticket has a line marked **New**.
+- The change moves, renames or removes code that more than one feature uses or is meant to, or a Reusable the ticket names.
+
+Under Sidecar Steering, which the Session's start names, skip this and write nothing to the map. With neither case, the ticket owes the map nothing.
+
+Building is done when the typecheck is clean, every test the change adds or touches passes, and the map holds each change the ticket owes it.
 
 With `--stop-after-tests`, leave the change uncommitted and the ticket open, and report which tests pass.
 
@@ -117,6 +124,8 @@ Work reaches this section three ways, and it covers all of them:
 3. **Leave a judgement call you judge wrong**, and keep the reason for the Closing note. A judgement call may be left, with its reason. A hard breach is always fixed and never left, whether it breaches a team check or a rule marked hard, and so is a moved name.
 4. **Fix a failing suite the prompt carries.** The driver ran the whole suite as often as the Suite file asks and read a failure every time, so treat it as the work. Make the suite green. Do not weaken a test to get there, and say so in your report if the failure turns out to be nothing this ticket caused. The driver runs the whole Suite after this Session, so run only the tests that failed, as a Trial, and do not run `skillworks-suite` over the whole Suite.
 5. **A prompt carrying neither a report nor a failing suite has nothing to fix**, so go straight on.
+
+**Check the Reuse map again when code has moved since Building.** A fix, or the Edit of an axis, can move, rename or remove a Reusable after its row was written. When one did, make the row say what the code now holds, as "Change the Reuse map with the code" in Building says.
 
 Run the tests of a fix as Building runs them: a test that a check with an image runs is run as a Trial, and never on the host. Under the spec loop, run only the tests of your fix, as Trials, and never run `skillworks-suite` over the whole Suite.
 

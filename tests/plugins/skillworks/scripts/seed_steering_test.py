@@ -1921,6 +1921,79 @@ def test_the_build_carries_no_fact_about_this_repo_on_the_reuse_map():
     assert [fact for fact in THIS_REPO if fact in build_reuse_map_text()] == []
 
 
+def change_the_map_text():
+    return (SKILLS / "implement" / "CHANGE-THE-MAP.md").read_text(encoding="utf-8")
+
+
+def test_the_build_changes_the_map_once_the_code_is_built_and_only_for_its_own_work():
+    building = flat_building()
+
+    assert building.index('"skillworks:tdd"') < building.index("`${CLAUDE_SKILL_DIR}/CHANGE-THE-MAP.md`")
+    assert "The ticket has a line marked **New**." in building
+    assert "The change moves, renames or removes code that more than one feature uses or is meant to" in building
+
+
+@pytest.mark.parametrize("text", [flat_building, change_the_map_text])
+def test_under_sidecar_steering_the_build_is_told_to_write_nothing_to_the_map(text):
+    assert re.search(r"Under Sidecar Steering, .*?(skip this and write nothing to the map|stop here and change nothing)",
+                     text())
+
+
+@pytest.mark.parametrize("owed", [
+    "| Built a Reusable that a line marked **New** plans | A new row in the area the line names |",
+    "| Moved a Reusable the map names | The new path, in its row |",
+    "| Renamed a Reusable the map names | The new name in Use, and the new path when that changed too |",
+    "its row is taken out",
+])
+def test_the_build_owes_the_map_a_change_for_a_planned_row_a_move_a_rename_and_a_removal(owed):
+    assert owed.lower() in section(change_the_map_text(), "What the ticket owes").lower()
+
+
+@pytest.mark.parametrize("said", [
+    "Take Use and Path from the code as you built it, also when they differ from the plan",
+    "**An area with no file yet** gets one",
+    "When the index does not name the area, add one row to its table under Areas",
+    "A map that is not filled gets the row too, and still reads `filled: false`",
+    "every other row, and all text around the tables, stays as the team wrote it",
+])
+def test_the_build_writes_a_row_at_the_path_it_was_built_and_keeps_the_rest_of_the_map(said):
+    assert said in " ".join(section(change_the_map_text(), "Write the rows").split())
+
+
+def test_the_build_adds_no_row_for_a_part_nobody_planned():
+    assert "A part you built that no line marked **New** plans gets no row" in change_the_map_text()
+
+
+def test_the_build_stops_on_the_blocked_line_when_the_map_it_has_to_change_has_no_index():
+    assert says_stop(change_the_map_text(), "`BLOCKED`", read_of("docs/skillworks/reuse.md"))
+
+
+def test_the_text_on_changing_the_map_carries_no_fact_about_this_repo():
+    assert [fact for fact in THIS_REPO if fact in change_the_map_text()] == []
+
+
+def test_the_fix_checks_the_map_again_when_code_moved_after_the_build():
+    assert "**Check the Reuse map again when code has moved since Building.**" in section(skill_text("implement"), "Fixing")
+
+
+def reuse_map_walk():
+    return axis_text("review-spec").split("Then walk the Reuse map.", 1)[1].split("Then walk the Surfaces.", 1)[0]
+
+
+@pytest.mark.parametrize("said", [
+    "with the path the Reusable was built at, also when the plan gave another",
+    "owes its row the new path and the new name",
+    "owes that its row is gone",
+    "a map that was not filled still reads as not filled",
+    "A row the ticket owes and the change lacks is a Missing or partial finding.",
+    "A row for a part that no line marked **New** plans",
+    "is fixed as any other finding is",
+    "Under Sidecar Steering, which the Session's start names, skip this walk",
+])
+def test_the_spec_review_checks_each_change_the_ticket_owes_the_map(said):
+    assert said in reuse_map_walk()
+
+
 def reusables_walk():
     [walk] = [part for part in axis_text("review-spec").split("\n\n") if part.startswith("Then walk the Reusables.")]
     return walk
@@ -3336,7 +3409,7 @@ STEERING_READERS = {
     "deepening-check.md": ["spec-deepening-check/SKILL.md"],
     "simplify-check.md": ["spec-simplify-check/SKILL.md"],
     "reuse.md": ["update-reuse-map/SKILL.md", "skillworks-setup/SKILL.md", "to-tickets/SKILL.md",
-                 "implement/REUSE-MAP.md", "review-changes/spec.md"],
+                 "implement/REUSE-MAP.md", "implement/CHANGE-THE-MAP.md", "review-changes/spec.md"],
 }
 
 
@@ -4329,9 +4402,10 @@ def test_the_reuse_map_page_says_how_the_cut_uses_the_map(said):
 
 
 @pytest.mark.parametrize("said", [
-    "The build uses the Reusables its ticket names, and opens the map only for a need the ticket does not cover.",
+    "The build uses the Reusables its ticket names.",
+    "While it writes the code, it opens the map only for a need the ticket does not cover.",
     "The `spec` review checks each Reusable the ticket names.",
-    "It opens the map only when the build left one out",
+    "When the build left one out, it opens the map to read what the Reusable is for.",
     "The [Simplify check](the-loop/simplify-check.md) stays as the net",
 ])
 def test_the_reuse_map_page_says_how_the_build_and_the_spec_review_use_the_map_and_what_stays_as_the_net(said):
@@ -4339,8 +4413,21 @@ def test_the_reuse_map_page_says_how_the_build_and_the_spec_review_use_the_map_a
 
 
 @pytest.mark.parametrize("said", [
+    "the build changes the map in the same change as the code",
+    "with the path it was built at, also when the plan gave another",
+    "still says `filled: false`",
+    "The loop never adds a part that no ticket planned as a Reusable",
+    "A ticket that did not Land adds nothing to that list.",
+    "Under [Sidecar Steering](steering.md#steering-in-the-sidecar) the build writes nothing to the map.",
+])
+def test_the_reuse_map_page_says_how_the_loop_keeps_the_map_in_step_and_what_it_never_adds(said):
+    assert said in reuse_map_page_section("How the loop keeps the map in step")
+
+
+@pytest.mark.parametrize("said", [
     "The build, for a need its ticket does not cover.",
-    "The `spec` review, when a build left a Reusable out.",
+    "The build also changes it, when the Steering sits in the repo",
+    "The `spec` review, when a build left a Reusable out, and to check each change the build owes the map.",
 ])
 def test_the_steering_page_says_the_build_and_the_spec_review_read_the_reuse_map(said):
     assert said in steering_page_reuse_map_row()
@@ -5174,6 +5261,7 @@ STEERING_WRITES = {
                                     "Fill both tables in `docs/skillworks/placement-checks.md`"],
     "context-backfill/SKILL.md": ["an empty banned-words list, written `[]`, to `docs/skillworks/rules/words.md`"],
     "update-reuse-map/SKILL.md": ["The index is `docs/skillworks/reuse.md`, and the area files go in `docs/skillworks/reuse/`"],
+    "implement/CHANGE-THE-MAP.md": ["The index is `docs/skillworks/reuse.md`, and the area files go in `docs/skillworks/reuse/`"],
 }
 
 

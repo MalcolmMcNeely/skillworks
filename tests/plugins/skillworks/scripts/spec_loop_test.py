@@ -6683,6 +6683,14 @@ def test_the_steps_page_says_what_the_build_and_the_spec_review_do_with_the_reus
     assert said in flat(page_section(page_text(STEPS_PAGE), "## The Reusables in a ticket"))
 
 
+@pytest.mark.parametrize("said", [
+    "`build` changes the map in the same change as the code",
+    "`spec` checks that the ticket made each change it owes the map.",
+])
+def test_the_steps_page_says_the_build_changes_the_map_and_the_spec_review_checks_it(said):
+    assert said in flat(page_section(page_text(STEPS_PAGE), "### The Reuse map changes with the code"))
+
+
 def test_the_landing_page_holds_rebasing_and_landing_with_the_push_race_and_the_turn():
     text = (ROOT / LANDING_PAGE).read_text(encoding="utf-8")
     page = " ".join(text.split())
@@ -8807,6 +8815,10 @@ NOT_FILLED = ("LIST  the Reuse map is not filled, so nobody has searched the cod
               "Run /skillworks:update-reuse-map to fill it")
 
 
+def forms_area_holding(*rows):
+    return "# Forms\n\n| Need | Use | Path | Trap |\n|---|---|---|---|\n" + "".join(row + "\n" for row in rows)
+
+
 def write_reuse_map(top, *rows, filled=True, area_file=True):
     index = (SEEDS / "reuse.md").read_text(encoding="utf-8")
     if filled:
@@ -8820,8 +8832,7 @@ def write_reuse_map(top, *rows, filled=True, area_file=True):
     if rows and area_file:
         held = Path(top) / FORMS_AREA
         held.parent.mkdir(parents=True, exist_ok=True)
-        held.write_text("# Forms\n\n| Need | Use | Path | Trap |\n|---|---|---|---|\n"
-                        + "".join(row + "\n" for row in rows), encoding="utf-8", newline="\n")
+        held.write_text(forms_area_holding(*rows), encoding="utf-8", newline="\n")
 
 
 # The Sessions read the map in worktrees cut from origin, so a case about its rows puts it there.
@@ -8988,6 +8999,109 @@ def test_under_sidecar_steering_the_map_is_read_from_the_sidecar(loop):
         [ONE_BAD_ROW], ["      " + SAID_OF_THE_BAD_ROW])
 
 
-@pytest.mark.parametrize("line", [ONE_BAD_ROW, "      " + SAID_OF_THE_BAD_ROW.replace("main", "master"), NOT_FILLED])
+ONE_CHANGE = "LIST  this run wrote 1 change to the Reuse map"
+
+LAYOUT_ROW = "| Lay out a page | `Layout` | `src/layout.py` | |"
+
+SAID_OF_THE_NEW_ROW = "      #168 added `Layout` to docs/skillworks/reuse/forms.md, at src/layout.py"
+
+
+def given_a_ticket_that_writes_the_map(loop, *rows, **shape):
+    tracker = given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    sessions = given_sessions_that_report(loop)
+    sessions.then["--stop-after-tests"] = lambda: write_reuse_map(loop.runner.where, *rows, **shape)
+    sessions.then[FINISH] = all_of(committed(loop.runner), closed(tracker))
+    return sessions, tracker
+
+
+def test_the_end_of_the_run_lists_a_row_a_landed_ticket_added_to_the_map(loop):
+    given_a_reuse_map(loop, GOOD_ROW)
+    given_a_ticket_that_writes_the_map(loop, GOOD_ROW, LAYOUT_ROW)
+
+    ran = loop.run(SPEC)
+
+    assert ran.status == 0, said(ran)
+    assert (map_lines(loop), lines_under(loop, ONE_CHANGE)) == ([ONE_CHANGE], [SAID_OF_THE_NEW_ROW])
+
+
+def test_the_first_row_of_a_new_area_is_listed_and_the_map_still_reads_as_not_filled(loop):
+    given_a_reuse_map(loop, filled=False)
+    given_a_ticket_that_writes_the_map(loop, LAYOUT_ROW, filled=False)
+
+    loop.run(SPEC)
+
+    assert (map_lines(loop), lines_under(loop, ONE_CHANGE)) == ([ONE_CHANGE, NOT_FILLED], [SAID_OF_THE_NEW_ROW])
+
+
+def test_the_end_of_the_run_lists_each_row_a_landed_ticket_changed_or_removed(loop):
+    given_a_reuse_map(loop, GOOD_ROW, LAYOUT_ROW, "| Send a mail | `Mailer` | `base.py` | |")
+    given_a_ticket_that_writes_the_map(
+        loop, GOOD_ROW.replace("base.py", "built.txt"), "| Send a mail | `Post` | `built.txt` | |")
+
+    loop.run(SPEC)
+
+    assert lines_under(loop, "LIST  this run wrote 3 changes to the Reuse map") == [
+        "      #168 changed `base` in docs/skillworks/reuse/forms.md, now at built.txt",
+        "      #168 changed `Mailer` to `Post` in docs/skillworks/reuse/forms.md, now at built.txt",
+        "      #168 removed `Layout` from docs/skillworks/reuse/forms.md"]
+
+
+def test_a_run_that_stops_after_a_ticket_landed_still_lists_the_row_it_wrote(loop):
+    given_a_reuse_map(loop, GOOD_ROW)
+    tracker = given_the_tracker_holds(loop, TWO_OPEN_TICKETS)
+    sessions = given_sessions_that_report(loop)
+    sessions.then["168 --stop-after-tests"] = lambda: write_reuse_map(loop.runner.where, GOOD_ROW, LAYOUT_ROW)
+    # Nothing commits ticket 169, so the run stops at its finish.
+    sessions.then[FINISH] = all_of(committed(loop.runner), closed(tracker))
+
+    ran = loop.run(SPEC)
+
+    assert ran.status == 1, said(ran)
+    assert lines_under(loop, ONE_CHANGE) == [SAID_OF_THE_NEW_ROW]
+
+
+def test_a_ticket_that_does_not_land_adds_no_row_to_the_list(loop):
+    given_a_reuse_map(loop, GOOD_ROW)
+    given_a_ticket_that_writes_the_map(loop, GOOD_ROW, LAYOUT_ROW)
+    loop.repo.refuse_pushes()
+
+    ran = loop.run(SPEC)
+
+    assert ran.status == 1
+    assert map_lines(loop) == []
+
+
+def test_a_row_somebody_else_landed_while_the_ticket_was_built_is_not_listed(loop):
+    given_a_reuse_map(loop, GOOD_ROW)
+    sessions, tracker = given_a_ticket_that_writes_the_map(loop, GOOD_ROW)
+    sessions.then[FINISH] = all_of(
+        committed(loop.runner), closed(tracker),
+        lambda: loop.repo.push_from_elsewhere(
+            FORMS_AREA, forms_area_holding(GOOD_ROW, LAYOUT_ROW), "A row by hand"))
+
+    ran = loop.run(SPEC)
+
+    assert ran.status == 0, said(ran)
+    assert map_lines(loop) == []
+
+
+def test_under_sidecar_steering_no_row_is_listed_as_written_by_the_run(loop):
+    given_a_reuse_map(loop, GOOD_ROW)
+    given_a_ticket_that_writes_the_map(loop, GOOD_ROW, LAYOUT_ROW)
+    sidecar = given_a_plain_sidecar_below_a_git_repo(loop)
+    write_reuse_map(sidecar, GOOD_ROW)
+    write_suite(sidecar, project_suite()[0])
+
+    ran = loop.run(SPEC)
+
+    assert ("DONE  #168" in loop.log(), map_lines(loop)) == (True, []), said(ran)
+
+
+@pytest.mark.parametrize("line", [
+    ONE_BAD_ROW, "      " + SAID_OF_THE_BAD_ROW.replace("main", "master"), NOT_FILLED,
+    "LIST  this run wrote 3 changes to the Reuse map",
+    "      #202 added `Layout` to docs/skillworks/reuse/forms.md, at src/layout.py",
+    "      #203 changed `Mailer` to `Post` in docs/skillworks/reuse/mail.md, now at src/post.py",
+    "      #203 removed `OldForm` from docs/skillworks/reuse/forms.md"])
 def test_the_reading_a_run_page_shows_the_lines_about_the_reuse_map(line):
     assert line in page_text(READING_A_RUN_PAGE)

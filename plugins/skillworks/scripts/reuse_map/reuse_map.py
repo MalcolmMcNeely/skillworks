@@ -101,3 +101,9 @@ def read_index(text):
 def read_rows(text):
     return [Row(need, bare(use), bare(path), trap)
             for need, use, path, trap in table_rows(without_examples(text), ROW_COLUMNS)]
+
+
+def named(row):
+    if row.use:
+        return "`{}`".format(row.use)
+    return 'the row for "{}"'.format(row.need) if row.need else "a row with no name"

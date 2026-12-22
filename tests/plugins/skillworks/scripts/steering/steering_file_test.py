@@ -185,6 +185,7 @@ SERVES = {
     "to-tickets": ["cut"],
     "implement": ["build", "fix", "finish"],
     "implement/REUSE-MAP.md": ["build"],
+    "implement/CHANGE-THE-MAP.md": ["build", "fix"],
     "tdd": ["build"],
     "codebase-design": ["build"],
     "review-standards": ["standards"],

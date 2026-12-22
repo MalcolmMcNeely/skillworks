@@ -66,6 +66,7 @@ from position.position import (BASELINE, BUILDING, CUTTING, DEEPENING_CHECK, DON
                                position_time, written_whole)
 from position.position import FULL_RUN as DOING_FULL_RUN
 from reuse_map.bad_rows import check_reuse_map
+from reuse_map.changed_rows import rows_changed_between
 from runner import Subprocess
 from seed_steering import missing_steering
 from session.start import start_session
@@ -584,6 +585,7 @@ class Loop:
         self.listed = []
         # None until the run has read it, so a run that stopped before then says nothing of the map.
         self.reuse_map = None
+        self.map_changes = []
         self.built = {}
         self.deepening_tickets = {}
         self.simplify_tickets = {}
@@ -1028,6 +1030,10 @@ class Loop:
     def list_the_reuse_map(self):
         if self.reuse_map is None:
             return
+        if self.map_changes:
+            self.say("LIST  this run wrote {} to the Reuse map{}".format(
+                how_many(len(self.map_changes), "change", "changes"),
+                "".join("\n      " + said for said in self.map_changes)))
         bad = self.reuse_map.bad
         if bad:
             self.say("LIST  the Reuse map has {}. Run {} to mend {}{}".format(
@@ -1669,10 +1675,21 @@ class Loop:
         self.say_result("{} {:<13}".format(self.named(ticket), "resolve"), held)
         self.add_to_journal(ran, held, "resolve", 0, failed, ticket=ticket)
 
+    # Counted back from what landed, because a rebase puts other people's rows between the old base and it.
+    def note_map_changes(self, ticket, commit_count):
+        if self.sidecar_steering() is not None:
+            return
+        self.map_changes += ["{} {}".format(self.named(ticket), said) for said in rows_changed_between(
+            self.runner, self.job_worktree, "HEAD~" + commit_count, "HEAD")]
+
     # A planned stop reopens the ticket itself, and anything else may come after finish closed it.
     def build_and_land(self, ticket):
         try:
-            self.land(ticket, self.build_ticket(ticket))
+            session = self.build_ticket(ticket)
+            commit_count = self.git(self.job_worktree, "rev-list", "--first-parent", "--count",
+                                    self.ticket_base + "..HEAD").out.strip()
+            self.land(ticket, session)
+            return commit_count
         except Stop:
             raise
         except BaseException:
@@ -1702,8 +1719,9 @@ class Loop:
         self.ticket_base = self.git(self.job_worktree, "rev-parse", "HEAD").out.strip()
         started = self.clock.now()
 
-        self.build_and_land(ticket)
+        commit_count = self.build_and_land(ticket)
         self.landed.append(ticket)
+        self.note_map_changes(ticket, commit_count)
         landed_at = self.git(self.job_worktree, "rev-parse", "--short", "HEAD").out.strip()
 
         # A ticket that failed never gets here, so a worktree left behind means a stop.
