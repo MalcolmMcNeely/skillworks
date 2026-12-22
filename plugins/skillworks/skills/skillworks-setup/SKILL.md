@@ -334,3 +334,12 @@ Under Sidecar Steering, tell them the one step left: start `claude` in the main 
 Mention they can edit the Steering by hand at any time. Re-running this skill repairs, and brings in a newer seed after a Plugin update.
 
 End the report with a link to the usage docs, so the team finds them at the moment it needs them: [Using Skillworks](https://github.com/MalcolmMcNeely/skillworks/blob/main/docs/usage/README.md)
+
+### 8. Ask to fill the Reuse map
+
+Before you send the report, read `filled` in the YAML block at the end of `steering-file docs/skillworks/reuse.md`. When `filled` is `true`, ask nothing and end here. If `steering-file docs/skillworks/reuse.md` says the file is missing, ask nothing, and say in the report that setup has to run again to write it.
+
+When `filled` is anything else, ask the user one question: fill the Reuse map now? Put it below the report, in the same message. Say that helper agents search the whole codebase, so it can take a while on a large one, and that nothing is committed. Suggest yes. Wait for the answer.
+
+- **Yes**: read `${CLAUDE_PLUGIN_ROOT}/skills/update-reuse-map/SKILL.md` and follow it from start to end in this Session. Do not call the Skill tool for it, because the Skill tool refuses a skill only a person can start. Under Sidecar Steering, write the map in the Sidecar step 1 seeded, even when this Session's start did not name it, because a first run writes the Sidecar after that start. If the read is refused, say so, and give the user the command that a no names.
+- **No**: tell the user to type `/skillworks:update-reuse-map` when they want to fill the map, and end here.

@@ -66,6 +66,8 @@ Type this in your repo:
 /skillworks:update-reuse-map
 ```
 
+Setup ends by asking whether to fill the map now, when it is not filled, and on no it names this command.
+
 Only a person can start it. Claude never starts it by itself, because the search is long.
 
 Helper agents search the code, each in its own folders, and return rows. A part goes in only when more than

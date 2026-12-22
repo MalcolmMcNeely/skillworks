@@ -157,6 +157,8 @@ pin four kinds of thing:
 
 Several tests sweep every skill: no Skill tool call to a hidden skill, no path into a hidden skill's
 folder, no link out of the Plugin, no habit of this repo. A new line in any skill can trip one.
+One path into a hidden skill's folder is allowed, and `FOLLOWED_ON_A_YES` names it: setup asks the
+developer whether to fill the Reuse map, and on a yes follows the text of `update-reuse-map`.
 
 Where a test pins the old words and the change needs new ones, change the test in the same commit.
 Where the new text can keep the old words, keep them.

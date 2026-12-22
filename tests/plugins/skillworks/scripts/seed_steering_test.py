@@ -1596,14 +1596,37 @@ def hidden_skills():
     return sorted(folder.name for folder in SKILLS.iterdir() if (folder / "SKILL.md").exists() and hidden(folder.name))
 
 
-# A skill that reads a hidden skill's file follows it by other means, which the Skill tool's refusal forbids.
-def test_no_skill_names_a_path_into_a_hidden_skills_folder():
-    assert set(AXIS_FILE_OF) <= set(hidden_skills())
-    named = [(page.relative_to(SKILLS).as_posix(), skill)
-             for page in sorted(SKILLS.rglob("*.md")) for skill in hidden_skills()
-             if paths_into(skill, page.read_text(encoding="utf-8"))]
+# Setup asks the developer first, so a person still starts the skill, and one copy of its steps serves both doors.
+FOLLOWED_ON_A_YES = {
+    "skillworks-setup/SKILL.md": "${CLAUDE_PLUGIN_ROOT}/skills/update-reuse-map/SKILL.md",
+}
 
-    assert named == []
+
+def hidden_skills_a_page_reaches_into(page, text):
+    allowed = FOLLOWED_ON_A_YES.get(page)
+    if allowed:
+        text = text.replace("`{}`".format(allowed), "")
+    return [skill for skill in hidden_skills() if paths_into(skill, text)]
+
+
+# A skill that reads a hidden skill's file follows it by other means, which the Skill tool's refusal forbids.
+def test_no_skill_names_a_path_into_a_hidden_skills_folder_but_the_one_setup_follows_on_a_yes():
+    assert set(AXIS_FILE_OF) <= set(hidden_skills())
+    pages = {page.relative_to(SKILLS).as_posix(): page.read_text(encoding="utf-8") for page in sorted(SKILLS.rglob("*.md"))}
+    reached = {page: hidden_skills_a_page_reaches_into(page, text) for page, text in pages.items()}
+
+    assert {page: skills for page, skills in reached.items() if skills} == {}
+
+
+@pytest.mark.parametrize("page, path, skill", [
+    ("grill/SKILL.md", "`${CLAUDE_PLUGIN_ROOT}/skills/update-reuse-map/SKILL.md`", "update-reuse-map"),
+    ("what-next/SKILL.md", "`../update-reuse-map/SKILL.md`", "update-reuse-map"),
+    ("skillworks-setup/seeds/reuse.md", "`${CLAUDE_PLUGIN_ROOT}/skills/update-reuse-map/SKILL.md`", "update-reuse-map"),
+    ("skillworks-setup/SKILL.md", "`${CLAUDE_PLUGIN_ROOT}/skills/update-reuse-map/notes.md`", "update-reuse-map"),
+    ("skillworks-setup/SKILL.md", "`${CLAUDE_PLUGIN_ROOT}/skills/grill/SKILL.md`", "grill"),
+])
+def test_only_setup_may_name_the_text_of_the_skill_that_fills_the_reuse_map(page, path, skill):
+    assert hidden_skills_a_page_reaches_into(page, "Read {} and follow it.".format(path)) == [skill]
 
 
 @pytest.mark.parametrize("text", ["`../review-spec/SKILL.md`", "plugins/skillworks/skills/review-spec/", "review-spec/notes.md"])
@@ -3148,7 +3171,7 @@ STEERING_READERS = {
     "surfaces.md": ["grill/SKILL.md", "to-spec/SKILL.md", "spec-drift-check/SKILL.md", "review-changes/spec.md"],
     "deepening-check.md": ["spec-deepening-check/SKILL.md"],
     "simplify-check.md": ["spec-simplify-check/SKILL.md"],
-    "reuse.md": ["update-reuse-map/SKILL.md"],
+    "reuse.md": ["update-reuse-map/SKILL.md", "skillworks-setup/SKILL.md"],
 }
 
 
@@ -4236,6 +4259,83 @@ def test_the_report_ends_with_a_link_to_the_usage_front_page():
 
 
 SETUP_PAGE = ROOT / "docs" / "usage" / "setup.md"
+
+
+FILL_STEP = "### 8. Ask to fill the Reuse map"
+
+
+def fill_step():
+    return " ".join(setup_section(FILL_STEP).split())
+
+
+def told_on(answer):
+    [told] = [line for line in setup_section(FILL_STEP).splitlines() if line.startswith("- **{}**".format(answer))]
+    return told
+
+
+def test_setup_ends_with_the_question_about_the_reuse_map():
+    steps = re.findall(r"^### \d+\. .+$", skill_text("skillworks-setup"), re.MULTILINE)
+
+    assert steps[-1] == FILL_STEP
+
+
+@pytest.mark.parametrize("said", [
+    "read `filled` in the YAML block at the end of `steering-file docs/skillworks/reuse.md`",
+    "When `filled` is `true`, ask nothing and end here.",
+    "When `filled` is anything else, ask the user one question: fill the Reuse map now?",
+    "Wait for the answer.",
+])
+def test_setup_asks_to_fill_the_reuse_map_only_when_it_is_not_filled(said):
+    assert said in fill_step()
+
+
+def test_on_a_yes_setup_follows_the_skills_own_text_in_this_session_and_not_through_the_skill_tool():
+    yes = told_on("Yes")
+
+    assert "`{}`".format(FOLLOWED_ON_A_YES["skillworks-setup/SKILL.md"]) in yes
+    assert "in this Session" in yes
+    assert "Do not call the Skill tool for it" in yes
+
+
+def test_the_path_setup_follows_on_a_yes_is_the_skill_that_fills_the_reuse_map():
+    path = FOLLOWED_ON_A_YES["skillworks-setup/SKILL.md"].replace("${CLAUDE_PLUGIN_ROOT}", str(PLUGIN))
+
+    assert "name: update-reuse-map\n" in Path(path).read_text(encoding="utf-8")
+
+
+def test_on_a_no_setup_names_the_command_that_fills_the_reuse_map():
+    assert "`/skillworks:update-reuse-map`" in told_on("No")
+
+
+# The Session's start names the Sidecar, and on a first run setup writes the Sidecar after that start.
+def test_on_a_yes_under_sidecar_steering_setup_says_where_the_map_is_written():
+    assert "Under Sidecar Steering, write the map in the Sidecar step 1 seeded" in told_on("Yes")
+
+
+def long_sentences(text):
+    return {sentence for sentence in re.split(r"(?<=[.:])\s+", " ".join(text.split())) if len(sentence.split()) > 6}
+
+
+def test_setup_copies_no_step_of_the_skill_that_fills_the_reuse_map():
+    in_setup = long_sentences(setup_section(FILL_STEP))
+    in_skill = long_sentences(skill_text("update-reuse-map"))
+
+    assert in_setup and in_skill
+    assert in_setup & in_skill == set()
+
+
+def test_the_setup_page_says_when_setup_asks_to_fill_the_reuse_map_and_what_a_no_gives():
+    questions = section(SETUP_PAGE.read_text(encoding="utf-8"), "The questions setup asks")
+    [row] = [line for line in questions.splitlines() if line.startswith("| Fill the Reuse map now? |")]
+
+    assert "Last, and only when the map is not filled." in row
+    assert "On no, setup names `/skillworks:update-reuse-map`" in row
+
+
+def test_the_reuse_map_page_says_setup_asks_to_fill_the_map_and_what_a_no_gives():
+    said = "Setup ends by asking whether to fill the map now, when it is not filled, and on no it names this command."
+
+    assert said in reuse_map_page_section("Fill the map")
 
 
 OUTCOMES = ["`wrote`", "`updated`", "`kept ..., which you edited`", "`kept ..., the same as the seed`",

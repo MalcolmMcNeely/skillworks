@@ -129,6 +129,10 @@ Setup runs these steps on the branch you are on.
    machine.
 7. **Report.** Setup says what it wrote and what it kept, and what your team fills in before the loop
    can finish a ticket.
+8. **Ask to fill the Reuse map.** When the [Reuse map](reuse-map.md) is not filled, setup asks whether
+   to fill it now. On yes, it searches your code and writes the map in the same Session, as
+   `/skillworks:update-reuse-map` does. On no, it names that command, so you can run it later. When the
+   map is filled, setup asks nothing.
 
 The allowlist holds a read rule as well. `Read(~/.claude/plugins/**)` opens the installed Plugin's
 folder to reading. A skill must read its own files, such as the guides `tdd` reads. The loop's driver
@@ -140,10 +144,10 @@ in step 6.
 
 ## The questions setup asks
 
-Setup asks six things on a clean repo: whether the work goes to a team that does not use
-Skillworks, your Tracker, your Target branch, where your ADRs go, whether commits credit Claude, and
-the one yes it needs. It asks more only where your repo already holds an answer of its own. Under
-Sidecar Steering it asks three of them: the Tracker, the Target branch and the credit are already
+Setup asks seven things on a clean repo: whether the work goes to a team that does not use
+Skillworks, your Tracker, your Target branch, where your ADRs go, whether commits credit Claude, the
+one yes it needs, and whether to fill the Reuse map now. It asks more only where your repo already
+holds an answer of its own. Under Sidecar Steering it asks four of them: the Tracker, the Target branch and the credit are already
 settled. It also asks for the Steering repo's URL, and asks that only under Sidecar Steering.
 
 | Question | When setup asks it |
@@ -160,6 +164,7 @@ settled. It also asks for the Steering repo's URL, and asks that only under Side
 | Which Marketplace, or which Plugin setting, do you keep? | When `.claude/settings.json` already names the repo's `<repo name>-skillworks` Marketplace or the Plugin with another value. Setup shows both. |
 | Which Plugin pin do you keep? | When setup moves a repo off the old `skillworks@skillworks` layout, and the main checkout and the Sidecar pin two different commits. Setup shows both and recommends the Sidecar's. [A repo on the old layout](#a-repo-on-the-old-skillworksskillworks-layout) says more. |
 | Keep auto-memory on, or turn it off? | When `.claude/settings.json` says `"autoMemoryEnabled": true`. With memory on, memory files on each machine steer the loop, so it runs differently from one machine to the next. Setup never changes it without asking. |
+| Fill the Reuse map now? | Last, and only when the map is not filled. Setup suggests yes. On yes, it fills the [Reuse map](reuse-map.md) from your code in the same Session, and commits nothing. On no, setup names `/skillworks:update-reuse-map`, the command that fills it later. |
 
 ## The files setup writes
 
