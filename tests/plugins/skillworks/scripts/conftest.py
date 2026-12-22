@@ -240,10 +240,65 @@ def write_suite(tree, *checks, runs=None, baseline=None, prebuilds=None, full_ru
     return path.relative_to(tree).as_posix()
 
 
-CLOSING = {"MSBUILDDISABLENODEREUSE": "1", "UseSharedCompilation": "false"}
+BUILD_HELPER_VARIABLES = ("MSBUILDDISABLENODEREUSE", "UseSharedCompilation")
+CLOSES_MSBUILD_HELPERS = {"MSBUILDDISABLENODEREUSE": "1"}
+CLOSES_COMPILER_SERVER = {"UseSharedCompilation": "false"}
+CLOSES_BOTH = {**CLOSES_MSBUILD_HELPERS, **CLOSES_COMPILER_SERVER}
 
 SAYS_BUILD_HELPERS = (
     "import os; print(os.environ.get('MSBUILDDISABLENODEREUSE'), os.environ.get('UseSharedCompilation'))")
+
+
+def answers(msbuild_helpers, compiler_server):
+    return {"msbuild-helpers": msbuild_helpers, "compiler-server": compiler_server}
+
+
+EACH_PAIR_OF_ANSWERS = [
+    pytest.param(answers("close", "close"), CLOSES_BOTH, id="close both"),
+    pytest.param(answers("close", "keep"), CLOSES_MSBUILD_HELPERS, id="close MSBuild helpers"),
+    pytest.param(answers("keep", "close"), CLOSES_COMPILER_SERVER, id="close the Compiler server"),
+    pytest.param(answers("keep", "keep"), {}, id="keep both"),
+]
+
+# The other key never holds its own default, so a fault that reached it would show.
+ANSWERS_THAT_FALL_BACK = [
+    pytest.param({}, CLOSES_MSBUILD_HELPERS, id="neither key"),
+    pytest.param({"compiler-server": "close"}, CLOSES_BOTH, id="no msbuild-helpers"),
+    pytest.param(answers("open", "close"), CLOSES_BOTH, id="msbuild-helpers an unknown word"),
+    pytest.param(answers(True, "close"), CLOSES_BOTH, id="msbuild-helpers not a word"),
+    pytest.param(answers(["keep"], "close"), CLOSES_BOTH, id="msbuild-helpers a list"),
+    pytest.param({"msbuild-helpers": "keep"}, {}, id="no compiler-server"),
+    pytest.param(answers("keep", "shut"), {}, id="compiler-server an unknown word"),
+    pytest.param(answers("keep", False), {}, id="compiler-server not a word"),
+    pytest.param(answers("keep", ["close"]), {}, id="compiler-server a list"),
+    pytest.param({"build-helpers": "close"}, CLOSES_MSBUILD_HELPERS, id="only the old key, at close"),
+    pytest.param({"build-helpers": "keep"}, CLOSES_MSBUILD_HELPERS, id="only the old key, at keep"),
+]
+
+READ_OVER_THE_DEVELOPER_S_OWN = [
+    pytest.param(answers("close", "close"), "1 false\n", id="close both"),
+    pytest.param(answers("close", "keep"), "1 true\n", id="close MSBuild helpers"),
+    pytest.param(answers("keep", "close"), "0 false\n", id="close the Compiler server"),
+    pytest.param(answers("keep", "keep"), "0 true\n", id="keep both"),
+]
+
+
+def given_the_developer_s_own_build_helper_variables(monkeypatch):
+    monkeypatch.setenv("MSBUILDDISABLENODEREUSE", "0")
+    monkeypatch.setenv("UseSharedCompilation", "true")
+
+
+def given_build_helpers(top, answered):
+    path = Path(top) / LOOP_FILE
+    if not path.is_file():
+        write_loop(top, "pr")
+    held = json.loads(path.read_text(encoding="utf-8"))
+    path.write_text(json.dumps({**held, **answered}), encoding="utf-8", newline="\n")
+
+
+# A name handed as None is kept, because that takes the developer's own value away.
+def build_helper_variables_in(changes):
+    return {name: value for name, value in (changes or {}).items() if name in BUILD_HELPER_VARIABLES}
 
 
 # Shaped like this repo's own Suite file, so a caller's case reads the way the loop meets it here.

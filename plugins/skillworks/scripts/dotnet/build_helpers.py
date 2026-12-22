@@ -1,16 +1,17 @@
-# Anything but keep is close, so a team that already runs the loop gets its memory back with no edit.
+# A wrong answer falls back to its key's default, so a typing mistake never stops a run.
 
 from steering.steering_file import loop_setting
 
-KEY = "build-helpers"
 
-# The first stops MSBuild's own and the second the compiler's, and each alone leaves the other open.
-CLOSING = {"MSBUILDDISABLENODEREUSE": "1", "UseSharedCompilation": "false"}
+# Each build can leave many open, so a team that says nothing gets that memory back.
+def msbuild_helper_changes(top):
+    return {} if loop_setting(top, "msbuild-helpers") == "keep" else {"MSBUILDDISABLENODEREUSE": "1"}
 
 
-def keeps_build_helpers(top):
-    return loop_setting(top, KEY) == "keep"
+# Every build on the PC shares the one server, so a team that says nothing keeps it for faster builds.
+def compiler_server_changes(top):
+    return {"UseSharedCompilation": "false"} if loop_setting(top, "compiler-server") == "close" else {}
 
 
 def build_helper_changes(top):
-    return {} if keeps_build_helpers(top) else dict(CLOSING)
+    return {**msbuild_helper_changes(top), **compiler_server_changes(top)}

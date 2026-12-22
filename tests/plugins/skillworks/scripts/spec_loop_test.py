@@ -20,9 +20,12 @@ import seed_steering
 import spec_loop
 import ticket_worktree
 from clock.held_clock import HeldClock
-from conftest import (CLOSING, ROOT, SAYS_BUILD_HELPERS, SCRIPTS, Ran, RecordingRunner, Repo, check, git,
-                      given_the_sidecars_rules_load, given_the_team_plugin, given_the_team_plugin_installed, launch,
-                      no_wait, project_suite, write_approval, write_loop, write_steering, write_suite)
+from conftest import (ANSWERS_THAT_FALL_BACK, CLOSES_COMPILER_SERVER, CLOSES_MSBUILD_HELPERS, EACH_PAIR_OF_ANSWERS,
+                      READ_OVER_THE_DEVELOPER_S_OWN, ROOT, SAYS_BUILD_HELPERS, SCRIPTS, Ran, RecordingRunner, Repo,
+                      answers, build_helper_variables_in, check, git, given_build_helpers,
+                      given_the_developer_s_own_build_helper_variables, given_the_sidecars_rules_load,
+                      given_the_team_plugin, given_the_team_plugin_installed, launch, no_wait, project_suite,
+                      write_approval, write_loop, write_steering, write_suite)
 from output.streams import speaking_any_character
 from runner import Subprocess
 from session.start import read_rule
@@ -4500,13 +4503,6 @@ def test_the_gap_ticket_s_sessions_are_handed_its_trailer(loop, runner):
 
 # --- the Build helpers of the builds a Session starts --------------------------
 
-def given_build_helpers(top, answer):
-    path = Path(top) / "docs" / "skillworks" / "loop.json"
-    held = json.loads(path.read_text(encoding="utf-8"))
-    held["build-helpers"] = answer
-    path.write_text(json.dumps(held), encoding="utf-8", newline="\n")
-
-
 def given_a_run_that_starts_every_kind_of_session(loop):
     tracker = given_the_tracker_holds(loop, ())
     sessions = given_sessions_that_report(loop)
@@ -4522,10 +4518,9 @@ def given_a_run_that_starts_every_kind_of_session(loop):
     sessions.then[RESOLVE] = resolve
 
 
-# A name handed as None is kept, because that takes the developer's own value away.
 def build_helpers_handed(runner):
     return [(call.stdin.split()[0] if call.stdin.startswith("/") else "a Nudge",
-             {name: value for name, value in (call.env or {}).items() if name in CLOSING})
+             build_helper_variables_in(call.env))
             for call in runner.made if call.args[0] == "claude" and call.args[1:2] != ["plugin"]]
 
 
@@ -4535,10 +4530,10 @@ EVERY_KIND_OF_SESSION = {
     "/skillworks:resolve-conflict", *JUDGES}
 
 
-@pytest.mark.parametrize("answer, handed", [("close", CLOSING), ("keep", {})])
-def test_every_session_of_a_run_is_handed_what_the_team_s_build_helpers_answer_asks_for(
-        loop, runner, answer, handed):
-    given_build_helpers(loop.repo.work, answer)
+@pytest.mark.parametrize("answered, handed", EACH_PAIR_OF_ANSWERS)
+def test_every_session_of_a_run_is_handed_the_variables_of_the_build_helpers_the_team_closes(
+        loop, runner, answered, handed):
+    given_build_helpers(loop.repo.work, answered)
     given_a_run_that_starts_every_kind_of_session(loop)
 
     ran = loop.run(SPEC)
@@ -4552,25 +4547,24 @@ def every_session_was_handed(runner, changes):
     return bool(handed) and all(each == changes for _, each in handed)
 
 
-@pytest.mark.parametrize("answer", [None, "open", True], ids=["no key", "unknown word", "not a word"])
-def test_an_answer_that_is_not_keep_closes_the_build_helpers_of_every_session(loop, runner, answer):
-    if answer is not None:
-        given_build_helpers(loop.repo.work, answer)
+@pytest.mark.parametrize("answered, handed", ANSWERS_THAT_FALL_BACK)
+def test_a_missing_or_wrong_answer_falls_back_for_its_own_build_helper_alone_in_every_session(
+        loop, runner, answered, handed):
+    given_build_helpers(loop.repo.work, answered)
     given_the_tracker_holds(loop, ONE_OPEN_TICKET)
     given_sessions_that_report(loop)
 
     loop.run(SPEC)
 
-    assert every_session_was_handed(runner, CLOSING)
+    assert every_session_was_handed(runner, handed)
 
 
 # The real Runner settles what a program is given, so a program it starts reads what a build would.
-@pytest.mark.parametrize("answer, read", [("close", "1 false\n"), ("keep", "0 true\n")])
+@pytest.mark.parametrize("answered, read", READ_OVER_THE_DEVELOPER_S_OWN)
 def test_the_team_s_close_wins_over_the_developer_s_own_value_in_a_session_and_its_keep_leaves_it(
-        loop, runner, monkeypatch, answer, read):
-    monkeypatch.setenv("MSBUILDDISABLENODEREUSE", "0")
-    monkeypatch.setenv("UseSharedCompilation", "true")
-    given_build_helpers(loop.repo.work, answer)
+        loop, runner, monkeypatch, answered, read):
+    given_the_developer_s_own_build_helper_variables(monkeypatch)
+    given_build_helpers(loop.repo.work, answered)
     given_the_tracker_holds(loop, ONE_OPEN_TICKET)
     given_sessions_that_report(loop)
 
@@ -4580,17 +4574,17 @@ def test_the_team_s_close_wins_over_the_developer_s_own_value_in_a_session_and_i
             for changes in changes_given_to_sessions(runner)} == {read}
 
 
-def test_under_sidecar_steering_the_sidecar_s_build_helpers_answer_reaches_every_session(loop, runner):
+def test_under_sidecar_steering_the_sidecar_s_build_helper_answers_reach_every_session(loop, runner):
     given_the_tracker_holds(loop, ONE_OPEN_TICKET)
     given_sessions_that_report(loop)
-    given_build_helpers(SteeringRepo(loop).sidecar, "keep")
+    given_build_helpers(SteeringRepo(loop).sidecar, answers("keep", "close"))
 
     loop.run(SPEC)
 
-    assert every_session_was_handed(runner, {})
+    assert every_session_was_handed(runner, CLOSES_COMPILER_SERVER)
 
 
-def test_closing_the_build_helpers_changes_nothing_else_in_a_session_s_environment(loop, runner):
+def test_closing_the_msbuild_helpers_changes_nothing_else_in_a_session_s_environment(loop, runner):
     given_the_tracker_holds(loop, ONE_OPEN_TICKET)
     given_sessions_that_report(loop)
 
@@ -4599,7 +4593,7 @@ def test_closing_the_build_helpers_changes_nothing_else_in_a_session_s_environme
     assert changes_given_to_sessions(runner)[0] == {
         "CLAUDECODE": None, "BASH_DEFAULT_TIMEOUT_MS": FORTY_FIVE_MINUTES_MS,
         "BASH_MAX_TIMEOUT_MS": FORTY_FIVE_MINUTES_MS, TICKET_VARIABLE: "#168",
-        LOOP_SESSION_VARIABLE: "1", **CLOSING}
+        LOOP_SESSION_VARIABLE: "1", **CLOSES_MSBUILD_HELPERS}
 
 
 # --- the spec's commits --------------------------------------------------------

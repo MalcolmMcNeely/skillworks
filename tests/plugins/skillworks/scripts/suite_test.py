@@ -13,7 +13,10 @@ import pytest
 
 import suite
 from dotnet import check_maker
-from conftest import ABSENT, CLOSING, ROOT, SAYS_BUILD_HELPERS, Ran, check, git, sidecar_steering, write_suite
+from conftest import (ABSENT, ANSWERS_THAT_FALL_BACK, CLOSES_COMPILER_SERVER, CLOSES_MSBUILD_HELPERS,
+                      EACH_PAIR_OF_ANSWERS, READ_OVER_THE_DEVELOPER_S_OWN, ROOT, SAYS_BUILD_HELPERS, Ran, answers,
+                      build_helper_variables_in, check, git, given_build_helpers,
+                      given_the_developer_s_own_build_helper_variables, sidecar_steering, write_suite)
 from runner import Subprocess
 from steering.target_branch import LOOP_FILE
 from suite import SUITE_FILE, Suite
@@ -2160,16 +2163,8 @@ def given_a_loop_file_reading(top, text):
     path.write_text(text, encoding="utf-8", newline="\n")
 
 
-def given_build_helpers(top, answer):
-    given_a_loop_file_reading(top, json.dumps({"tracker": "github", "target-branch": "pr",
-                                               "build-helpers": answer}))
-
-
-# A name handed as None is kept, because that takes the developer's own value away.
 def handed_by(runner):
-    return {" ".join(call.args): {name: value for name, value in (call.env or {}).items()
-                                  if name in CLOSING}
-            for call in made_by(runner)}
+    return {" ".join(call.args): build_helper_variables_in(call.env) for call in made_by(runner)}
 
 
 def given_every_kind_of_host_command(tree, runner):
@@ -2185,10 +2180,10 @@ EVERY_KIND = ["make-checks", "ping", "compile all", "lint", "prove all", "prove 
               "compile baseline"]
 
 
-@pytest.mark.parametrize("answer, handed", [("close", CLOSING), ("keep", {})])
-def test_every_command_on_the_host_is_handed_what_the_team_s_build_helpers_answer_asks_for(
-        tmp_path, runner, answer, handed):
-    given_build_helpers(tmp_path, answer)
+@pytest.mark.parametrize("answered, handed", EACH_PAIR_OF_ANSWERS)
+def test_every_command_on_the_host_is_handed_the_variables_of_the_build_helpers_the_team_closes(
+        tmp_path, runner, answered, handed):
+    given_build_helpers(tmp_path, answered)
     given_every_kind_of_host_command(tmp_path, runner)
     suite = Suite(runner, tmp_path)
 
@@ -2198,16 +2193,25 @@ def test_every_command_on_the_host_is_handed_what_the_team_s_build_helpers_answe
     assert handed_by(runner) == {command: handed for command in EVERY_KIND}
 
 
+@pytest.mark.parametrize("answered, handed", ANSWERS_THAT_FALL_BACK)
+def test_a_missing_or_wrong_answer_falls_back_for_its_own_build_helper_alone(
+        tmp_path, runner, answered, handed):
+    given_build_helpers(tmp_path, answered)
+    write_suite(tmp_path, check("prove"))
+    given_every_program_passes(runner)
+
+    Suite(runner, tmp_path).run()
+
+    assert handed_by(runner) == {"prove": handed}
+
+
 @pytest.mark.parametrize("text", [
     None,
-    '{"tracker": "github", "target-branch": "main"}',
-    '{"build-helpers": "open"}',
-    '{"build-helpers": true}',
-    '{"build-helpers": ["keep"]}',
-    '{"build-helpers": "keep"',
-    '["keep"]',
-], ids=["no file", "no key", "unknown word", "not a word", "a list", "torn", "no object"])
-def test_a_loop_file_that_does_not_say_keep_closes_the_build_helpers(tmp_path, runner, text):
+    '{"msbuild-helpers": "keep", "compiler-server": "close"',
+    '["keep", "close"]',
+], ids=["no file", "torn", "no object"])
+def test_a_loop_file_that_cannot_be_read_closes_msbuild_helpers_and_keeps_the_compiler_server(
+        tmp_path, runner, text):
     if text is not None:
         given_a_loop_file_reading(tmp_path, text)
     write_suite(tmp_path, check("prove"))
@@ -2215,35 +2219,34 @@ def test_a_loop_file_that_does_not_say_keep_closes_the_build_helpers(tmp_path, r
 
     Suite(runner, tmp_path).run()
 
-    assert handed_by(runner) == {"prove": CLOSING}
+    assert handed_by(runner) == {"prove": CLOSES_MSBUILD_HELPERS}
 
 
-@pytest.mark.parametrize("answer, said", [("close", "1 false\n"), ("keep", "0 true\n")])
+@pytest.mark.parametrize("answered, said", READ_OVER_THE_DEVELOPER_S_OWN)
 def test_the_team_s_close_wins_over_the_developer_s_own_value_and_its_keep_leaves_it(
-        tmp_path, monkeypatch, answer, said):
-    monkeypatch.setenv("MSBUILDDISABLENODEREUSE", "0")
-    monkeypatch.setenv("UseSharedCompilation", "true")
-    given_build_helpers(tmp_path, answer)
+        tmp_path, monkeypatch, answered, said):
+    given_the_developer_s_own_build_helper_variables(monkeypatch)
+    given_build_helpers(tmp_path, answered)
     write_suite(tmp_path, check(sys.executable, "-c", SAYS_BUILD_HELPERS))
 
     assert Suite(Subprocess(), tmp_path).run().said == said
 
 
-def test_under_sidecar_steering_the_sidecar_s_build_helpers_answer_is_obeyed(
+def test_under_sidecar_steering_the_sidecar_s_build_helper_answers_are_obeyed(
         repo, runner, monkeypatch):
     sidecar = sidecar_steering(repo)
-    given_build_helpers(sidecar, "keep")
+    given_build_helpers(sidecar, answers("keep", "close"))
     write_suite(sidecar, check("prove"))
     given_every_program_passes(runner)
     monkeypatch.chdir(repo.work)
 
     suite_command(runner)
 
-    assert handed_by(runner) == {"prove": {}}
+    assert handed_by(runner) == {"prove": CLOSES_COMPILER_SERVER}
 
 
 def test_a_check_with_an_image_is_handed_nothing_about_build_helpers(repo, runner):
-    given_build_helpers(repo.work, "close")
+    given_build_helpers(repo.work, answers("close", "close"))
     given_a_suite_in_an_image(repo.work, "prove")
     docker = FakeDocker(runner)
 
@@ -2254,7 +2257,7 @@ def test_a_check_with_an_image_is_handed_nothing_about_build_helpers(repo, runne
 
 
 def test_a_trial_is_handed_nothing_about_build_helpers(repo, runner, monkeypatch):
-    given_build_helpers(repo.work, "close")
+    given_build_helpers(repo.work, answers("close", "close"))
     given_a_suite_in_an_image(repo.work, "prove")
     FakeDocker(runner)
     monkeypatch.chdir(repo.work)
@@ -2265,11 +2268,24 @@ def test_a_trial_is_handed_nothing_about_build_helpers(repo, runner, monkeypatch
 
 
 def test_a_change_of_the_developer_s_build_helper_variables_keeps_every_proof(repo, runner, monkeypatch):
-    given_build_helpers(repo.work, "close")
+    given_build_helpers(repo.work, answers("close", "close"))
     write_suite(repo.work, check("prove"))
     given_every_program_passes(runner)
     Suite(runner, repo.work).run()
-    monkeypatch.setenv("UseSharedCompilation", "true")
+    given_the_developer_s_own_build_helper_variables(monkeypatch)
+
+    Suite(runner, repo.work).run()
+
+    assert runner.started("prove") == [["prove"]]
+
+
+# The check ignores the settings file, because any file a check does not ignore is an input of its Proof.
+def test_a_change_of_the_team_s_build_helper_answers_keeps_every_proof(repo, runner):
+    given_build_helpers(repo.work, answers("close", "close"))
+    write_suite(repo.work, check("prove", ignores=[LOOP_FILE]))
+    given_every_program_passes(runner)
+    Suite(runner, repo.work).run()
+    given_build_helpers(repo.work, answers("keep", "keep"))
 
     Suite(runner, repo.work).run()
 

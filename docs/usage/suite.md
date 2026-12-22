@@ -405,32 +405,47 @@ directly, such as `bin/Debug/net10.0/Shop.Tests.exe`, with the arguments after `
 ### Build helpers: memory or speed
 
 A .NET build leaves **Build helpers** open: programs that stay open after the build ends, so that the
-next build starts faster. The Suite closes them when each command ends, both in the loop and when you
-run `skillworks-suite` yourself. The loop also closes the Build helpers of each build its Sessions
-start. So two loops on one PC do not hold each other's memory, and nothing of a run's builds stays
-open overnight.
-
-- **What it gives back.** On one large .NET repo, 3 to 5 GB stayed open after each build. Now none
-  does. The most memory a build uses while it runs drops only a little.
-- **What it costs.** Builds are slower. On that repo a small build took 39 seconds in place of 26, and
-  the Suite's build after one change took 82 seconds in place of 39. That is about 3 minutes a ticket.
-
-To keep the Build helpers open, set `build-helpers` in `docs/skillworks/loop.json`:
+next build starts faster. There are two kinds, and each has a key of its own in
+`docs/skillworks/loop.json`. Each key is `close` or `keep`. These are the defaults:
 
 ```json
-"build-helpers": "keep"
+"msbuild-helpers": "close",
+"compiler-server": "keep"
 ```
 
-Choose `keep` when your PCs have memory to spare and you want the speed, such as when each PC runs one
-loop at a time. `keep` covers both the Suite's builds and the builds the loop's Sessions start. With
-`close`, with no key, or with any other value, both close them.
+| Key | What it closes or keeps | With no key, or any other value | The variable `close` sets |
+|---|---|---|---|
+| `msbuild-helpers` | The **MSBuild helpers**, which each run a share of a build's projects. One build can leave many open, so their memory grows with each loop on the PC. | `close` | `MSBUILDDISABLENODEREUSE=1` |
+| `compiler-server` | The **Compiler server**, which compiles C#. Every build on the PC shares the one server, so two loops pay for its memory once. | `keep` | `UseSharedCompilation=false` |
 
-Two environment variables close them: `MSBUILDDISABLENODEREUSE=1` and `UseSharedCompilation=false`.
-The Suite gives them to each command it starts on the host, and the loop gives them to each Session it
-starts. With `close`, they win over a value you set on your own PC, so a run builds the same way on
-every PC. With `keep`, neither is set, and your own value stands. A check with an `image` gets neither,
-because its container is removed when the check ends. No command changes, so your Suite file needs no
-edit.
+The keys cover each build the Suite starts, both in the loop and when you run `skillworks-suite`
+yourself, and each build the loop's Sessions start. At the defaults, the MSBuild helpers close when a
+build ends, and the Compiler server stays open after the run.
+
+This is what each choice costs and gives back. The times are for a small build on one large .NET repo:
+
+| `msbuild-helpers` | `compiler-server` | A small build | What stays open |
+|---|---|---|---|
+| `keep` | `keep` | 26 seconds | Both kinds |
+| `close` | `keep` | About 5 seconds more, so about 31 | The Compiler server, about 2 GB |
+| `close` | `close` | 39 seconds | Neither kind |
+
+- **Set `compiler-server` to `close`** when your PCs are short of memory, and you want nothing of a
+  build to stay open.
+- **Set `msbuild-helpers` to `keep`** when your PCs have memory to spare and you want the fastest
+  builds, such as when each PC runs one loop at a time.
+
+Each key works without the other, so set only the one you want to change.
+
+The old `build-helpers` key does nothing now. `msbuild-helpers` and `compiler-server` took its place.
+If you set `build-helpers` to `keep`, set `msbuild-helpers` to `keep`. If you set it to `close` and
+still want the Compiler server closed, set `compiler-server` to `close`. Then delete the old key.
+
+The Suite gives the variables to each command it starts on the host, and the loop gives them to each
+Session it starts. A variable that `close` sets wins over a value you set on your own PC, so a run
+closes the same Build helpers on every PC. With `keep`, that key's variable is not set, and your own
+value stands. A check with an `image` gets neither, because its container is removed when the check
+ends. No command changes, so your Suite file needs no edit.
 
 A build you type, or start from an editor, is left alone. So is a Claude Code Session you start
 yourself.

@@ -3,5 +3,6 @@
   "target-branch": "<target-branch>",
   "co-authored-by": "hide",
   "session-trailer": "show",
-  "build-helpers": "close"
+  "msbuild-helpers": "close",
+  "compiler-server": "keep"
 }

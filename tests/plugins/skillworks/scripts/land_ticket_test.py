@@ -13,8 +13,8 @@ from pathlib import Path
 import pytest
 
 import land_ticket
-from conftest import (PLUGIN, SCRIPTS, Ran, RecordingRunner, Repo, check, git, launch, no_wait,
-                      project_suite, write_loop, write_suite)
+from conftest import (EACH_PAIR_OF_ANSWERS, PLUGIN, SCRIPTS, Ran, RecordingRunner, Repo, build_helper_variables_in,
+                      check, git, given_build_helpers, launch, no_wait, project_suite, write_loop, write_suite)
 from session.start import read_rule
 from steering.target_branch import LOOP_FILE
 from suite import SUITE_FILE, Suite
@@ -1244,7 +1244,10 @@ def test_a_landing_resumes_the_ticket_s_session_with_the_whole_call_a_loop_sessi
         repo.work.as_posix())
 
 
-def test_the_resolving_session_closes_its_build_helpers(repo, runner):
+@pytest.mark.parametrize("answered, handed", EACH_PAIR_OF_ANSWERS)
+def test_the_resolving_session_is_handed_the_variables_of_the_build_helpers_the_team_closes(
+        repo, runner, answered, handed):
+    given_build_helpers(repo.work, answered)
     given_the_suite_passes(runner)
     given_the_tracker_answers(runner)
     stub_session(repo, runner, staging(repo, "start\ntheir line\nmy line\n"))
@@ -1254,7 +1257,7 @@ def test_the_resolving_session_closes_its_build_helpers(repo, runner):
     run_land(runner, repo.work, 166, "session-abc")
 
     [changes] = [call.env for call in runner.made if call.args[0] == "claude"]
-    assert (changes.get("MSBUILDDISABLENODEREUSE"), changes.get("UseSharedCompilation")) == ("1", "false")
+    assert build_helper_variables_in(changes) == handed
 
 
 def test_a_refusal_stops_the_run_and_names_the_rule_that_fired(repo, runner):
