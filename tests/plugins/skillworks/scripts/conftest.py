@@ -240,7 +240,6 @@ def write_suite(tree, *checks, runs=None, baseline=None, prebuilds=None, full_ru
     return path.relative_to(tree).as_posix()
 
 
-BUILD_HELPER_VARIABLES = ("MSBUILDDISABLENODEREUSE", "UseSharedCompilation")
 CLOSES_MSBUILD_HELPERS = {"MSBUILDDISABLENODEREUSE": "1"}
 CLOSES_COMPILER_SERVER = {"UseSharedCompilation": "false"}
 CLOSES_BOTH = {**CLOSES_MSBUILD_HELPERS, **CLOSES_COMPILER_SERVER}
@@ -298,7 +297,7 @@ def given_build_helpers(top, answered):
 
 # A name handed as None is kept, because that takes the developer's own value away.
 def build_helper_variables_in(changes):
-    return {name: value for name, value in (changes or {}).items() if name in BUILD_HELPER_VARIABLES}
+    return {name: value for name, value in (changes or {}).items() if name in CLOSES_BOTH}
 
 
 # Shaped like this repo's own Suite file, so a caller's case reads the way the loop meets it here.
