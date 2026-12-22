@@ -160,6 +160,8 @@ def driver_in(repo, runner, monkeypatch):
     monkeypatch.delenv("OTEL_RESOURCE_ATTRIBUTES", raising=False)
     # A loop started from a bypass run inherits its mode, so a case sets the one it means.
     monkeypatch.delenv("SPEC_LOOP_PERMISSION_MODE", raising=False)
+    # The Seed's map is not filled, and a run says so, so only a case about the map reads that line.
+    write_reuse_map(repo.work)
     # A repo with no source file draws a warning about the Path rule setup ships.
     repo.write_commit(repo.work, "base.py", "base = 1", "Source")
     git(repo.work, "push", "--quiet", "origin", repo.target)
@@ -8731,3 +8733,205 @@ def test_a_run_without_sidecar_steering_writes_no_steering_commit(loop):
     loop.run(SPEC, "--dry-run")
 
     assert not (loop.records() / "steering.sha").exists()
+
+
+# --- the Reuse map -----------------------------------------------------------
+
+FORMS_AREA = "docs/skillworks/reuse/forms.md"
+
+GOOD_ROW = "| Read the base | `base` | `base.py` | |"
+
+BAD_ROW = "| Lay out a form | `Form` | `src/form.py` | It holds no state. |"
+
+SAID_OF_THE_BAD_ROW = "`Form` in docs/skillworks/reuse/forms.md: its path src/form.py is not on main"
+
+ONE_BAD_ROW = "LIST  the Reuse map has 1 bad row. Run /skillworks:update-reuse-map to mend it"
+
+NOT_FILLED = ("LIST  the Reuse map is not filled, so nobody has searched the code for Reusables yet. "
+              "Run /skillworks:update-reuse-map to fill it")
+
+
+def write_reuse_map(top, *rows, filled=True, area_file=True):
+    index = (SEEDS / "reuse.md").read_text(encoding="utf-8")
+    if filled:
+        index = index.replace("filled: false", "filled: true")
+    if rows or not area_file:
+        ruled = "| Area | What it covers | File |\n|---|---|---|\n"
+        index = index.replace(ruled, ruled + "| Forms | Laying out a form | `{}` |\n".format(FORMS_AREA))
+    path = Path(top) / "docs" / "skillworks" / "reuse.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(index, encoding="utf-8", newline="\n")
+    if rows and area_file:
+        held = Path(top) / FORMS_AREA
+        held.parent.mkdir(parents=True, exist_ok=True)
+        held.write_text("# Forms\n\n| Need | Use | Path | Trap |\n|---|---|---|---|\n"
+                        + "".join(row + "\n" for row in rows), encoding="utf-8", newline="\n")
+
+
+# The Sessions read the map in worktrees cut from origin, so a case about its rows puts it there.
+def given_a_reuse_map(loop, *rows, **shape):
+    write_reuse_map(loop.repo.work, *rows, **shape)
+    git(loop.repo.work, "add", "docs/skillworks")
+    git(loop.repo.work, "commit", "--quiet", "-m", "The Reuse map")
+    git(loop.repo.work, "push", "--quiet", "origin", loop.repo.target)
+
+
+def finished(loop):
+    given_the_tracker_holds(loop, ONE_CLOSED_TICKET)
+    given_sessions_that_report(loop)
+    given_the_closed_ticket_landed_after_the_base(loop)
+    return loop.run(SPEC)
+
+
+def stopped_at_the_first_ticket(loop, *lines):
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    given_sessions_that_report(loop).says["implement"] = "\n".join((A_BLOCKED,) + lines)
+    return loop.run(SPEC)
+
+
+def map_lines(loop):
+    return [unstamped(line) for line in loop.log().split("\n") if "Reuse map" in line]
+
+
+def test_a_run_with_a_bad_row_finishes_and_lists_the_row_with_the_command_that_mends_it(loop):
+    given_a_reuse_map(loop, GOOD_ROW, BAD_ROW)
+
+    ran = finished(loop)
+
+    assert ran.status == 0, said(ran)
+    assert last_stamped(loop) == ONE_BAD_ROW
+    assert lines_under(loop, ONE_BAD_ROW) == ["      " + SAID_OF_THE_BAD_ROW]
+
+
+def test_a_run_that_stops_lists_the_bad_rows_after_the_stop(loop):
+    given_a_reuse_map(loop, BAD_ROW)
+
+    ran = stopped_at_the_first_ticket(loop)
+
+    assert ran.status == 1
+    assert last_stamped(loop) == ONE_BAD_ROW
+
+
+@pytest.mark.parametrize("path", ["src/forms", "src/forms/", "src/forms/box one é.py"])
+def test_a_row_whose_path_is_a_folder_or_a_file_on_the_target_branch_is_no_bad_row(loop, path):
+    (loop.repo.work / "src" / "forms").mkdir(parents=True)
+    loop.repo.write_commit(loop.repo.work, "src/forms/box one é.py", "box = 1", "A form")
+    given_a_reuse_map(loop, BAD_ROW, "| Lay out a box | `Box` | `{}` | |".format(path))
+
+    finished(loop)
+
+    assert lines_under(loop, ONE_BAD_ROW) == ["      " + SAID_OF_THE_BAD_ROW]
+
+
+def test_a_row_whose_path_is_only_in_the_checkout_is_a_bad_row(loop):
+    given_a_reuse_map(loop, BAD_ROW)
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    given_sessions_that_report(loop).says["implement"] = A_BLOCKED
+    # Written last, because the Suite above is committed and pushed with every file in the checkout.
+    (loop.repo.work / "src").mkdir()
+    (loop.repo.work / "src" / "form.py").write_text("form = 1\n", encoding="utf-8")
+
+    loop.run(SPEC)
+
+    assert lines_under(loop, ONE_BAD_ROW) == ["      " + SAID_OF_THE_BAD_ROW]
+
+
+def test_an_area_whose_file_is_missing_is_listed_as_a_bad_row_and_the_run_finishes(loop):
+    given_a_reuse_map(loop, area_file=False)
+
+    ran = finished(loop)
+
+    assert ran.status == 0, said(ran)
+    assert lines_under(loop, ONE_BAD_ROW) == [
+        "      the area Forms: its file docs/skillworks/reuse/forms.md is missing"]
+
+
+def test_a_malformed_row_is_listed_and_the_run_finishes(loop):
+    given_a_reuse_map(loop, "| Send a mail | `Mailer`", "| Send a letter", BAD_ROW)
+
+    ran = finished(loop)
+
+    assert ran.status == 0, said(ran)
+    assert lines_under(
+        loop, "LIST  the Reuse map has 3 bad rows. Run /skillworks:update-reuse-map to mend them") == [
+            "      `Mailer` in docs/skillworks/reuse/forms.md: it names no path",
+            "      the row for \"Send a letter\" in docs/skillworks/reuse/forms.md: it names no path",
+            "      " + SAID_OF_THE_BAD_ROW]
+
+
+def test_a_run_whose_map_is_not_filled_finishes_and_names_the_command_that_fills_it(loop):
+    given_a_reuse_map(loop, filled=False)
+
+    ran = finished(loop)
+
+    assert ran.status == 0, said(ran)
+    assert map_lines(loop) == [NOT_FILLED]
+
+
+def test_a_run_that_stops_says_the_map_is_not_filled_after_the_stop(loop):
+    given_a_reuse_map(loop, filled=False)
+
+    stopped_at_the_first_ticket(loop)
+
+    assert last_stamped(loop) == NOT_FILLED
+
+
+def test_a_map_not_filled_that_holds_a_bad_row_says_both(loop):
+    given_a_reuse_map(loop, BAD_ROW, filled=False)
+
+    finished(loop)
+
+    assert map_lines(loop) == [ONE_BAD_ROW, NOT_FILLED]
+
+
+def test_a_filled_map_with_no_bad_row_adds_nothing_to_the_log(loop):
+    given_a_reuse_map(loop, GOOD_ROW)
+
+    finished(loop)
+
+    assert map_lines(loop) == []
+
+
+def test_what_the_run_says_of_the_map_comes_after_the_list_its_sessions_wrote(loop):
+    given_a_reuse_map(loop, BAD_ROW)
+
+    stopped_at_the_first_ticket(loop, A_CHOICE)
+
+    said_at_the_end = [unstamped(line) for line in loop.log().split("\n") if unstamped(line).startswith("LIST")]
+    assert said_at_the_end == [
+        "LIST  this run wrote 0 Departures, made 1 Choice and named 0 Hand checks", ONE_BAD_ROW]
+
+
+def test_the_cut_is_handed_the_bad_rows_and_told_to_use_none_of_them(loop, runner):
+    given_a_reuse_map(loop, GOOD_ROW, BAD_ROW)
+
+    cut_and_built(loop)
+
+    assert prompt_asking(runner, CUT_TICKETS).endswith(
+        "\n\n## The bad rows of the Reuse map\n\nEach line below names a row or an area file of the Reuse map "
+        "that points to nothing. Use none of them, name none of them in a ticket, and mend none of them.\n\n"
+        + SAID_OF_THE_BAD_ROW + "\n")
+
+
+def test_the_cut_is_handed_nothing_about_the_map_when_no_row_is_bad(loop, runner):
+    given_a_reuse_map(loop, GOOD_ROW, filled=False)
+
+    cut_and_built(loop)
+
+    assert "Reuse map" not in prompt_asking(runner, CUT_TICKETS)
+
+
+def test_under_sidecar_steering_the_map_is_read_from_the_sidecar(loop):
+    given_a_reuse_map(loop, filled=False)
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+    write_reuse_map(given_a_plain_sidecar_below_a_git_repo(loop), BAD_ROW)
+
+    loop.run(SPEC)
+
+    assert (map_lines(loop), lines_under(loop, ONE_BAD_ROW)) == (
+        [ONE_BAD_ROW], ["      " + SAID_OF_THE_BAD_ROW])
+
+
+@pytest.mark.parametrize("line", [ONE_BAD_ROW, "      " + SAID_OF_THE_BAD_ROW.replace("main", "master"), NOT_FILLED])
+def test_the_reading_a_run_page_shows_the_lines_about_the_reuse_map(line):
+    assert line in page_text(READING_A_RUN_PAGE)

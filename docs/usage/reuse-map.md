@@ -5,8 +5,9 @@ a service or a helper that serves more than one feature. The **Reuse map** is yo
 its Reusables. Each row names a need and the Reusable that meets it. It is not a full list of your code.
 
 The map is [Steering](steering.md), so your team owns it. It is not a rule: `CLAUDE.md` does not import
-it and no hook loads it, so it costs a Session nothing until the Session reads it. No step of the loop
-reads it yet.
+it and no hook loads it, so it costs a Session nothing until the Session reads it. At the start of a run
+the loop checks its rows, as [Bad rows](#bad-rows) says. No step of the loop reads the rows for its work
+yet.
 
 ## The index
 
@@ -95,6 +96,24 @@ keeps what you have:
   when it can show one, and removes the row when the part is gone. When it cannot tell, it leaves the row
   and names it at the end.
 - It leaves all other text and rows as you wrote them, your uncommitted edits among them.
+
+## Bad rows
+
+A bad row is a row whose path is not a file or a folder on the Target branch. A row that names no path is
+one too, and so is an area whose file is missing. A rename or a removal made by hand is the usual cause.
+
+At the start of a run the loop checks every row. It reads the map from the Target branch on `origin`, or
+from the Sidecar under [Sidecar Steering](steering.md#steering-in-the-sidecar). So a change to the map in
+your repo counts once it is on that branch.
+
+A bad row never stops a run. The loop skips it: it tells the Session that cuts the tickets which rows are
+bad, and to use none of them. The end of the run lists each one, as
+[Reading a run](the-loop/reading-a-run.md) shows. No script mends a row.
+
+To mend the bad rows, run `/skillworks:update-reuse-map`, or change the rows by hand. Then commit the
+change.
+
+The end of the run also says when the map is not filled. That never stops a run either.
 
 ## Leave a part out
 

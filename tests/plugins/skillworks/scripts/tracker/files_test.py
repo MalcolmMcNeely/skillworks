@@ -16,7 +16,7 @@ from conftest import Ran, RecordingRunner, Repo, git, write_steering
 from runner import Subprocess
 from sidecar.locator import sidecar_of
 from sidecar.sidecar import WAIT_SECONDS, Sidecar
-from spec_loop_test import Sessions, given_a_suite_that_passes
+from spec_loop_test import Sessions, given_a_suite_that_passes, write_reuse_map
 from steering.target_branch import LOOP_FILE
 from stop import REFUSED, Stop
 from tracker import close, publish, show
@@ -528,6 +528,8 @@ def test_in_pr_mode_the_run_closes_the_spec_in_the_sidecar_and_never_calls_gh(dr
 
 
 def test_in_pr_mode_the_last_lines_ask_for_the_pull_request_from_the_spec_branch(driver):
+    # A run whose map is not filled says so below these lines.
+    write_reuse_map(driver.repo.work)
     given_sessions_that_finish_on_the_spec_branch(driver)
 
     ran = driver.run()

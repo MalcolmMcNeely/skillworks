@@ -65,6 +65,7 @@ from position.position import (BASELINE, BUILDING, CUTTING, DEEPENING_CHECK, DON
                                PATIENCE, POSITION, SIMPLIFY_CHECK, STOPPED, Position,
                                position_time, written_whole)
 from position.position import FULL_RUN as DOING_FULL_RUN
+from reuse_map.bad_rows import check_reuse_map
 from runner import Subprocess
 from seed_steering import missing_steering
 from session.start import start_session
@@ -179,6 +180,12 @@ SPEC_HANDED = (
 DRIFT_HANDED = (
     "A build of this spec wrote each `DEPARTS` line below, in this run or an earlier one. Judge each "
     "one as the skill says under Judging a Departure.")
+
+CUT_HANDED = (
+    "Each line below names a row or an area file of the Reuse map that points to nothing. Use none "
+    "of them, name none of them in a ticket, and mend none of them.")
+
+UPDATE_REUSE_MAP = PLUGIN + "update-reuse-map"
 
 STEPS = (
     (Step("build", PLUGIN + "implement {} --stop-after-tests",
@@ -571,6 +578,8 @@ class Loop:
         self.left_full_run_tree = ""
 
         self.listed = []
+        # None until the run has read it, so a run that stopped before then says nothing of the map.
+        self.reuse_map = None
         self.built = {}
         self.deepening_tickets = {}
         self.simplify_tickets = {}
@@ -1001,7 +1010,23 @@ class Loop:
                  "departures": lines_opening(held, "DEPARTS"), "result": as_kept(ran.out)}
         appended(self.journal, json.dumps(entry) + "\n")
 
-    # Said at a stop as well as at a clean finish, so a Hand check is never lost mid-log.
+    # Said at a stop as well as at a clean finish, so nothing a person may act on is lost mid-log.
+    def list_at_the_end(self):
+        self.list_what_sessions_wrote()
+        self.list_the_reuse_map()
+
+    def list_the_reuse_map(self):
+        if self.reuse_map is None:
+            return
+        bad = self.reuse_map.bad
+        if bad:
+            self.say("LIST  the Reuse map has {}. Run {} to mend {}{}".format(
+                how_many(len(bad), "bad row", "bad rows"), UPDATE_REUSE_MAP,
+                "it" if len(bad) == 1 else "them", "".join("\n      " + said for said in bad)))
+        if not self.reuse_map.filled:
+            self.say("LIST  the Reuse map is not filled, so nobody has searched the code for "
+                     "Reusables yet. Run {} to fill it".format(UPDATE_REUSE_MAP))
+
     def list_what_sessions_wrote(self):
         self.list_deepenings_built()
         self.list_simplify_built()
@@ -1355,6 +1380,14 @@ class Loop:
                        "Baseline did not start.".format(tree))
         self.say("      removed the worktree a stopped Baseline left at {}".format(tree))
 
+    # --- the Reuse map -------------------------------------------------------
+
+    def read_reuse_map(self):
+        self.reuse_map = check_reuse_map(self.runner, self.root, self.target)
+        if self.reuse_map.fault:
+            self.say("WARN  the paths of the Reuse map were not checked, because git would not list "
+                     "origin/{}: {}".format(self.target, self.reuse_map.fault))
+
     # --- the Cut -------------------------------------------------------------
 
     # Typed and not called through the Skill tool, because the Skill tool refuses a hidden skill.
@@ -1380,7 +1413,8 @@ class Loop:
             result = self.run_clean_session(
                 "cut", "Cut", self.cut_asks(),
                 Recorded(CUT_RECORDED, lambda: self.tracker.tickets(self.spec), self.cut_owed()),
-                TOLD_TO_BUILD + CUT_UNATTENDED, NUDGE_TAILS[TOLD_TO_BUILD])
+                TOLD_TO_BUILD + CUT_UNATTENDED, NUDGE_TAILS[TOLD_TO_BUILD],
+                handed("The bad rows of the Reuse map", CUT_HANDED, self.reuse_map.bad))
         shown = str(field(result, "result")).rstrip("\n")
         if shown:
             self.wrote(shown + "\n")
@@ -2314,6 +2348,7 @@ class Loop:
         if not fetch_origin(self.runner, self.root.as_posix(), self.target, self.err, self.wait):
             raise stop("ABORT could not fetch {} from origin".format(self.target))
         self.check_the_list()
+        self.read_reuse_map()
 
         # Written once, so a resumed run still measures from where the first run started.
         held = self.log_dir / "base.sha"
@@ -2372,7 +2407,7 @@ def main(argv, runner, out, err, wait, clock, replace):
         spec, dry, mode = arguments(argv)
         loop = Loop(runner, spec, out, err, wait, mode, clock, replace)
         loop.run(dry)
-        loop.list_what_sessions_wrote()
+        loop.list_at_the_end()
         loop.moved(FINISHED)
         return 0
     except Stop as stopped:
@@ -2381,7 +2416,7 @@ def main(argv, runner, out, err, wait, clock, replace):
         else:
             # A refusal from a script the loop reads ends its line itself, and say ends it again.
             loop.say(stopped.said.rstrip("\n"))
-            loop.list_what_sessions_wrote()
+            loop.list_at_the_end()
             loop.stopped_on(stopped.said.rstrip("\n"))
         return stopped.status
     except Exception as failed:
@@ -2395,7 +2430,7 @@ def main(argv, runner, out, err, wait, clock, replace):
                 "in {}. Rerun with: spec-loop {}".format(
                     type(failed).__name__, failed, loop.log.as_posix(), loop.spec))
         loop.say(said)
-        loop.list_what_sessions_wrote()
+        loop.list_at_the_end()
         loop.stopped_on(said)
         return REFUSED
     finally:

@@ -116,6 +116,20 @@ Each Departure in the list is a point where two parts of the ticket or the spec 
 first. Each Hand check in the list is a check for you to run. When the loop ends, the Session that
 started it names each item in the list to you, one by one.
 
+After these lists, the driver says what it found in [the Reuse map](../reuse-map.md) at the start of the
+run. One `LIST` line counts the bad rows and names the command that mends them, and each bad row
+follows it. Another `LIST` line says that the map is not filled, and names the command that fills it.
+Each line is there only when it has something to say, after a stop as well as after a clean finish:
+
+```
+2026-09-28 18:52:31 LIST  the Reuse map has 1 bad row. Run /skillworks:update-reuse-map to mend it
+      `Form` in docs/skillworks/reuse/forms.md: its path src/form.py is not on master
+2026-09-28 18:52:31 LIST  the Reuse map is not filled, so nobody has searched the code for Reusables yet. Run /skillworks:update-reuse-map to fill it
+```
+
+Neither one stops a run. [Bad rows](../reuse-map.md#bad-rows) says what makes a row bad. A run that stops
+before it has fetched the Target branch has not read the map, so it says nothing about it.
+
 A check that flakes in a ticket's `suite` step, or in its landing, adds a `FLAKE` line that names
 the check and the file that keeps its red output:
 

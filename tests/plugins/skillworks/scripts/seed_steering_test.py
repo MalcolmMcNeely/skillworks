@@ -4145,8 +4145,12 @@ def reuse_map_page_section(heading):
     ("Run the skill again", "It changes or removes a row only when the row's path points to no file or folder."),
     ("Leave a part out", "the next run adds it back"),
     ("Leave a part out", 'under "Leave out"'),
+    ("Bad rows", "A bad row is a row whose path is not a file or a folder on the Target branch."),
+    ("Bad rows", "A bad row never stops a run."),
+    ("Bad rows", "The loop skips it"),
+    ("Bad rows", "run `/skillworks:update-reuse-map`"),
 ])
-def test_the_reuse_map_page_says_how_to_fill_the_map_and_run_the_skill_again(heading, said):
+def test_the_reuse_map_page_says_how_to_fill_the_map_keep_it_and_mend_its_bad_rows(heading, said):
     assert said in reuse_map_page_section(heading)
 
 
