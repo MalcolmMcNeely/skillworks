@@ -33,7 +33,8 @@
       "description": "Breaks the spec into tickets, each with the tickets that block it.",
       "on-demand": [
         "docs/skillworks/issue-tracker.md",
-        "docs/skillworks/domain.md"
+        "docs/skillworks/domain.md",
+        "docs/skillworks/reuse.md"
       ]
     },
     {

@@ -6,8 +6,8 @@ its Reusables. Each row names a need and the Reusable that meets it. It is not a
 
 The map is [Steering](steering.md), so your team owns it. It is not a rule: `CLAUDE.md` does not import
 it and no hook loads it, so it costs a Session nothing until the Session reads it. At the start of a run
-the loop checks its rows, as [Bad rows](#bad-rows) says. No step of the loop reads the rows for its work
-yet.
+the loop checks its rows, as [Bad rows](#bad-rows) says, and the Cut reads the map, as
+[How the loop uses the map](#how-the-loop-uses-the-map) says.
 
 ## The index
 
@@ -58,6 +58,16 @@ The index ends with the state of the map. Setup writes `filled: false`.
 An unfilled map never means "there are no Reusables". `/skillworks:update-reuse-map` sets `filled` to
 `true` once it has searched the code, also when it finds no Reusable. If you fill the map by hand, set it
 yourself.
+
+## How the loop uses the map
+
+The Cut is the step that breaks a spec into tickets. The Cut reads the index, then the file of each area
+the spec's work touches, once for the whole spec. It writes the Reusables each ticket uses into that
+ticket, so no build has to search for them again.
+[The Reusables a ticket names](the-loop/tickets.md#the-reusables-a-ticket-names) says what a ticket holds.
+
+When the map is not filled, the Cut searches the code itself for Reusables the spec's work needs. So the
+loop helps you before you fill the map. The Cut never writes to the map.
 
 ## Fill the map
 

@@ -1792,6 +1792,77 @@ def test_the_tickets_keep_each_surface_inside_the_ticket_that_needs_it():
     assert "No ticket only updates a Surface" in to_tickets
 
 
+def flat_to_tickets():
+    return " ".join(skill_text("to-tickets").split())
+
+
+@pytest.mark.parametrize("said", [
+    "Read the Reuse map once, for the whole spec",
+    "Start with its index, `steering-file docs/skillworks/reuse.md`.",
+    "read the file of each area the spec's work touches, with `steering-file <path>`, and no other area file",
+])
+def test_the_cut_reads_the_index_then_only_the_areas_the_work_touches_once_for_the_spec(said):
+    assert said in flat_to_tickets()
+
+
+@pytest.mark.parametrize("said", [
+    "An area file that is missing never stops the work",
+    "Use no row the driver told you is bad",
+])
+def test_the_cut_goes_on_past_a_bad_row_and_uses_none(said):
+    assert said in flat_to_tickets()
+
+
+@pytest.mark.parametrize("said", [
+    "**When `filled` is anything but `true`, the map is not filled.**",
+    "Never take it to mean that there are no Reusables.",
+    "Search the code yourself for Reusables the spec's work needs",
+    "Write nothing to the map",
+])
+def test_the_cut_searches_the_code_when_the_map_is_not_filled_and_leaves_the_map_alone(said):
+    assert said in flat_to_tickets()
+
+
+def reusables_example():
+    [example] = [fence for fence in worked_examples(skill_text("to-tickets")) if "## Reusables" in fence]
+    return example
+
+
+def test_each_line_of_the_reusables_section_names_the_reusable_its_path_its_use_and_its_trap():
+    assert "- `<Use>` in `<Path>`: <what this ticket uses it for>. Trap: <Trap>." in reusables_example()
+
+
+def test_the_reusables_section_leaves_it_open_to_the_build_whether_a_reusable_fits():
+    assert ("Use each Reusable below where it fits. This ticket leaves open whether one fits, so the build judges that."
+            in reusables_example())
+
+
+def test_a_new_reusable_carries_its_whole_planned_row_and_its_area_marked_as_new():
+    assert "- **New**, in the area <Area>. Need: <Need>. Use: `<Use>`. Path: `<Path>`. Trap: <Trap>." in reusables_example()
+
+
+@pytest.mark.parametrize("said", [
+    "A ticket with no Reusable to use or make has no such section.",
+    "This section is an exception to any advice in the ticket shape against paths, because the path is what the build needs",
+    "The team's ticket shape needs no edit for it.",
+])
+def test_the_cut_says_when_a_ticket_has_no_reusables_section_and_why_the_section_holds_paths(said):
+    assert said in flat_to_tickets()
+
+
+@pytest.mark.parametrize("said", [
+    "Plan each new Reusable the spec names",
+    "when two or more of its tickets need the same new part",
+    "That ticket blocks each other ticket that uses the Reusable",
+])
+def test_the_cut_plans_a_new_reusable_in_one_ticket_that_blocks_each_ticket_that_uses_it(said):
+    assert said in flat_to_tickets()
+
+
+def test_to_tickets_carries_no_fact_about_this_repo():
+    assert [fact for fact in THIS_REPO if fact in skill_text("to-tickets")] == []
+
+
 def test_the_spec_review_checks_each_surface_the_spec_names_for_the_ticket():
     review = axis_text("review-spec")
 
@@ -2276,9 +2347,14 @@ def test_to_tickets_stops_when_the_domain_docs_are_missing():
     assert stops("to-tickets", read_of("docs/skillworks/domain.md"))
 
 
+def test_to_tickets_stops_when_the_index_of_the_reuse_map_is_missing():
+    assert stops("to-tickets", read_of("docs/skillworks/reuse.md"))
+
+
 def test_to_tickets_begins_its_last_message_with_a_blocked_line_under_the_loop_when_a_file_or_the_ticket_shape_is_missing():
     assert stops("to-tickets", "`BLOCKED`", "Under the spec loop", "begin your last message",
-                 read_of("docs/skillworks/issue-tracker.md"), read_of("docs/skillworks/domain.md"), '"The ticket shape"')
+                 read_of("docs/skillworks/issue-tracker.md"), read_of("docs/skillworks/domain.md"),
+                 read_of("docs/skillworks/reuse.md"), '"The ticket shape"')
 
 
 def test_to_tickets_ends_a_command_that_stops_twice_on_one_fault_on_the_blocked_line_under_the_loop():
@@ -3171,7 +3247,7 @@ STEERING_READERS = {
     "surfaces.md": ["grill/SKILL.md", "to-spec/SKILL.md", "spec-drift-check/SKILL.md", "review-changes/spec.md"],
     "deepening-check.md": ["spec-deepening-check/SKILL.md"],
     "simplify-check.md": ["spec-simplify-check/SKILL.md"],
-    "reuse.md": ["update-reuse-map/SKILL.md", "skillworks-setup/SKILL.md"],
+    "reuse.md": ["update-reuse-map/SKILL.md", "skillworks-setup/SKILL.md", "to-tickets/SKILL.md"],
 }
 
 
@@ -4154,6 +4230,24 @@ def test_the_reuse_map_page_says_how_to_fill_the_map_keep_it_and_mend_its_bad_ro
     assert said in reuse_map_page_section(heading)
 
 
+@pytest.mark.parametrize("said", [
+    "The Cut reads the index, then the file of each area the spec's work touches, once for the whole spec.",
+    "It writes the Reusables each ticket uses into that ticket",
+    "When the map is not filled, the Cut searches the code itself",
+])
+def test_the_reuse_map_page_says_how_the_cut_uses_the_map(said):
+    assert said in reuse_map_page_section("How the loop uses the map")
+
+
+def steering_page_reuse_map_row():
+    [row] = [line for line in STEERING_PAGE.read_text(encoding="utf-8").splitlines() if line.startswith("| `reuse.md` |")]
+    return row
+
+
+def test_the_steering_page_says_the_cut_reads_the_reuse_map():
+    assert "The Cut, which writes into each ticket the Reusables it uses." in steering_page_reuse_map_row()
+
+
 def test_what_next_names_update_reuse_map_among_the_skills_for_any_time():
     any_time = section(skill_text("what-next"), "Skills for any time")
 
@@ -4161,9 +4255,7 @@ def test_what_next_names_update_reuse_map_among_the_skills_for_any_time():
 
 
 def test_the_steering_page_says_which_skill_fills_the_reuse_map():
-    [row] = [line for line in STEERING_PAGE.read_text(encoding="utf-8").splitlines() if line.startswith("| `reuse.md` |")]
-
-    assert "`/skillworks:update-reuse-map`" in row
+    assert "`/skillworks:update-reuse-map`" in steering_page_reuse_map_row()
 
 
 def update_reuse_map_section(heading):

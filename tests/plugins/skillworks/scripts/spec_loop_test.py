@@ -6737,6 +6737,16 @@ def test_the_tickets_page_holds_the_cut_picking_claiming_and_the_worktrees():
     assert "### Worktrees and Job branches" not in overview
 
 
+@pytest.mark.parametrize("said", [
+    "Each line names the Reusable, its path, what the ticket uses it for, and its trap when it has one.",
+    "A ticket with no Reusable to use or make has no such section.",
+    "When the map is not filled, the Cut searches the code",
+    "It does not write to the map.",
+])
+def test_the_tickets_page_says_what_the_reusables_section_holds_and_what_an_unfilled_map_changes(said):
+    assert said in flat(page_section(page_text(TICKETS_PAGE), "## The Reusables a ticket names"))
+
+
 def overview_table_links():
     table = page_section((ROOT / LOOP_OVERVIEW).read_text(encoding="utf-8"), "## The pages of the loop")
     return re.findall(r"^\| \[[^\]]+\]\(([^)]+)\) \|", table, re.MULTILINE)
@@ -8138,6 +8148,13 @@ def test_the_step_list_holds_the_steps_of_the_dev_loop_in_order():
         ("sweep", THE_SPEC_LOOP), ("suite", THE_SPEC_LOOP), ("finish", THE_SPEC_LOOP),
         ("deepening-check", THE_SPEC_LOOP), ("simplify-check", THE_SPEC_LOOP),
         ("drift-check", THE_SPEC_LOOP), ("name-check", THE_SPEC_LOOP)]
+
+
+def test_the_cut_reads_the_tracker_the_domain_docs_and_the_reuse_map_on_demand():
+    held = {step["name"]: step["on-demand"] for step in listed_steps()}
+
+    assert held["cut"] == ["docs/skillworks/issue-tracker.md", "docs/skillworks/domain.md",
+                           "docs/skillworks/reuse.md"]
 
 
 def test_the_deepening_check_reads_its_own_file_the_tracker_and_the_domain_docs_on_demand():

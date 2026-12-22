@@ -13,7 +13,7 @@ Read each Steering file with `steering-file <path>`, and never by another route.
 
 Read `steering-file docs/skillworks/issue-tracker.md`. Its section "The ticket shape" is the team's taste in tickets: their size, their title and the template each one fills. Read it before step 3, and shape every ticket by it.
 
-If `steering-file docs/skillworks/issue-tracker.md` or `steering-file docs/skillworks/domain.md`, which step 2 reads, says the file is missing, or the tracker docs hold no section "The ticket shape", stop. Tell the user which is missing, the file or the section, that `/skillworks:skillworks-setup` writes it, and that no ticket was made. Under the spec loop this is work you cannot do, so begin your last message with a line that starts with `BLOCKED` and holds that message: the driver reads that line and stops the loop at once.
+If `steering-file docs/skillworks/issue-tracker.md`, or `steering-file docs/skillworks/domain.md` or `steering-file docs/skillworks/reuse.md`, which step 2 reads, says the file is missing, or the tracker docs hold no section "The ticket shape", stop. Tell the user which is missing, the file or the section, that `/skillworks:skillworks-setup` writes it, and that no ticket was made. Under the spec loop this is work you cannot do, so begin your last message with a line that starts with `BLOCKED` and holds that message: the driver reads that line and stops the loop at once.
 
 ## Process
 
@@ -26,6 +26,12 @@ Work from whatever is already in the conversation context. If the user passes a 
 Read `steering-file docs/skillworks/domain.md`: it says where this repo keeps its glossary and its ADRs. Then, if you have not already explored the codebase, do so to understand the current state of the code. Ticket titles and descriptions use the glossary's vocabulary, and respect the ADRs in the area you're touching.
 
 Look for opportunities to prefactor the code to make the implementation easier. "Make the change easy, then make the easy change."
+
+**Read the Reuse map once, for the whole spec.** A Reusable is code the team wants used again and never built a second time, and the Reuse map is the team's list of them. You look here so that no build has to repeat the search. Start with its index, `steering-file docs/skillworks/reuse.md`. Then read the file of each area the spec's work touches, with `steering-file <path>`, and no other area file. Note each Reusable that meets a need of the spec's work.
+
+An area file that is missing never stops the work: go on without it. Use no row the driver told you is bad, and no row whose path is not in the checkout. Leave such a row as it is, because a person mends it.
+
+**When `filled` is anything but `true`, the map is not filled.** Nobody has searched the code yet. Never take it to mean that there are no Reusables. Use the rows it does hold in the same way. Search the code yourself for Reusables the spec's work needs, and for no others. A part counts when more than one feature uses it or is meant to, and when the index's "Leave out" list does not name it. Write nothing to the map, because `/skillworks:update-reuse-map` fills it.
 
 ### 3. Draft vertical slices
 
@@ -43,6 +49,23 @@ Break the work into **tracer bullet** tickets.
 Give each ticket its **blocking edges** — the other tickets that must complete before it can start. A ticket with no blockers can start immediately.
 
 **Keep each Surface in step, ticket by ticket.** A Surface is a place a change can have to reach besides the code that does the work, such as the README or the user docs. The spec's Surfaces section names each Surface the change touches, with what it has to say once the change Lands. Place each Surface's work inside the ticket whose change needs it, and name the Surface and its requirement in that ticket's body, so every ticket that Lands leaves each Surface in step. No ticket only updates a Surface: a Surface would be wrong between the ticket that changed the behaviour and the one that described it. A spec whose Surfaces section says "None", or that has none, adds nothing here.
+
+**Name the Reusables in each ticket that uses one.** Such a ticket carries a `## Reusables` section, after the part of its body that says what to build, so the build knows what to use before it writes code. Copy the first two sentences as they are, and write one line for each Reusable:
+
+```markdown
+## Reusables
+
+Use each Reusable below where it fits. This ticket leaves open whether one fits, so the build judges that.
+
+- `<Use>` in `<Path>`: <what this ticket uses it for>. Trap: <Trap>.
+- **New**, in the area <Area>. Need: <Need>. Use: `<Use>`. Path: `<Path>`. Trap: <Trap>.
+```
+
+The names in the brackets are the columns of the map: Use is the Reusable's name, Path is its full path from the repo root, and Trap is what goes wrong when it is used without care. Leave out `Trap:` when there is none. For a Reusable you found in the code, write the same line from what the code shows. A ticket with no Reusable to use or make has no such section.
+
+This section is an exception to any advice in the ticket shape against paths, because the path is what the build needs to find the code. The team's ticket shape needs no edit for it.
+
+**Plan each new Reusable in one ticket.** Plan each new Reusable the spec names. You may also plan one the spec does not name, when two or more of its tickets need the same new part and no Reusable that exists meets the need. One ticket makes it, and carries its planned row as the line marked **New**. Take the area from the index, or give a short name to a new one when none fits. That ticket blocks each other ticket that uses the Reusable, so the code is there when they need it. Each of those tickets names the Reusable in a line of the first form, with the planned path and the title of the ticket that makes it.
 
 **Wide refactors are the exception to vertical slicing.** A **wide refactor** is one mechanical change — rename a column, retype a shared symbol — whose **blast radius** fans across the whole codebase, so a single edit breaks thousands of call sites at once and no vertical slice can land green. Don't force it into a tracer bullet; sequence it as **expand–contract**. First expand: add the new form beside the old so nothing breaks. Then migrate the call sites over in batches sized by blast radius (per package, per directory), each batch its own ticket blocked by the expand, keeping CI green batch to batch because the old form still exists. Finally contract: delete the old form once no caller remains, in a ticket blocked by every migrate batch. When even the batches can't stay green alone, make them one ticket, and say in the breakdown why it is larger than the ticket shape allows: the loop Lands a ticket only when the checks are green, so a batch that is red alone would never Land.
 

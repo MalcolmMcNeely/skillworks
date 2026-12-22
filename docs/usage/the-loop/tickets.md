@@ -40,6 +40,27 @@ Another name there means it lets the ticket go and moves on. With `files`, there
 
 Open tickets that are all blocked or claimed by someone else stop the run with a `STUCK` line.
 
+## The Reusables a ticket names
+
+The Cut reads your [Reuse map](../reuse-map.md) once for the spec. Each ticket that uses a Reusable
+carries a `## Reusables` section, so the build knows what to use before it writes code. Each line names
+the Reusable, its path, what the ticket uses it for, and its trap when it has one. A ticket with no
+Reusable to use or make has no such section.
+
+The section tells the build to use each Reusable where it fits, and leaves it to the build to judge
+whether one fits. It holds paths even where "The ticket shape" advises against them, because the path is
+what the build needs. You do not have to change your ticket shape for it.
+
+A ticket that makes a new Reusable carries its planned row in the same section: the need, the name, the
+path, the trap and the area it goes in. The line is marked **New**. That ticket blocks each ticket that
+uses the Reusable. The Cut plans each new Reusable the spec names. It may also plan one the spec does
+not name, when two or more tickets need the same new part.
+
+The Cut uses none of the [bad rows](../reuse-map.md#bad-rows) the script found at the start of the run.
+
+When the map is not filled, the Cut searches the code for Reusables the spec's work needs, and writes
+the same section from what it finds. It does not write to the map.
+
 ## Worktrees and Job branches
 
 Each ticket is built in a worktree of its own, cut from the newest Target branch on `origin`:
