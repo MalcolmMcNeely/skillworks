@@ -58,6 +58,7 @@ from fetch_origin import fetch_origin
 from judges.judges import DEEPENING, DRIFT, JUDGES, NAME, SIMPLIFY, told_to_judge
 from judges.earlier_run import earlier_run
 from layers.layers import repo_steering_of
+from output.how_many import how_many
 from output.limits import held_to_the_limits
 from output.streams import speaking_any_character
 from position.position import (BASELINE, BUILDING, CUTTING, DEEPENING_CHECK, DONE, DRIFT_CHECK,
@@ -65,11 +66,7 @@ from position.position import (BASELINE, BUILDING, CUTTING, DEEPENING_CHECK, DON
                                PATIENCE, POSITION, SIMPLIFY_CHECK, STOPPED, Position,
                                position_time, written_whole)
 from position.position import FULL_RUN as DOING_FULL_RUN
-from reuse_map.bad_rows import check_reuse_map
-from reuse_map.changed_rows import rows_changed_between
-from reuse_map.reuse_map import AREAS_FOLDER, INDEX_FILE
-from reuse_map.waiting import Waiting, said_of_waiting
-from reuse_map.write_changes import write_ready_changes
+from reuse_map.run_map import RunMap
 from runner import Subprocess
 from seed_steering import missing_steering
 from session.start import start_session
@@ -77,7 +74,7 @@ from sidecar.landed import Landed
 from sidecar.locator import main_checkout_of
 from sidecar.pull import pull_steering
 from sidecar.rules_load import missing_approval, missing_sidecar_import
-from sidecar.sidecar_git import has_remote, head_commit, holds_uncommitted
+from sidecar.sidecar_git import head_commit
 from steering.adr_folder import missing_adr_folder
 from steering.steering_file import LOOP_FILE, STEERING_FOLDER, sidecar_steering, steering_root
 from steering.readme_surface import readme_surface_of
@@ -192,8 +189,6 @@ DRIFT_HANDED = (
 CUT_HANDED = (
     "Each line below names a row or an area file of the Reuse map that points to nothing. Use none "
     "of them, name none of them in a ticket, and mend none of them.")
-
-UPDATE_REUSE_MAP = PLUGIN + "update-reuse-map"
 
 STEPS = (
     (Step("build", PLUGIN + "implement {} --stop-after-tests",
@@ -501,10 +496,6 @@ class Lines:
             self.held = ""
 
 
-def how_many(count, word, words):
-    return "{} {}".format(count, word if count == 1 else words)
-
-
 def in_words(names):
     return names[0] if len(names) == 1 else "{} and {}".format(", ".join(names[:-1]), names[-1])
 
@@ -586,9 +577,7 @@ class Loop:
         self.left_full_run_tree = ""
 
         self.listed = []
-        # None until the run has read it, so a run that stopped before then says nothing of the map.
-        self.reuse_map = None
-        self.map_changes = []
+        self.reuse_map = RunMap(runner, wait, clock)
         self.built = {}
         self.deepening_tickets = {}
         self.simplify_tickets = {}
@@ -1028,50 +1017,8 @@ class Loop:
     # Said at a stop as well as at a clean finish, so nothing a person may act on is lost mid-log.
     def list_at_the_end(self):
         self.list_what_sessions_wrote()
-        self.list_the_reuse_map()
-
-    def list_the_reuse_map(self):
-        if self.reuse_map is None:
-            return
-        if self.map_changes:
-            self.say("LIST  this run wrote {} to the Reuse map{}".format(
-                how_many(len(self.map_changes), "change", "changes"),
-                "".join("\n      " + said for said in self.map_changes)))
-        waiting = self.waiting_changes()
-        if waiting:
-            self.say("LIST  {} to the Reuse map {} branch to merge{}".format(
-                how_many(len(waiting), "change", "changes"),
-                "waits for its" if len(waiting) == 1 else "wait for their",
-                "".join("\n      " + said_of_waiting(entry) for entry in waiting)))
-        self.remind_to_push_the_map()
-        bad = self.reuse_map.bad
-        if bad:
-            self.say("LIST  the Reuse map has {}. Run {} to mend {}{}".format(
-                how_many(len(bad), "bad row", "bad rows"), UPDATE_REUSE_MAP,
-                "it" if len(bad) == 1 else "them", "".join("\n      " + said for said in bad)))
-        if not self.reuse_map.filled:
-            self.say("LIST  the Reuse map is not filled, so nobody has searched the code for "
-                     "Reusables yet. Run {} to fill it".format(UPDATE_REUSE_MAP))
-
-    # No script commits or pushes the map, so a teammate gets a row only once a person does.
-    def remind_to_push_the_map(self):
-        sidecar = sidecar_steering(self.root)
-        if (sidecar and has_remote(self.runner, sidecar)
-                and holds_uncommitted(self.runner, sidecar, INDEX_FILE, AREAS_FOLDER)):
-            self.say("LIST  the Reuse map holds changes nobody has committed. Check them, then commit and push "
-                     "them in {}".format(sidecar.as_posix()))
-
-    # Every spec's and not this run's alone, since a change can wait long after the run that left it.
-    def waiting_changes(self):
-        if self.sidecar_steering() is None:
-            return []
-        # Read as the run ends, so a list that cannot be read must not take the place of why it ended.
-        try:
-            return Waiting(self.runner, self.root, self.clock).entries()
-        except (OSError, ValueError, Stop) as failed:
-            self.say("WARN  the changes waiting for the Reuse map could not be read, {}: {}".format(
-                type(failed).__name__, str(failed).strip()))
-            return []
+        for said in self.reuse_map.lines_at_the_end():
+            self.say(said)
 
     def list_what_sessions_wrote(self):
         self.list_deepenings_built()
@@ -1426,21 +1373,6 @@ class Loop:
                        "Baseline did not start.".format(tree))
         self.say("      removed the worktree a stopped Baseline left at {}".format(tree))
 
-    # --- the Reuse map -------------------------------------------------------
-
-    # Before the rows are checked and the Cut reads them, so both see the map as the merged code left it.
-    def write_waiting_changes(self):
-        written = write_ready_changes(self.runner, self.root.as_posix(), self.wait, self.clock)
-        self.map_changes += written.rows
-        for said in written.warnings:
-            self.say("WARN  " + said)
-
-    def read_reuse_map(self):
-        self.reuse_map = check_reuse_map(self.runner, self.root, self.target)
-        if self.reuse_map.fault:
-            self.say("WARN  the paths of the Reuse map were not checked, because git would not list "
-                     "origin/{}: {}".format(self.target, self.reuse_map.fault))
-
     # --- the Cut -------------------------------------------------------------
 
     # Typed and not called through the Skill tool, because the Skill tool refuses a hidden skill.
@@ -1467,7 +1399,7 @@ class Loop:
                 "cut", "Cut", self.cut_asks(),
                 Recorded(CUT_RECORDED, lambda: self.tracker.tickets(self.spec), self.cut_owed()),
                 TOLD_TO_BUILD + CUT_UNATTENDED, NUDGE_TAILS[TOLD_TO_BUILD],
-                handed("The bad rows of the Reuse map", CUT_HANDED, self.reuse_map.bad))
+                handed("The bad rows of the Reuse map", CUT_HANDED, self.reuse_map.bad_rows))
         shown = str(field(result, "result")).rstrip("\n")
         if shown:
             self.wrote(shown + "\n")
@@ -1713,13 +1645,6 @@ class Loop:
         self.say_result("{} {:<13}".format(self.named(ticket), "resolve"), held)
         self.add_to_journal(ran, held, "resolve", 0, failed, ticket=ticket)
 
-    # Counted back from what landed, because a rebase puts other people's rows between the old base and it.
-    def note_map_changes(self, ticket, commit_count):
-        if self.sidecar_steering() is not None:
-            return
-        self.map_changes += ["{} {}".format(self.named(ticket), said) for said in rows_changed_between(
-            self.runner, self.job_worktree, "HEAD~" + commit_count, "HEAD")]
-
     # A planned stop reopens the ticket itself, and anything else may come after finish closed it.
     def build_and_land(self, ticket):
         try:
@@ -1759,7 +1684,7 @@ class Loop:
 
         commit_count = self.build_and_land(ticket)
         self.landed.append(ticket)
-        self.note_map_changes(ticket, commit_count)
+        self.reuse_map.note_landed(self.named(ticket), self.job_worktree, commit_count)
         landed_at = self.git(self.job_worktree, "rev-parse", "--short", "HEAD").out.strip()
 
         # A ticket that failed never gets here, so a worktree left behind means a stop.
@@ -2414,8 +2339,8 @@ class Loop:
         if not fetch_origin(self.runner, self.root.as_posix(), self.target, self.err, self.wait):
             raise stop("ABORT could not fetch {} from origin".format(self.target))
         self.check_the_list()
-        self.write_waiting_changes()
-        self.read_reuse_map()
+        for said in self.reuse_map.bring_up_to_date(self.root, self.target):
+            self.say(said)
 
         # Written once, so a resumed run still measures from where the first run started.
         held = self.log_dir / "base.sha"

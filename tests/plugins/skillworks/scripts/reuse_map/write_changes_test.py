@@ -39,9 +39,7 @@ class Team:
         write_steering(self.sidecar)
         self.index = self.sidecar / "docs" / "skillworks" / "reuse.md"
         self.forms = self.sidecar / FORMS_FILE
-        ruled = "| Area | What it covers | File |\n|---|---|---|\n"
-        write(self.index, read(self.index).replace(
-            ruled, ruled + "| Forms | Laying out a form | `{}` |\n".format(FORMS_FILE)))
+        add_the_forms_area(self.index)
         write(self.forms, HEADER + FORM_ROW)
         self.list = self.sidecar / "waiting-map-changes.jsonl"
 
@@ -100,6 +98,11 @@ def read(path):
 def write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(text.encode("utf-8"))
+
+
+def add_the_forms_area(index):
+    ruled = "| Area | What it covers | File |\n|---|---|---|\n"
+    write(index, read(index).replace(ruled, ruled + "| Forms | Laying out a form | `{}` |\n".format(FORMS_FILE)))
 
 
 @pytest.fixture
