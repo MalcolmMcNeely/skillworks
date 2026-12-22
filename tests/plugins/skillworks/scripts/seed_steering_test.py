@@ -1507,7 +1507,7 @@ def test_the_grills_skill_is_named_grill_and_stays_hidden_from_claude():
 
 
 HIDDEN_SKILLS = ("implement", "to-tickets", "grill", "spec-loop", "context-backfill", "show-steering", "spec-deepening-check",
-                 "spec-simplify-check")
+                 "spec-simplify-check", "update-reuse-map")
 
 VISIBLE_SKILLS = ("tdd", "review-changes", "comment-sweep", "grilling", "domain-modeling", "codebase-design",
                   "diagnosing-bugs", "prototype", "unslop", "architecture-tests", "skillsmith")
@@ -3121,7 +3121,7 @@ def test_the_axis_files_name_each_steering_file_by_its_path_from_the_repo_root()
 
 RULES_FOLDER = "docs/skillworks/rules/"
 
-RULES_FOLDER_READERS = ["review-changes/standards.md", "architecture-tests/SKILL.md"]
+RULES_FOLDER_READERS = ["review-changes/standards.md", "architecture-tests/SKILL.md", "update-reuse-map/SKILL.md"]
 
 # A page that drops its pointer leaves the team's file unread, and no other check would show it.
 STEERING_READERS = {
@@ -3148,6 +3148,7 @@ STEERING_READERS = {
     "surfaces.md": ["grill/SKILL.md", "to-spec/SKILL.md", "spec-drift-check/SKILL.md", "review-changes/spec.md"],
     "deepening-check.md": ["spec-deepening-check/SKILL.md"],
     "simplify-check.md": ["spec-simplify-check/SKILL.md"],
+    "reuse.md": ["update-reuse-map/SKILL.md"],
 }
 
 
@@ -3168,12 +3169,8 @@ def unread_steering(seeds, readers, folder_readers):
     return sorted(seed for seed in seeds if not readers.get(seed) and not (seed in RULES and folder_readers))
 
 
-# Setup seeds the Reuse map before any skill reads it. The first skill that does takes it off this list.
-SEEDED_AHEAD_OF_ITS_READER = ["reuse.md"]
-
-
-def test_only_a_steering_file_seeded_ahead_of_its_reader_has_no_page_that_reads_it():
-    assert unread_steering(seed_steering.PLACES, STEERING_READERS, RULES_FOLDER_READERS) == SEEDED_AHEAD_OF_ITS_READER
+def test_every_steering_file_setup_seeds_has_a_page_that_reads_it():
+    assert unread_steering(seed_steering.PLACES, STEERING_READERS, RULES_FOLDER_READERS) == []
 
 
 def test_a_seed_no_page_reads_is_caught():
@@ -3182,7 +3179,7 @@ def test_a_seed_no_page_reads_is_caught():
 
 STEERING_PATH = re.compile(r"docs/skillworks/[\w./*<>-]*")
 
-# The team adds its own area files, so setup writes none, and a page may still name their folder.
+# The areas come from the team's own code, so setup writes no area file, and a page may still name their folder.
 REUSE_AREAS_FOLDER = "docs/skillworks/reuse/"
 
 PATHS_A_PAGE_MAY_NAME = set(seed_steering.PLACES.values()) | {
@@ -3382,7 +3379,7 @@ def test_the_licence_notices_name_review_changes_among_the_skills_we_changed():
     assert "code-review" not in notices
 
 
-@pytest.mark.parametrize("skill", ["skillsmith", "show-steering"])
+@pytest.mark.parametrize("skill", ["skillsmith", "show-steering", "update-reuse-map"])
 def test_the_licence_notices_name_the_skill_among_the_skills_that_are_ours(skill):
     notices = " ".join((ROOT / "THIRD-PARTY-NOTICES.md").read_text(encoding="utf-8").split())
     ours = notices.split(" except ", 1)[1].split("which are ours", 1)[0]
@@ -4111,6 +4108,123 @@ def test_the_reuse_map_page_says_the_shape_the_state_and_what_an_older_team_does
     assert said in " ".join(REUSE_MAP_PAGE.read_text(encoding="utf-8").split())
 
 
+def reuse_map_page_section(heading):
+    return " ".join(section(REUSE_MAP_PAGE.read_text(encoding="utf-8"), heading).split())
+
+
+@pytest.mark.parametrize("heading, said", [
+    ("Fill the map", "/skillworks:update-reuse-map"),
+    ("Fill the map", "only when more than one feature uses it or is meant to"),
+    ("Fill the map", "The skill commits nothing"),
+    ("Fill the map", "Read the change, take out any row you do not want, and commit the rest."),
+    ("Run the skill again", "It adds only the rows that are missing."),
+    ("Run the skill again", "your uncommitted edits among them"),
+    ("Run the skill again", "It changes or removes a row only when the row's path points to no file or folder."),
+    ("Leave a part out", "the next run adds it back"),
+    ("Leave a part out", 'under "Leave out"'),
+])
+def test_the_reuse_map_page_says_how_to_fill_the_map_and_run_the_skill_again(heading, said):
+    assert said in reuse_map_page_section(heading)
+
+
+def test_what_next_names_update_reuse_map_among_the_skills_for_any_time():
+    any_time = section(skill_text("what-next"), "Skills for any time")
+
+    assert "\n- **`/skillworks:update-reuse-map`** — " in any_time
+
+
+def test_the_steering_page_says_which_skill_fills_the_reuse_map():
+    [row] = [line for line in STEERING_PAGE.read_text(encoding="utf-8").splitlines() if line.startswith("| `reuse.md` |")]
+
+    assert "`/skillworks:update-reuse-map`" in row
+
+
+def update_reuse_map_section(heading):
+    return " ".join(section(skill_text("update-reuse-map"), heading).split())
+
+
+def test_update_reuse_map_stops_for_a_missing_index_and_names_setup():
+    before = update_reuse_map_section("Before you start")
+
+    assert "If `steering-file docs/skillworks/reuse.md` says the file is missing, stop." in before
+    assert "`/skillworks:skillworks-setup` writes it" in before
+    assert "nothing was done" in before
+
+
+def test_update_reuse_map_writes_in_the_sidecar_and_never_in_the_repo_under_sidecar_steering():
+    before = update_reuse_map_section("Before you start")
+
+    assert "Under Sidecar Steering, write every file of the map in the Sidecar, and never in the repo." in before
+
+
+@pytest.mark.parametrize("heading, said", [
+    ("Search the code", "Helper agents do the search"),
+    ("Search the code", "returns rows"),
+    ("Pick the areas", "Pick the areas from the rows the helper agents returned."),
+])
+def test_update_reuse_map_hands_the_search_to_helper_agents_and_picks_the_areas_from_their_rows(heading, said):
+    assert said in update_reuse_map_section(heading)
+
+
+def test_update_reuse_map_takes_a_part_only_when_more_than_one_feature_uses_it_or_is_meant_to():
+    search = update_reuse_map_section("Search the code")
+
+    assert "A part goes in the map only when more than one feature uses it or is meant to." in search
+
+
+@pytest.mark.parametrize("said", [
+    "Add only a row that is missing.",
+    'Add nothing the "Leave out" list names.',
+])
+def test_update_reuse_map_adds_only_a_missing_row_the_team_did_not_leave_out(said):
+    assert said in update_reuse_map_section("Write the map")
+
+
+def test_update_reuse_map_sets_the_state_to_filled_when_the_search_finds_no_reusable():
+    assert "A search that found no Reusable sets it to `true` too," in update_reuse_map_section("Write the map")
+
+
+def test_update_reuse_map_rewrites_an_older_list_into_the_table_and_keeps_its_meaning():
+    older = update_reuse_map_section("Put an older list in the table shape")
+
+    assert "keep its meaning" in older
+
+
+@pytest.mark.parametrize("said", [
+    "Change or remove a row only when its path points to no file and no folder.",
+    "follow the rename",
+    "The part is gone",
+])
+def test_update_reuse_map_touches_a_row_only_when_its_path_is_gone(said):
+    assert said in update_reuse_map_section("Mend the rows whose path is gone")
+
+
+def test_update_reuse_map_keeps_what_the_team_wrote():
+    text = " ".join(skill_text("update-reuse-map").split())
+
+    assert "Leave every other line as the team wrote it, uncommitted edits among them." in text
+
+
+def test_update_reuse_map_commits_nothing():
+    assert "It commits nothing" in " ".join(skill_text("update-reuse-map").split())
+
+
+def test_update_reuse_map_asks_for_no_yes_on_a_row_or_an_area():
+    assert "It asks for no yes on a row or an area" in " ".join(skill_text("update-reuse-map").split())
+
+
+def test_update_reuse_map_ends_with_every_row_it_added_mended_and_removed():
+    report = section(skill_text("update-reuse-map"), "Report")
+
+    assert [name for name in ("Added", "Mended", "Removed") if "- **{}**".format(name) not in report] == []
+
+
+def test_update_reuse_map_carries_no_fact_about_this_repo():
+    text = skill_text("update-reuse-map")
+
+    assert [fact for fact in THIS_REPO if fact in text] == []
+
+
 USAGE_FRONT_PAGE = "https://github.com/MalcolmMcNeely/skillworks/blob/main/docs/usage/README.md"
 
 
@@ -4756,6 +4870,7 @@ STEERING_WRITES = {
     "architecture-tests/SKILL.md": ["Add the test's command to `docs/skillworks/suite.json`",
                                     "Fill both tables in `docs/skillworks/placement-checks.md`"],
     "context-backfill/SKILL.md": ["an empty banned-words list, written `[]`, to `docs/skillworks/rules/words.md`"],
+    "update-reuse-map/SKILL.md": ["The index is `docs/skillworks/reuse.md`, and the area files go in `docs/skillworks/reuse/`"],
 }
 
 

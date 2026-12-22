@@ -77,6 +77,7 @@ Reach for these whenever they fit. The Dev loop never asks for them, and they ne
 - **`/skillworks:improve-codebase-architecture`** — run whenever you have a spare moment to keep the codebase good for agents to operate in. It surfaces **deepening opportunities**; picking one _generates an idea_ you can take into the Dev loop at `/skillworks:grill`. It's the survey that finds the candidates; `/skillworks:codebase-design` is the bench you design the chosen one on.
 - **`/skillworks:context-backfill`** — the step after setup for a repo with a history and no glossary, before `/skillworks:architecture-tests`. It fills `CONTEXT.md` or `CONTEXT-MAP.md`, and the folder `adr-folder` names, once from the code and the history, and writes nothing until a person accepts it. Setup names it when the repo has commits beyond setup's own and no `CONTEXT.md` and no `CONTEXT-MAP.md`.
 - **`/skillworks:architecture-tests`** — the step after setup. It turns the team's rules into architecture tests the team owns, and wires each one into the Suite. Run it again when the repo gains a language or a rule.
+- **`/skillworks:update-reuse-map`** — fill the Reuse map, the team's own list of the code it wants used again, from the code. Run it once after setup, and again when the code has moved on or a row points to no file. It commits nothing, so you read the rows first.
 - **`/skillworks:handoff`** — write a portable markdown file, for a new harness, a new directory or a colleague. See Phase boundaries.
 
 ## Phase boundaries

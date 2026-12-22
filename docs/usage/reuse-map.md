@@ -54,8 +54,57 @@ The index ends with the state of the map. Setup writes `filled: false`.
 | `filled: false` | Nobody has searched the code for Reusables yet. |
 | `filled: true` | The code has been searched. A filled map with no row means the search found none. |
 
-An unfilled map never means "there are no Reusables". Set `filled` to `true` once you have searched the
-code and written the rows.
+An unfilled map never means "there are no Reusables". `/skillworks:update-reuse-map` sets `filled` to
+`true` once it has searched the code, also when it finds no Reusable. If you fill the map by hand, set it
+yourself.
+
+## Fill the map
+
+Type this in your repo:
+
+```
+/skillworks:update-reuse-map
+```
+
+Only a person can start it. Claude never starts it by itself, because the search is long.
+
+Helper agents search the code, each in its own folders, and return rows. A part goes in only when more than
+one feature uses it or is meant to. The skill picks the areas from what the agents find, writes the area
+files, names each area in the index, and sets `filled` to `true`. It asks you nothing on the way. It ends
+with a list of the rows it added, mended and removed, and of anything it could not settle.
+
+The skill commits nothing. Read the change, take out any row you do not want, and commit the rest. Under
+[Sidecar Steering](steering.md#steering-in-the-sidecar) the skill writes the map in the Sidecar and never
+in the repo. If your Sidecar is a clone of a Steering repo, commit and push the change there.
+
+If your team keeps an older list of its Reusables, in a file of the map or in a rule, the skill puts it in
+the table shape and keeps its meaning. It does not change the rule. Once the rows are in the map, take the
+old list out of the rule yourself.
+
+When the index is missing, the skill stops, and tells you to run `/skillworks:skillworks-setup`.
+
+## Run the skill again
+
+Run it again when the code has changed, or when a row points to a file that is not there. A second run
+keeps what you have:
+
+- It adds only the rows that are missing.
+- It changes or removes a row only when the row's path points to no file or folder. It follows a rename
+  when it can show one, and removes the row when the part is gone. When it cannot tell, it leaves the row
+  and names it at the end.
+- It leaves all other text and rows as you wrote them, your uncommitted edits among them.
+
+## Leave a part out
+
+If you only take a row out, the next run adds it back. To keep a part out for good, take its row out and
+name the part under "Leave out" in the index, one bullet for each:
+
+```markdown
+- `OldDatePicker` in `src/shared/old-date-picker.ts`: we are taking it away.
+```
+
+The skill never adds a part this list names. It does not take out a row that is already there, so take
+that row out yourself.
 
 ## When the index is missing
 
