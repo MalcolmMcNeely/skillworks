@@ -21,6 +21,7 @@ class RunMap:
         self.wait = wait
         self.clock = clock
         self.top = None
+        self.sidecar = None
         self.written = []
         # None until the run has read it, so a run that stopped before then says nothing of the map.
         self.checked = None
@@ -32,6 +33,7 @@ class RunMap:
     # Written before the rows are checked, so the check and the Cut both see the map as the merged code left it.
     def bring_up_to_date(self, top, target):
         self.top = top
+        self.sidecar = sidecar_steering(top)
         ready = write_ready_changes(self.runner, top.as_posix(), self.wait, self.clock)
         self.written += ready.rows
         self.checked = check_reuse_map(self.runner, top, target)
@@ -43,7 +45,7 @@ class RunMap:
 
     # Counted back from what landed, because a rebase puts other people's rows between the old base and it.
     def note_landed(self, ticket, worktree, commit_count):
-        if sidecar_steering(self.top) is not None:
+        if self.sidecar is not None:
             return
         self.written += ["{} {}".format(ticket, said) for said in rows_changed_between(
             self.runner, worktree, "HEAD~" + commit_count, "HEAD")]
@@ -62,7 +64,7 @@ class RunMap:
 
     # Every spec's and not this run's alone, since a change can wait long after the run that left it.
     def waiting_said(self):
-        if sidecar_steering(self.top) is None:
+        if self.sidecar is None:
             return []
         # Read as the run ends, so a list that cannot be read must not take the place of why it ended.
         try:
@@ -78,12 +80,11 @@ class RunMap:
 
     # No script commits or pushes the map, so a teammate gets a row only once a person does.
     def push_said(self):
-        sidecar = sidecar_steering(self.top)
-        if (sidecar is None or not has_remote(self.runner, sidecar)
-                or not holds_uncommitted(self.runner, sidecar, INDEX_FILE, AREAS_FOLDER)):
+        if (self.sidecar is None or not has_remote(self.runner, self.sidecar)
+                or not holds_uncommitted(self.runner, self.sidecar, INDEX_FILE, AREAS_FOLDER)):
             return []
         return ["LIST  the Reuse map holds changes nobody has committed. Check them, then commit and push "
-                "them in {}".format(sidecar.as_posix())]
+                "them in {}".format(self.sidecar.as_posix())]
 
     def bad_rows_said(self):
         bad = self.bad_rows

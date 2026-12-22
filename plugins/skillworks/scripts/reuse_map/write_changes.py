@@ -17,7 +17,7 @@ from reuse_map.waiting import Waiting, said_of_waiting
 from runner import Subprocess
 from sidecar.sidecar_git import reason_in
 from steering.steering_file import sidecar_steering
-from stop import Stop, misuse, refusal
+from stop import Stop, misuse, reason_of, refusal
 
 CLEAR_DROPPED = "--clear-dropped"
 
@@ -29,10 +29,6 @@ class Written(NamedTuple):
     cleared: list
     waiting: list
     warnings: list
-
-
-def reason_of(failed):
-    return failed.said.removeprefix("FAIL  ").strip() if isinstance(failed, Stop) else str(failed)
 
 
 # Asked and fetched each time, because this clone's own copy can be older than the merge a change waits for.

@@ -9166,8 +9166,7 @@ def test_the_end_of_the_run_lists_each_waiting_change_and_the_branch_it_waits_fo
 def test_a_run_that_stops_lists_a_change_an_earlier_run_left_waiting(loop):
     given_a_reuse_map(loop, GOOD_ROW)
     sidecar = given_the_steering_sits_in_the_sidecar(loop)
-    (sidecar / "waiting-map-changes.jsonl").write_text(json.dumps(
-        {"spec": "7", "ticket": "7/2", "branch": "feature/é", "change": ADDED}) + "\n", encoding="utf-8", newline="\n")
+    leave_waiting(sidecar, ADDED, branch="feature/é")
 
     ran = stopped_at_the_first_ticket(loop)
 
@@ -9220,6 +9219,29 @@ def test_a_change_file_that_cannot_be_read_gives_a_warning_and_the_run_goes_on(l
             "DONE  #168" in loop.log(), waiting_in(sidecar)) == (True, True, []), said(ran)
 
 
+# Git answers the landing itself, so it can only turn the Sidecar's question down once the push is done.
+def refuse_the_sidecar_after_the_push(runner):
+    def answer():
+        call = runner.made[-1]
+        ran = runner.real.run(*call)
+        if "HEAD:main" in call.args:
+            runner.refuse("worktree list", "fatal: not a git repository", times=1)
+        return ran
+    runner.stub("git", does=answer)
+
+
+def test_a_change_the_sidecar_will_not_keep_gives_a_warning_with_no_fail_mark_and_the_run_goes_on(loop):
+    given_a_ticket_that_writes_a_change_file(loop, ADDED)
+    sidecar = given_the_steering_sits_in_the_sidecar(loop)
+    refuse_the_sidecar_after_the_push(loop.runner)
+
+    ran = loop.run(SPEC)
+
+    [warned] = [line for line in map_lines(loop) if line.startswith("WARN")]
+    assert (re.search("the Sidecar would not keep it: (FAIL)?.* is not in a git repository", warned)[1],
+            "DONE  #168" in loop.log(), waiting_in(sidecar)) == (None, True, []), said(ran)
+
+
 def test_with_the_steering_in_the_repo_no_change_is_put_on_the_waiting_list(loop):
     given_a_ticket_that_writes_a_change_file(loop, ADDED)
 
@@ -9239,9 +9261,9 @@ SHEET_ROW = "| Lay out a form | `Sheet` | `base.py` | It holds no state. |"
 SAID_OF_THE_READY_ROW = ("      7/2 changed `Form` to `Sheet` in docs/skillworks/reuse/forms.md, now at base.py")
 
 
-def leave_waiting(sidecar, change):
+def leave_waiting(sidecar, change, branch="feature/forms"):
     (sidecar / "waiting-map-changes.jsonl").write_text(json.dumps(
-        {"spec": "7", "ticket": "7/2", "branch": "feature/forms", "change": change}) + "\n",
+        {"spec": "7", "ticket": "7/2", "branch": branch, "change": change}) + "\n",
         encoding="utf-8", newline="\n")
 
 

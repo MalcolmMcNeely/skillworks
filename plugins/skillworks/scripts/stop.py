@@ -30,6 +30,11 @@ def misuse(usage):
     return Stop(MISUSED, usage)
 
 
+# A caller puts this inside a line of its own, where a second FAIL would read as a refusal.
+def reason_of(failed):
+    return failed.said.removeprefix("FAIL  ").strip() if isinstance(failed, Stop) else str(failed)
+
+
 # `isdigit` answers yes to a superscript and an Arabic-Indic digit, so the letters are named.
 def is_a_number(said):
     return bool(said) and all(c in "0123456789" for c in said)

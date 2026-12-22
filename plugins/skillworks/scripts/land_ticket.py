@@ -46,7 +46,7 @@ from sidecar.landed import Landed
 from sidecar.locator import main_checkout_of
 from steering.steering_file import sidecar_steering
 from steering.target_branch import in_pr_mode, target_branch_for, tracker_for
-from stop import Stop, is_a_number, misuse, refusal
+from stop import Stop, is_a_number, misuse, reason_of, refusal
 from suite import Suite
 from tracker.reading import listed
 
@@ -608,8 +608,7 @@ class Landing:
             Waiting(self.runner, self.worktree).add(
                 self.spec or "", self.tracker.commit_ticket(self.ticket), self.target, changes)
         except (OSError, ValueError, Stop) as failed:
-            self.warn_of_a_lost_change("the Sidecar would not keep it: {}".format(
-                failed.said.strip() if isinstance(failed, Stop) else failed))
+            self.warn_of_a_lost_change("the Sidecar would not keep it: {}".format(reason_of(failed)))
 
     def warn_of_a_lost_change(self, why):
         self.out.write("WARN  {} landed, and a change it owes the Reuse map does not wait in the Sidecar, because "
