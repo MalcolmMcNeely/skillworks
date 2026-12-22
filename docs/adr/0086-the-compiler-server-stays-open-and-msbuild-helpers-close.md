@@ -24,3 +24,11 @@ acts. Rejected: a team that does not read the docs would keep the slow builds.
 The Plugin ignores `"build-helpers"`. A team that set it to `"keep"` has its MSBuild helpers closed
 until it sets `"msbuild-helpers"`, and a team that chose `"close"` has the Compiler server kept until
 it sets `"compiler-server"`.
+
+A real `dotnet build` and a real `dotnet test` on this repo, on Windows with SDK 11.0.101, checked what
+these defaults leave open. The check looked for MSBuild helpers and for the MSBuild server, a separate
+process that `dotnet` can hand a whole build to and that starts MSBuild helpers of its own. With
+`MSBUILDDISABLENODEREUSE=1` and no other Build helper variable, neither command left an MSBuild helper
+or an MSBuild server of its own open, and neither used the MSBuild server that other work had left
+open. The Compiler server compiled the build and stayed open after it. So `"close"` for MSBuild helpers
+does not set `DOTNET_CLI_USE_MSBUILD_SERVER=0`.
