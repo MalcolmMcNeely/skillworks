@@ -48,3 +48,7 @@ the Suite still knows nothing of .NET. The key names no toolchain, so another on
 
 A check with an `image` is not given them, because its container is removed when the check ends, and
 its Build helpers go with it.
+
+_The one setting for both kinds, and the closing of the Compiler server, are superseded by
+[ADR 0086](0086-the-compiler-server-stays-open-and-msbuild-helpers-close.md). Each kind now has a key
+of its own, and the Compiler server stays open unless a team closes it._
