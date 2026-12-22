@@ -10,6 +10,16 @@ def map_at(runner, top, commit):
     return read
 
 
+def paths_on(runner, top, branch):
+    # NUL between the names, because git quotes a name with a letter outside ASCII when it ends lines.
+    listed = runner.run(["git", "-C", Path(top).as_posix(), "ls-tree", "-r", "-t", "-z", "--name-only",
+                         "--full-tree", "origin/" + branch])
+    if listed.status != 0:
+        # Never empty, or a branch git would not list would read as one that holds no path at all.
+        return set(), listed.err.strip() or "git gave no reason"
+    return set(listed.out.split("\0")), ""
+
+
 # Under repo Steering a Session reads the map in a worktree cut from origin, so a checkout left behind would mislead.
 def steering_reader(runner, top, branch):
     sidecar = sidecar_steering(top)

@@ -9229,8 +9229,140 @@ def test_with_the_steering_in_the_repo_no_change_is_put_on_the_waiting_list(loop
     assert (ran.status, waiting_in(sidecar), map_lines(loop)) == (0, [], []), said(ran)
 
 
+# --- the waiting changes a run writes when it starts -------------------------
+
+# Its path is on the default branch, so a run that starts now can write it.
+READY = {**MOVED, "old-use": "Form", "old-path": "src/form.py", "use": "Sheet", "path": "base.py"}
+
+SHEET_ROW = "| Lay out a form | `Sheet` | `base.py` | It holds no state. |"
+
+SAID_OF_THE_READY_ROW = ("      7/2 changed `Form` to `Sheet` in docs/skillworks/reuse/forms.md, now at base.py")
+
+
+def leave_waiting(sidecar, change):
+    (sidecar / "waiting-map-changes.jsonl").write_text(json.dumps(
+        {"spec": "7", "ticket": "7/2", "branch": "feature/forms", "change": change}) + "\n",
+        encoding="utf-8", newline="\n")
+
+
+def given_a_ready_change_to_a_bad_row(loop):
+    sidecar = given_the_steering_sits_in_the_sidecar(loop)
+    write_reuse_map(sidecar, BAD_ROW)
+    leave_waiting(sidecar, READY)
+    return sidecar
+
+
+def forms_in(sidecar):
+    return (sidecar / FORMS_AREA).read_text(encoding="utf-8")
+
+
+def test_a_run_writes_a_ready_change_before_it_checks_the_rows_and_lists_it_as_written(loop):
+    sidecar = given_a_ready_change_to_a_bad_row(loop)
+
+    ran = stopped_at_the_first_ticket(loop)
+
+    assert (forms_in(sidecar), waiting_in(sidecar)) == (forms_area_holding(SHEET_ROW), []), said(ran)
+    assert (map_lines(loop), lines_under(loop, ONE_CHANGE)) == ([ONE_CHANGE], [SAID_OF_THE_READY_ROW])
+
+
+def test_the_cut_reads_a_map_that_already_holds_the_ready_change(loop, runner):
+    given_a_ready_change_to_a_bad_row(loop)
+
+    cut_and_built(loop)
+
+    assert "Reuse map" not in prompt_asking(runner, CUT_TICKETS)
+
+
+def test_a_dry_run_writes_no_waiting_change(loop):
+    sidecar = given_a_ready_change_to_a_bad_row(loop)
+    given_the_tracker_holds(loop, ONE_OPEN_TICKET)
+
+    ran = loop.run(SPEC, "--dry-run")
+
+    assert (forms_in(sidecar), waiting_in(sidecar)) == (forms_area_holding(BAD_ROW), [
+        {"spec": "7", "ticket": "7/2", "branch": "feature/forms", "change": READY}]), said(ran)
+
+
+def test_a_run_that_cannot_ask_origin_for_its_default_branch_warns_and_goes_on(loop):
+    given_a_ticket_that_writes_a_change_file(loop)
+    sidecar = given_a_ready_change_to_a_bad_row(loop)
+    loop.runner.refuse("ls-remote --symref", "fatal: unable to access origin")
+
+    ran = loop.run(SPEC)
+
+    [warned] = [line for line in map_lines(loop) if line.startswith("WARN")]
+    assert ("no waiting change was written to the Reuse map" in warned, "fatal: unable to access origin" in warned,
+            "DONE  #168" in loop.log(), len(waiting_in(sidecar))) == (True, True, True, 1), said(ran)
+
+
+def push_reminders(loop):
+    return [line for line in map_lines(loop) if "commit and push" in line]
+
+
+def given_a_steering_repo_with_a_map(loop, *rows):
+    steering = SteeringRepo(loop)
+    write_reuse_map(steering.sidecar, *rows)
+    git(steering.sidecar, "add", "docs/skillworks")
+    git(steering.sidecar, "commit", "--quiet", "-m", "The Reuse map")
+    git(steering.sidecar, "push", "--quiet", "origin", "main")
+    return steering
+
+
+def test_a_run_writes_a_ready_change_onto_the_map_its_pull_brought_and_commits_nothing(loop):
+    steering = given_a_steering_repo_with_a_map(loop, BAD_ROW)
+    pushed = steering.teammate_pushes(FORMS_AREA, forms_area_holding(GOOD_ROW, BAD_ROW))
+    leave_waiting(steering.sidecar, READY)
+
+    stopped_at_the_first_ticket(loop)
+
+    assert (forms_in(steering.sidecar), steering.commit(), git(steering.bare, "rev-parse", "main").strip()) == (
+        forms_area_holding(GOOD_ROW, SHEET_ROW), pushed, pushed)
+
+
+def test_a_run_whose_steering_repo_holds_an_uncommitted_map_says_to_commit_and_push_it(loop):
+    steering = given_a_steering_repo_with_a_map(loop, BAD_ROW)
+    leave_waiting(steering.sidecar, READY)
+
+    stopped_at_the_first_ticket(loop)
+
+    assert push_reminders(loop) == [
+        "LIST  the Reuse map holds changes nobody has committed. Check them, then commit and push them in "
+        + steering.sidecar.as_posix()]
+
+
+def test_a_new_area_file_git_does_not_track_yet_is_an_uncommitted_change_too(loop):
+    steering = given_a_steering_repo_with_a_map(loop, BAD_ROW)
+    (steering.sidecar / "docs/skillworks/reuse/pages.md").write_text("# Pages\n", encoding="utf-8")
+
+    stopped_at_the_first_ticket(loop)
+
+    assert len(push_reminders(loop)) == 1
+
+
+def test_a_run_whose_map_is_committed_gives_no_reminder_though_other_steering_is_not(loop):
+    steering = given_a_steering_repo_with_a_map(loop, GOOD_ROW)
+    (steering.sidecar / WORDS_RULE).write_text("# Words\n", encoding="utf-8")
+
+    stopped_at_the_first_ticket(loop)
+
+    assert map_lines(loop) == []
+
+
+def test_a_sidecar_that_is_a_git_repo_with_no_steering_repo_gets_no_reminder(loop):
+    sidecar = given_a_ready_change_to_a_bad_row(loop)
+    loop.repo.make_the_sidecar_a_git_repo(sidecar, "note.txt", "Steering")
+
+    stopped_at_the_first_ticket(loop)
+
+    assert (map_lines(loop), git(sidecar, "diff", "--name-only", "--", "docs").split()) == (
+        [ONE_CHANGE], [FORMS_AREA])
+
+
 @pytest.mark.parametrize("line", [
     ONE_BAD_ROW, "      " + SAID_OF_THE_BAD_ROW.replace("main", "master"), NOT_FILLED,
+    "      6/3 added `Mailer` to docs/skillworks/reuse/mail.md, at src/mailer.py",
+    "LIST  the Reuse map holds changes nobody has committed. Check them, then commit and push them in "
+    "C:/Projects/shop-skillworks",
     "LIST  this run wrote 3 changes to the Reuse map",
     "      #202 added `Layout` to docs/skillworks/reuse/forms.md, at src/layout.py",
     "      #203 changed `Mailer` to `Post` in docs/skillworks/reuse/mail.md, now at src/post.py",

@@ -2758,7 +2758,7 @@ def test_the_allowlist_names_the_short_commands_and_no_tool_of_a_suite():
     allowed = json.loads((SETUP / "settings.json").read_text(encoding="utf-8"))["permissions"]["allow"]
     commands = sorted(path.name for path in (PLUGIN / "bin").iterdir())
 
-    assert len(commands) == 20
+    assert len(commands) == 21
     for command in commands:
         assert "Bash({}:*)".format(command) in allowed
     assert "Bash(git commit:*)" in allowed
@@ -4465,6 +4465,10 @@ def test_the_reuse_map_page_says_how_the_loop_keeps_the_map_in_step_and_what_it_
     "A ticket that does not Land adds nothing.",
     "`waiting-map-changes.jsonl`",
     "The end of the run lists each change still waiting, and the branch it waits for",
+    "Your default branch holds the row's new path.",
+    "Your default branch no longer holds the row's old path.",
+    "a plain merge and a squash merge both count",
+    "No script commits or pushes the map.",
 ])
 def test_the_reuse_map_page_says_why_a_change_waits_under_sidecar_steering(said):
     assert said in reuse_map_page_section("Why a change waits under Sidecar Steering")
@@ -4474,8 +4478,10 @@ def test_the_reuse_map_page_says_why_a_change_waits_under_sidecar_steering(said)
     "`waiting-map-changes.jsonl`, beside `landed-commits.tsv`",
     "It stays on this machine",
     "with a Steering repo and with none",
+    "Each run writes the waiting changes that are ready, once, when it starts.",
+    "A person checks them, then commits and pushes them",
 ])
-def test_the_sidecar_steering_page_says_where_a_waiting_change_is_kept_and_that_it_stays_on_the_machine(said):
+def test_the_sidecar_steering_page_says_where_a_waiting_change_is_kept_when_it_is_written_and_who_pushes_it(said):
     page = SIDECAR_STEERING_PAGE.read_text(encoding="utf-8")
     part = page.split("\n## A change to the Reuse map waits\n", 1)[1].split("\n## ", 1)[0]
     assert said in " ".join(part.split())

@@ -130,6 +130,35 @@ list is kept.
 When the loop cannot read a ticket's file, it gives a warning that names the ticket, and the run goes on.
 Once the branch is merged, run `/skillworks:update-reuse-map` to bring the map in step.
 
+### When a waiting change is written
+
+You merge the spec's branch, and the next run writes the change. When a run starts, it asks `origin` for your
+default branch as it is now, and writes each change that is ready:
+
+| The change | It is ready when |
+|---|---|
+| A new row, or a moved or renamed one | Your default branch holds the row's new path. |
+| A row to take out | Your default branch no longer holds the row's old path. |
+
+The loop looks at the path and not at the commit, so a plain merge and a squash merge both count. When two
+tickets changed the same Reusable, such as one that added it and one that moved it, the map gets one row,
+for the code as it is now.
+
+A write changes only the rows it is about. Every other line stays as it was, your uncommitted edits among
+them. An area with no file yet gets one, and the index names the area. `filled` does not change.
+
+To write the ready changes without a run, ask Claude to run the `write-map-changes` command in your repo.
+
+A change that cannot be written gives a warning and keeps waiting, and the run goes on. This happens when
+the map has no row for a Reusable that moved, or when the loop cannot read `origin`.
+
+### Who pushes the map
+
+You do. No script commits or pushes the map. The rows sit in your Sidecar as uncommitted edits, so check them,
+then commit and push them as you do any other [Steering](the-loop/sidecar-steering.md#change-the-steering).
+Your teammates get the rows after that. When the map holds uncommitted changes, the end of the run says to
+commit and push them. A Sidecar with no Steering repo has nowhere to push, so it gets no such line.
+
 ## Fill the map
 
 Type this in your repo:

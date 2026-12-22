@@ -350,7 +350,16 @@ It stays on this machine. The Sidecar's `.gitignore` names it, so a push of the 
 and a teammate never sees a change that waits on your machine. It works in the same way for a Sidecar
 with a Steering repo and with none.
 
-The end of each run lists the changes still waiting.
+Each run writes the waiting changes that are ready, once, when it starts. It does so after it pulls the
+Steering repo, and before it cuts any ticket. A new or moved row is ready when your default branch on
+`origin` holds its path. A removal is ready when your default branch no longer holds the path. So a squash
+merge counts too. To write them without a run, ask Claude to run `write-map-changes` in your repo.
+
+The loop writes the rows into the map in the Sidecar and commits nothing. A person checks them, then commits
+and pushes them, as in [Change the Steering](#change-the-steering). Until then your teammates do not get the
+rows. When the Sidecar has a Steering repo, the end of the run reminds you.
+
+The end of each run lists the rows it wrote and the changes still waiting.
 [Why a change waits](../reuse-map.md#why-a-change-waits-under-sidecar-steering) says how a change gets on
 the list.
 

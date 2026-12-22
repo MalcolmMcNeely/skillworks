@@ -48,7 +48,8 @@
       "Bash(allow-commands:*)",
       "Bash(spec-loop-counts:*)",
       "Bash(context-backfill:*)",
-      "Read(~/.claude/plugins/**)"
+      "Read(~/.claude/plugins/**)",
+      "Bash(write-map-changes:*)"
     ],
     "deny": [
       "AskUserQuestion",

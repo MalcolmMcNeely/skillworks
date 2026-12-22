@@ -28,6 +28,14 @@ def head_commit(runner, folder):
     return found.out.strip() if found.status == 0 else None
 
 
+# A file git does not track yet counts too, because a push would leave it behind.
+def holds_uncommitted(runner, folder, *paths):
+    if not is_repo(folder):
+        return False
+    listed = git(runner, folder, "status", "--porcelain", "--untracked-files=all", "--", *paths)
+    return listed.status == 0 and listed.out.strip() != ""
+
+
 # A .git file points at a repo elsewhere, so only a .git folder holds an exclude file this Sidecar owns.
 def exclude(folder, line):
     if not (Path(folder) / ".git").is_dir():

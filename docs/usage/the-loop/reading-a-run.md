@@ -117,8 +117,8 @@ first. Each Hand check in the list is a check for you to run. When the loop ends
 started it names each item in the list to you, one by one.
 
 After these lists, the driver lists each row this run wrote to [the Reuse map](../reuse-map.md), with the
-ticket that wrote it. A row is `added`, `changed` or `removed`. The list holds only tickets that Landed,
-and only a run with its Steering in the repo has it:
+ticket that wrote it. A row is `added`, `changed` or `removed`. With the Steering in the repo, the list
+holds the rows of the tickets that Landed:
 
 ```
 2026-09-28 18:52:31 LIST  this run wrote 3 changes to the Reuse map
@@ -139,10 +139,25 @@ change an earlier run left waiting is in the list too:
 
 [Why a change waits](../reuse-map.md#why-a-change-waits-under-sidecar-steering) says more.
 
+When such a run starts, it writes each waiting change whose code your default branch now holds. The rows
+it wrote are in the first list, with the ticket that made each change. That ticket can be from an earlier
+spec. Nobody has committed those rows yet. When the Sidecar has a Steering repo and the map holds
+uncommitted changes, yours or the loop's, the driver reminds you to commit and push them, and names the
+Sidecar's folder:
+
+```
+2026-09-28 18:52:31 LIST  this run wrote 1 change to the Reuse map
+      6/3 added `Mailer` to docs/skillworks/reuse/mail.md, at src/mailer.py
+2026-09-28 18:52:31 LIST  the Reuse map holds changes nobody has committed. Check them, then commit and push them in C:/Projects/shop-skillworks
+```
+
+A change the loop could not write gives a `WARN` line when the run starts, and keeps waiting. The run goes
+on. The same holds when the loop cannot read `origin`.
+
 Then the driver says what it found in the Reuse map at the start of the
 run. One `LIST` line counts the bad rows and names the command that mends them, and each bad row
 follows it. Another `LIST` line says that the map is not filled, and names the command that fills it.
-Each of the four is there only when it has something to say, after a stop as well as after a clean finish:
+Each of the five is there only when it has something to say, after a stop as well as after a clean finish:
 
 ```
 2026-09-28 18:52:31 LIST  the Reuse map has 1 bad row. Run /skillworks:update-reuse-map to mend it

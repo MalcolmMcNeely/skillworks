@@ -1,8 +1,7 @@
-from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
-from reuse_map.map_readers import steering_reader
-from reuse_map.reuse_map import INDEX_FILE, named, read_index, read_rows
+from reuse_map.map_readers import paths_on, steering_reader
+from reuse_map.reuse_map import INDEX_FILE, named, path_in_git, read_index, read_rows
 
 
 class Checked(NamedTuple):
@@ -23,8 +22,7 @@ def bad_rows(areas, read, on_branch, branch):
         for row in read_rows(text):
             if not row.path:
                 fault = "it names no path"
-            # A folder is written with a slash at its end as often as without one, and git lists it without.
-            elif PurePosixPath(row.path).as_posix() not in on_branch:
+            elif path_in_git(row.path) not in on_branch:
                 fault = "its path {} is not on {}".format(row.path, branch)
             else:
                 continue
@@ -35,9 +33,7 @@ def bad_rows(areas, read, on_branch, branch):
 def check_reuse_map(runner, top, branch):
     read = steering_reader(runner, top, branch)
     index = read_index(read(INDEX_FILE) or "")
-    # NUL between the names, because git quotes a name with a letter outside ASCII when it ends lines.
-    listed = runner.run(["git", "-C", Path(top).as_posix(), "ls-tree", "-r", "-t", "-z", "--name-only",
-                         "--full-tree", "origin/" + branch])
-    if listed.status != 0:
-        return Checked(index.filled, [], listed.err.strip())
-    return Checked(index.filled, bad_rows(index.areas, read, set(listed.out.split("\0")), branch), "")
+    paths, fault = paths_on(runner, top, branch)
+    if fault:
+        return Checked(index.filled, [], fault)
+    return Checked(index.filled, bad_rows(index.areas, read, paths, branch), "")

@@ -66,9 +66,10 @@ from position.position import (BASELINE, BUILDING, CUTTING, DEEPENING_CHECK, DON
                                position_time, written_whole)
 from position.position import FULL_RUN as DOING_FULL_RUN
 from reuse_map.bad_rows import check_reuse_map
-from reuse_map.change_file import said_of
 from reuse_map.changed_rows import rows_changed_between
-from reuse_map.waiting import Waiting
+from reuse_map.reuse_map import AREAS_FOLDER, INDEX_FILE
+from reuse_map.waiting import Waiting, said_of_waiting
+from reuse_map.write_changes import write_ready_changes
 from runner import Subprocess
 from seed_steering import missing_steering
 from session.start import start_session
@@ -76,7 +77,7 @@ from sidecar.landed import Landed
 from sidecar.locator import main_checkout_of
 from sidecar.pull import pull_steering
 from sidecar.rules_load import missing_approval, missing_sidecar_import
-from sidecar.sidecar_git import head_commit
+from sidecar.sidecar_git import has_remote, head_commit, holds_uncommitted
 from steering.adr_folder import missing_adr_folder
 from steering.steering_file import LOOP_FILE, STEERING_FOLDER, sidecar_steering, steering_root
 from steering.readme_surface import readme_surface_of
@@ -1041,8 +1042,8 @@ class Loop:
             self.say("LIST  {} to the Reuse map {} branch to merge{}".format(
                 how_many(len(waiting), "change", "changes"),
                 "waits for its" if len(waiting) == 1 else "wait for their",
-                "".join("\n      {} {}, waiting for {}".format(
-                    entry["ticket"], said_of(entry["change"]), entry["branch"]) for entry in waiting)))
+                "".join("\n      " + said_of_waiting(entry) for entry in waiting)))
+        self.remind_to_push_the_map()
         bad = self.reuse_map.bad
         if bad:
             self.say("LIST  the Reuse map has {}. Run {} to mend {}{}".format(
@@ -1051,6 +1052,14 @@ class Loop:
         if not self.reuse_map.filled:
             self.say("LIST  the Reuse map is not filled, so nobody has searched the code for "
                      "Reusables yet. Run {} to fill it".format(UPDATE_REUSE_MAP))
+
+    # No script commits or pushes the map, so a teammate gets a row only once a person does.
+    def remind_to_push_the_map(self):
+        sidecar = sidecar_steering(self.root)
+        if (sidecar and has_remote(self.runner, sidecar)
+                and holds_uncommitted(self.runner, sidecar, INDEX_FILE, AREAS_FOLDER)):
+            self.say("LIST  the Reuse map holds changes nobody has committed. Check them, then commit and push "
+                     "them in {}".format(sidecar.as_posix()))
 
     # Every spec's and not this run's alone, since a change can wait long after the run that left it.
     def waiting_changes(self):
@@ -1418,6 +1427,13 @@ class Loop:
         self.say("      removed the worktree a stopped Baseline left at {}".format(tree))
 
     # --- the Reuse map -------------------------------------------------------
+
+    # Before the rows are checked and the Cut reads them, so both see the map as the merged code left it.
+    def write_waiting_changes(self):
+        written = write_ready_changes(self.runner, self.root.as_posix(), self.wait, self.clock)
+        self.map_changes += written.rows
+        for said in written.warnings:
+            self.say("WARN  " + said)
 
     def read_reuse_map(self):
         self.reuse_map = check_reuse_map(self.runner, self.root, self.target)
@@ -2398,6 +2414,7 @@ class Loop:
         if not fetch_origin(self.runner, self.root.as_posix(), self.target, self.err, self.wait):
             raise stop("ABORT could not fetch {} from origin".format(self.target))
         self.check_the_list()
+        self.write_waiting_changes()
         self.read_reuse_map()
 
         # Written once, so a resumed run still measures from where the first run started.
