@@ -31,8 +31,6 @@ This axis always reads its review file, `steering-file docs/skillworks/review-sp
 
 Apply each team check only to the paths it names. A check that names no paths covers the whole change. A team check is a hard breach or a judgement call, as the check says. Skip every path and every kind of finding that "Do not report" names.
 
-If `steering-file docs/skillworks/review-spec.md` says the file is missing, stop. Review nothing and edit nothing. Tell the user that the review file is missing, that `/skillworks:skillworks-setup` writes it, and that nothing was reviewed. In loop mode this is work you cannot do, so begin the report with a line that starts with `BLOCKED` and holds that message: the driver reads that line and stops the loop at once. In report-only mode, that message is the whole report.
-
 ### The Reuse map
 
 The Reuse map is the team's list of its Reusables: code the team wants used again and never built a second time. Read it only in these cases:
@@ -43,8 +41,6 @@ The Reuse map is the team's list of its Reusables: code the team wants used agai
 - The change moves, renames or removes code that more than one feature uses or is meant to, or a Reusable the ticket names.
 
 Read the index, `steering-file docs/skillworks/reuse.md`, then the file of the area that holds the Reusable's row, with `steering-file <path>`. For code that was moved, renamed or removed, read the file of every area the index names, because the row may sit in any of them. An area file that is missing never stops the review. The row's Need says what the Reusable is for, which the ticket's line does not. An unfilled map never means that there are no Reusables, and a Reusable with no row is judged from the ticket's line and the code.
-
-If `steering-file docs/skillworks/reuse.md` says the file is missing, stop, and edit nothing. Tell the user that the index of the Reuse map is missing, that `/skillworks:skillworks-setup` writes it, and that the review was not finished. In loop mode this is work you cannot do, so begin the report with a line that starts with `BLOCKED` and holds that message. In report-only mode, that message is the whole report.
 
 ### The change
 

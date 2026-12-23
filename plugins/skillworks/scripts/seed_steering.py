@@ -19,15 +19,13 @@ from sidecar.sidecar import exclude_lock
 from steering.co_authored_by import with_member
 from steering.rule_check import RULES_FOLDER
 from steering.settings.settings_files import LOCAL_SETTINGS_FILE
-from steering.steering_file import STEERING_FOLDER, sidecar_steering, steering_root
+from steering.steering_file import SEEDS, STEERING_FOLDER, sidecar_steering, steering_root
 from steering.target_branch import PR_MODE
 from stop import Stop, misuse, refusal
 from tracker.files import SPECS
 
 USAGE = ("usage: seed-steering [folder] [--sidecar-steering] [--steering-repo <url>] [--keep <file>:<overlap>=yours|seed]... "
          "[--blend <file>:<overlap>=<blend file>]... [--settled <file>]...\n")
-
-SEEDS = Path(__file__).resolve().parents[1] / "skills" / "skillworks-setup" / "seeds"
 
 RULES = ("comments.md", "determinism.md", "file-placement.md", "testing.md", "words.md")
 

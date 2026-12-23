@@ -1240,7 +1240,7 @@ def test_a_landing_resumes_the_ticket_s_session_with_the_whole_call_a_loop_sessi
         ["claude", "-p", "--resume", "session-abc", "--permission-mode", "acceptEdits",
          "--output-format", "json", "--allowedTools", read_rule(PLUGIN), "--append-system-prompt",
          "Run `steering-file` on its own, with no `echo`, no `$?` and no `$LASTEXITCODE` after it. "
-         "It says when a file is missing."],
+         "It says when a file is missing, and what to do then."],
         repo.work.as_posix())
 
 

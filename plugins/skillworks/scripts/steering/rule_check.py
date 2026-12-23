@@ -3,11 +3,9 @@
 from pathlib import Path
 from typing import NamedTuple
 
-from layers.layers import STEERING_FOLDER
+from layers.layers import RULES_FOLDER
 from steering.rules.loads import ALWAYS, BOTH, PATH_RULE, steering_loads
 from stop import refusal
-
-RULES_FOLDER = STEERING_FOLDER + "/rules"
 
 
 class CheckedRules(NamedTuple):

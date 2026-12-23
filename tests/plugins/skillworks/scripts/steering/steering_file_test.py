@@ -51,7 +51,9 @@ class Work:
 
 
 @pytest.fixture
-def work(tmp_path):
+def work(tmp_path, monkeypatch):
+    # The loop runs these tests from a Session of its own, which carries the mark.
+    monkeypatch.delenv("SKILLWORKS_LOOP_SESSION", raising=False)
     return Work(Repo(tmp_path))
 
 
@@ -68,7 +70,34 @@ def test_a_file_missing_on_disk_is_missing_even_when_an_old_steering_branch_hold
 
     ran = work.run(SURFACES)
 
-    assert (ran.status != 0, ran.out, ran.err) == (True, "", "FAIL  {} is missing.\n".format(SURFACES))
+    assert (ran.status != 0, ran.out) == (True, "")
+    assert ran.err.startswith("FAIL  {} is missing".format(SURFACES))
+
+
+@pytest.mark.parametrize("path", [SURFACES, RULES, RULES + "testing.md"])
+def test_a_missing_file_setup_writes_says_to_stop_unless_the_skill_says_what_to_do_and_names_setup(work, path):
+    ran = work.run(path)
+
+    for said in ("{} is missing, and /skillworks:skillworks-setup writes it.".format(path),
+                 "When the skill you follow says what to do without this file, do that.", "Otherwise stop"):
+        assert said in ran.err, ran.err
+    assert "BLOCKED" not in ran.err
+
+
+def test_a_missing_file_gives_a_session_of_the_loop_the_blocked_line_to_begin_with(work, monkeypatch):
+    monkeypatch.setenv("SKILLWORKS_LOOP_SESSION", "1")
+
+    ran = work.run(SURFACES)
+
+    assert ran.err.endswith("begin your last message with this line:\n"
+                            "BLOCKED {} is missing. Run /skillworks:skillworks-setup to write it.\n".format(SURFACES))
+
+
+@pytest.mark.parametrize("path", ["docs/skillworks/reuse/forms.md", "docs/skillworks/nowhere.md"])
+def test_a_missing_file_setup_does_not_write_is_only_said_to_be_missing(work, monkeypatch, path):
+    monkeypatch.setenv("SKILLWORKS_LOOP_SESSION", "1")
+
+    assert work.run(path).err == "FAIL  {} is missing.\n".format(path)
 
 
 def test_a_file_on_disk_is_printed_from_disk_when_an_old_steering_branch_holds_it_too(work):
@@ -94,7 +123,8 @@ def test_a_folder_missing_on_disk_is_missing_even_when_an_old_steering_branch_ho
 
     ran = work.run(RULES)
 
-    assert (ran.status != 0, ran.out, ran.err) == (True, "", "FAIL  {} is missing.\n".format(RULES))
+    assert (ran.status != 0, ran.out) == (True, "")
+    assert ran.err.startswith("FAIL  {} is missing".format(RULES))
 
 
 def test_a_path_is_read_from_the_repo_root_whatever_folder_the_caller_is_in(work):

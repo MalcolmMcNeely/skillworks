@@ -10,7 +10,7 @@ import { gitShownFiles } from "./git-output/git-shown-files.mjs";
 import { claimRule } from "./given-rules.mjs";
 import { sendRuleRecords } from "./records/rule-records.mjs";
 import { sessionPathRules } from "./session-rules.mjs";
-import { fileReadBy } from "./shell-read.mjs";
+import { fileReadBy, steeringFileReadBy } from "./shell-read.mjs";
 
 // Each checkoutOf call walks up the folders and reads .git, so the files of one git output reuse the one checkout git ran in.
 function fileInRepo({ path, file, checkout = checkoutOf(path) }, repo) {
@@ -26,6 +26,8 @@ function touchedFiles({ tool_name: tool, tool_input: input, tool_response: respo
     const { checkout, files } = shown;
     return files.map((file) => ({ path: realPath(join(checkout.root, file)), file, checkout }));
   }
+  const steeringFile = steeringFileReadBy(tool, input?.command);
+  if (steeringFile !== undefined) return onlyFile(join(sessionPathRules(cwd).steering ?? cwd, steeringFile));
   const read = fileReadBy(tool, input?.command);
   return read === undefined ? [] : onlyFile(read);
 }

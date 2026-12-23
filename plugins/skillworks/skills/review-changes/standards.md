@@ -30,7 +30,7 @@ Run no tests. This axis judges the change by reading the code and its tests. In 
 
 ### The standards
 
-Read every file `steering-file docs/skillworks/rules/` lists, each with `steering-file <path>`. The agent wrote this code under those rules, so the review holds it to the same ones. Read any other file the repo uses to say how code is written, such as a `CODING_STANDARDS.md` or a `CONTRIBUTING.md`.
+Judge the change by every rule `steering-file docs/skillworks/rules/` lists. You hold most of them already: a rule with no `paths:` loads at the start of the session, and a Path rule comes when a diff shows a file it names. Go through the list, and read with `steering-file <path>` each rule whose full text you do not hold. Leave out a Path rule that names no file in the change. The agent wrote this code under those rules, so the review holds it to the same ones. Read any other file the repo uses to say how code is written, such as a `CODING_STANDARDS.md` or a `CONTRIBUTING.md`.
 
 Then read the glossary that claims the changed files. `steering-file docs/skillworks/domain.md` says where this repo keeps its glossaries. Where the repo has a `CONTEXT-MAP.md`, the map says which glossary claims which file. A word the glossary rejects is a finding on this axis.
 
@@ -39,8 +39,6 @@ Then read the glossary that claims the changed files. `steering-file docs/skillw
 On top of what the repo writes down, this axis always reads its review file, `steering-file docs/skillworks/review-standards.md`. Read it yourself. It holds the smells list and the rules that bind it, the team's own checks, and a "Do not report" list. The team edits that file, so this file holds none of its own. It is the only review file this axis reads.
 
 Apply each team check only to the paths it names. A check that names no paths covers the whole change. Skip every path and every kind of finding that "Do not report" names.
-
-If `steering-file docs/skillworks/review-standards.md` says the file is missing, stop. Review nothing and edit nothing. Tell the user that the review file is missing, that `/skillworks:skillworks-setup` writes it, and that nothing was reviewed. In loop mode this is work you cannot do, so begin the report with a line that starts with `BLOCKED` and holds that message: the driver reads that line and stops the loop at once. In report-only mode, that message is the whole report.
 
 ## What to report
 

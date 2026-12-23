@@ -6219,7 +6219,7 @@ def test_every_session_and_the_landing_is_told_to_run_steering_file_with_no_stat
 
     assert system_prompts_of_sessions(runner) == {
         "Run `steering-file` on its own, with no `echo`, no `$?` and no `$LASTEXITCODE` after it. "
-        "It says when a file is missing."}
+        "It says when a file is missing, and what to do then."}
 
 
 @pytest.mark.parametrize("folder, rule", [

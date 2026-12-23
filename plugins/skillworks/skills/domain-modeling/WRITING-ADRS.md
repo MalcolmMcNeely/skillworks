@@ -6,8 +6,6 @@ Every new ADR goes to the one folder that `adr-folder` names, in the YAML block 
 
 The team owns what an ADR looks like. Read `steering-file docs/skillworks/adr-format.md` for the template and the optional sections, and write each new ADR in that shape.
 
-If `steering-file docs/skillworks/adr-format.md` says the file is missing, stop. Tell the user that the file is missing, that `/skillworks:skillworks-setup` writes it, and that no ADR was written.
-
 ## Numbering
 
 A new ADR is named `<number>-<slug>.md`. Its number is one above the highest leading number of any `<number>-<slug>.md` file in the folder, padded to the digit count of the file with the highest number: after `041` comes `042`, and after `0007` comes `0008`. An empty or missing folder starts at `0001`.

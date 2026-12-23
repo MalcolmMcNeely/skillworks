@@ -21,8 +21,6 @@ Read each Steering file with `steering-file <path>`, and never by another route.
 
 `steering-file docs/skillworks/simplify-check.md` holds the four angles, your team's own checks, and what never to report. `enabled` in the YAML block at its end says whether the check runs. The loop reads it and runs no Simplify check while it says `false`. When you run the check by hand and it says `false`, say so and stop.
 
-If `steering-file docs/skillworks/loop.json`, `steering-file docs/skillworks/issue-tracker.md` or `steering-file docs/skillworks/simplify-check.md` says the file is missing, stop. Tell the user which file is missing, that `/skillworks:skillworks-setup` writes it, and that nothing was judged. Under the spec loop this is work you cannot do, so begin your last message with a line that starts with `BLOCKED` and holds that message: the loop reads that line and stops at once.
-
 ## Four rules
 
 - **Hunt no correctness bugs.** The reviews of each ticket and the Suite judged whether the code works. Judge only whether it could be simpler.

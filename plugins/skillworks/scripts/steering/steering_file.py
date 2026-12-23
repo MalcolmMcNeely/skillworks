@@ -1,16 +1,27 @@
-# A skill reads each Steering file through this script, so a missing file says it is missing in one plain line.
+# A skill reads each Steering file through this script, so what to do about a missing one is said here and in no skill.
 
 import json
 import os
 import sys
 from pathlib import Path
 
-from layers.layers import LOOP_FILE, STEERING_FOLDER, repo_steering_of
+from layers.layers import LOOP_FILE, RULES_FOLDER, STEERING_FOLDER, repo_steering_of
 from output.streams import speaking_any_character
 from runner import Subprocess
+from session.loop_session import in_a_loop_session
 from stop import Stop, misuse, refusal
 
 USAGE = "usage: steering-file <path>\n"
+
+SEEDS = Path(__file__).resolve().parents[2] / "skills" / "skillworks-setup" / "seeds"
+
+SETUP_WRITES = ("{0} is missing, and /skillworks:skillworks-setup writes it. When the skill you follow says what to do "
+                "without this file, do that. Otherwise stop: do no more of the work and change nothing. Say that {0} is "
+                "missing, that /skillworks:skillworks-setup writes it, and what was not done.")
+
+# The driver reads BLOCKED only on the first line, and a Session that goes on without the file never writes it.
+IN_THE_LOOP = (" The spec loop started this session, so when you stop, begin your last message with this line:\n"
+               "BLOCKED {0} is missing. Run /skillworks:skillworks-setup to write it.")
 
 
 def sidecar_steering(top):
@@ -46,6 +57,17 @@ def listing(path, names):
     return "".join("{}/{}\n".format(path.rstrip("/"), name) for name in names)
 
 
+def setup_writes(path):
+    folder, _, name = path.rstrip("/").rpartition("/")
+    return path.rstrip("/") == RULES_FOLDER or (folder in (STEERING_FOLDER, RULES_FOLDER) and (SEEDS / name).is_file())
+
+
+def said_of_missing(path):
+    if not setup_writes(path):
+        return "{} is missing.".format(path)
+    return (SETUP_WRITES + (IN_THE_LOOP if in_a_loop_session() else "")).format(path)
+
+
 def main(argv, runner, out, err, where=None):
     where = where or os.getcwd()
     try:
@@ -59,7 +81,7 @@ def main(argv, runner, out, err, where=None):
         elif on_disk.is_dir():
             out.write(listing(path, folder_files(root, path)))
         else:
-            raise refusal("{} is missing.".format(path))
+            raise refusal(said_of_missing(path))
         return 0
     except Stop as stop:
         err.write(stop.said)

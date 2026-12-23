@@ -141,6 +141,13 @@ function filesOfCatHeadOrTail([name = "", ...args]) {
   return Object.hasOwn(VALUED_OPTIONS, name) ? filesNamed(args, VALUED_OPTIONS[name]) : [];
 }
 
+// The path starts at the root of the Steering, and not at the folder the command runs in.
+export function steeringFileReadBy(tool, command) {
+  if (typeof command !== "string") return undefined;
+  const [name, path, ...more] = wordsIn(command, tool === "PowerShell" ? POWERSHELL : BASH);
+  return name === "steering-file" && more.length === 0 ? path : undefined;
+}
+
 export function fileReadBy(tool, command) {
   if (typeof command !== "string") return undefined;
   const files = tool === "PowerShell"

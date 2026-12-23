@@ -21,8 +21,6 @@ Read each Steering file with `steering-file <path>`, and never by another route.
 
 `steering-file docs/skillworks/deepening-check.md` says what counts as Strong, holds your team's own checks, and names what never to report. `limit` in the YAML block at its end is the most deepening tickets the loop files for the spec.
 
-If `steering-file docs/skillworks/loop.json`, `steering-file docs/skillworks/issue-tracker.md`, `steering-file docs/skillworks/domain.md` or `steering-file docs/skillworks/deepening-check.md` says the file is missing, stop. Tell the user which file is missing, that `/skillworks:skillworks-setup` writes it, and that nothing was judged. Under the spec loop this is work you cannot do, so begin your last message with a line that starts with `BLOCKED` and holds that message: the loop reads that line and stops at once.
-
 ## Three rules
 
 - **Ask nobody anything.** The check runs with nobody watching. Where a candidate is in doubt, give it a lower strength and go on.

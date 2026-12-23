@@ -1161,7 +1161,7 @@ def test_a_review_seed_and_this_repos_copy_say_a_check_that_shapes_the_build_is_
     checks = section(page.read_text(encoding="utf-8"), "Checks")
 
     assert "A check that should also shape the build goes in a rule in `docs/skillworks/rules/` instead." in checks
-    assert "this file is read only by its review" in checks
+    assert "This file is read only by its review" in checks
 
 
 def ticket_shape(tracker):
@@ -1988,10 +1988,6 @@ def test_the_build_reads_only_the_areas_of_the_need_and_an_unfilled_map_as_unkno
     assert said in " ".join(build_reuse_map_text().split())
 
 
-def test_the_build_stops_on_the_blocked_line_when_the_index_of_the_reuse_map_is_missing():
-    assert says_stop(build_reuse_map_text(), "`BLOCKED`", read_of("docs/skillworks/reuse.md"))
-
-
 def test_the_build_carries_no_fact_about_this_repo_on_the_reuse_map():
     assert [fact for fact in THIS_REPO if fact in build_reuse_map_text()] == []
 
@@ -2064,10 +2060,6 @@ def test_the_build_adds_no_row_for_a_part_nobody_planned():
     assert "A part you built that no line marked **New** plans gets no row" in change_the_map_text()
 
 
-def test_the_build_stops_on_the_blocked_line_when_the_map_it_has_to_change_has_no_index():
-    assert says_stop(change_the_map_text(), "`BLOCKED`", read_of("docs/skillworks/reuse.md"))
-
-
 def test_the_text_on_changing_the_map_carries_no_fact_about_this_repo():
     assert [fact for fact in THIS_REPO if fact in change_the_map_text()] == []
 
@@ -2124,10 +2116,6 @@ def test_the_spec_review_reads_the_reuse_map_as_unknown_when_it_is_not_filled():
     reading = section(axis_text("review-spec"), "What to read")
 
     assert "An unfilled map never means that there are no Reusables" in reading
-
-
-def test_the_spec_review_stops_when_the_index_of_the_reuse_map_is_missing():
-    assert says_stop(axis_text("review-spec"), read_of("docs/skillworks/reuse.md"), "`BLOCKED`", "In loop mode")
 
 
 def test_a_review_by_hand_hands_the_spec_axis_the_reason_for_each_reusable_left_out():
@@ -2448,13 +2436,6 @@ def test_spec_simplify_check_ends_a_command_that_refuses_twice_on_the_blocked_li
             for paragraph in refused] == [True]
 
 
-def test_spec_simplify_check_stops_on_a_missing_steering_file_and_names_setup():
-    page = " ".join(skill_text("spec-simplify-check").split())
-
-    assert "`steering-file docs/skillworks/simplify-check.md` says the file is missing, stop." in page
-    assert "`/skillworks:skillworks-setup` writes it" in page
-
-
 def test_the_simplify_check_seed_holds_the_four_angles_as_its_baseline():
     angles = section(seeded("simplify-check.md"), "Angles")
 
@@ -2596,37 +2577,20 @@ REVIEW_FILE_OF = {
     "review-spec": "review-spec.md",
 }
 
-
-def test_each_axis_stops_when_its_review_file_is_missing():
-    for skill, name in REVIEW_FILE_OF.items():
-        assert says_stop(axis_text(skill), read_of(WHERE[name])), skill
-
-
-def test_each_axis_begins_its_loop_mode_report_with_a_blocked_line_when_its_review_file_is_missing():
-    for skill, name in REVIEW_FILE_OF.items():
-        assert says_stop(axis_text(skill), read_of(WHERE[name]), "`BLOCKED`", "In loop mode"), skill
+# Each of these does something other than stop, so what steering-file says does not fit it.
+SAYS_WHAT_TO_DO_WITHOUT_A_FILE = ["codebase-design/DESIGN-IT-TWICE.md", "grill/REUSE-MAP.md", "grill/SKILL.md",
+                                  "skillworks-setup/SKILL.md", "to-spec/SKILL.md"]
 
 
-def test_review_changes_stops_when_the_tracker_docs_are_missing():
-    assert stops("review-changes", read_of("docs/skillworks/issue-tracker.md"))
+def test_only_a_skill_that_goes_on_in_its_own_way_says_what_to_do_about_a_missing_steering_file():
+    pages = [page.relative_to(SKILLS).as_posix() for page in SKILLS.rglob("*.md")
+             if re.search(r"(says|saying) the file is missing", page.read_text(encoding="utf-8"))]
+
+    assert sorted(pages) == SAYS_WHAT_TO_DO_WITHOUT_A_FILE
 
 
-def test_to_tickets_stops_when_the_tracker_docs_or_the_ticket_shape_is_missing():
-    assert stops("to-tickets", read_of("docs/skillworks/issue-tracker.md"), '"The ticket shape"')
-
-
-def test_to_tickets_stops_when_the_domain_docs_are_missing():
-    assert stops("to-tickets", read_of("docs/skillworks/domain.md"))
-
-
-def test_to_tickets_stops_when_the_index_of_the_reuse_map_is_missing():
-    assert stops("to-tickets", read_of("docs/skillworks/reuse.md"))
-
-
-def test_to_tickets_begins_its_last_message_with_a_blocked_line_under_the_loop_when_a_file_or_the_ticket_shape_is_missing():
-    assert stops("to-tickets", "`BLOCKED`", "Under the spec loop", "begin your last message",
-                 read_of("docs/skillworks/issue-tracker.md"), read_of("docs/skillworks/domain.md"),
-                 read_of("docs/skillworks/reuse.md"), '"The ticket shape"')
+def test_to_tickets_stops_on_the_blocked_line_under_the_loop_when_the_ticket_shape_is_missing():
+    assert stops("to-tickets", "`BLOCKED`", "Under the spec loop", "begin your last message", '"The ticket shape"')
 
 
 def test_to_tickets_ends_a_command_that_stops_twice_on_one_fault_on_the_blocked_line_under_the_loop():
@@ -2635,57 +2599,6 @@ def test_to_tickets_ends_a_command_that_stops_twice_on_one_fault_on_the_blocked_
 
     assert [all(said in paragraph for said in ("Quote what it printed", "Under the spec loop", "`BLOCKED`"))
             for paragraph in stopped] == [True]
-
-
-def test_tdd_stops_when_the_testing_rule_is_missing():
-    assert stops("tdd", read_of("docs/skillworks/rules/testing.md"))
-
-
-def test_tdd_stops_when_the_domain_docs_are_missing():
-    assert stops("tdd", read_of("docs/skillworks/domain.md"))
-
-
-def test_tdd_begins_its_report_with_a_blocked_line_under_the_loop_when_a_steering_file_it_reads_is_missing():
-    assert stops("tdd", "`BLOCKED`", "Under the spec loop", "begin your report",
-                 read_of("docs/skillworks/rules/testing.md"), read_of("docs/skillworks/domain.md"))
-
-
-def test_the_comment_sweep_stops_when_the_comments_rule_is_missing():
-    assert stops("comment-sweep", read_of("docs/skillworks/rules/comments.md"))
-
-
-def test_the_comment_sweep_begins_its_report_with_a_blocked_line_under_the_loop_when_the_comments_rule_is_missing():
-    assert stops("comment-sweep", read_of("docs/skillworks/rules/comments.md"), "`BLOCKED`", "Under the spec loop")
-
-
-SPEC_DRIFT_CHECK_READS = [read_of(WHERE[name])
-                    for name in ("loop.json", "issue-tracker.md", "surfaces.md", "domain.md")]
-
-
-def test_spec_drift_check_stops_when_a_steering_file_it_reads_is_missing():
-    assert stops("spec-drift-check", *SPEC_DRIFT_CHECK_READS)
-
-
-def test_spec_drift_check_begins_its_last_message_with_a_blocked_line_under_the_loop_when_a_steering_file_is_missing():
-    assert stops("spec-drift-check", "`BLOCKED`", "Under the spec loop", "begin your last message", *SPEC_DRIFT_CHECK_READS)
-
-
-SPEC_NAME_CHECK_READS = [read_of(WHERE[name]) for name in ("loop.json", "issue-tracker.md", "domain.md")]
-
-
-def test_spec_name_check_stops_when_a_steering_file_it_reads_is_missing():
-    assert stops("spec-name-check", *SPEC_NAME_CHECK_READS)
-
-
-def test_spec_name_check_begins_its_last_message_with_a_blocked_line_under_the_loop_when_a_steering_file_is_missing():
-    assert stops("spec-name-check", "`BLOCKED`", "Under the spec loop", "begin your last message", *SPEC_NAME_CHECK_READS)
-
-
-def test_implement_stops_on_the_blocked_line_when_a_steering_file_it_reads_is_missing():
-    before = section(skill_text("implement"), "Before you start")
-
-    assert says_stop(before, "`BLOCKED`", *(read_of(WHERE[name])
-                                           for name in ("loop.json", "issue-tracker.md", "suite.json")))
 
 
 def test_a_missing_lever_that_only_sends_the_user_to_setup_is_caught():
@@ -3608,9 +3521,16 @@ def test_the_architecture_axis_reads_its_review_file_before_it_skips_and_never_s
     assert "Where a team check covers a path the change touches, do not skip." in skipping
 
 
-def test_the_standards_axis_reads_every_file_in_the_rules_folder():
-    assert "Read every file {} lists, each with `steering-file <path>`.".format(read_of(RULES_FOLDER)) in axis_text(
-        "review-standards")
+def test_the_standards_axis_judges_by_every_rule_and_reads_only_the_ones_the_session_does_not_hold():
+    text = axis_text("review-standards")
+
+    assert "Judge the change by every rule {} lists.".format(read_of(RULES_FOLDER)) in text
+    assert "read with `steering-file <path>` each rule whose full text you do not hold" in text
+
+
+def test_the_architecture_axis_reads_the_placement_rule_only_when_the_session_does_not_hold_it():
+    assert "read it with {} only when you do not hold its full text".format(
+        read_of("docs/skillworks/rules/file-placement.md")) in axis_text("review-architecture")
 
 
 def test_the_standards_axis_finds_the_glossary_through_the_domain_doc_and_reports_a_word_it_rejects():
@@ -4633,14 +4553,6 @@ def test_the_steering_page_says_which_skill_fills_the_reuse_map():
 
 def update_reuse_map_section(heading):
     return " ".join(section(skill_text("update-reuse-map"), heading).split())
-
-
-def test_update_reuse_map_stops_for_a_missing_index_and_names_setup():
-    before = update_reuse_map_section("Before you start")
-
-    assert "If `steering-file docs/skillworks/reuse.md` says the file is missing, stop." in before
-    assert "`/skillworks:skillworks-setup` writes it" in before
-    assert "nothing was done" in before
 
 
 def test_update_reuse_map_writes_in_the_sidecar_and_never_in_the_repo_under_sidecar_steering():

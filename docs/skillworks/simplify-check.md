@@ -23,7 +23,7 @@ Your team's own checks for the Simplify check go here, one bullet for each. A ch
 - A function that wraps one call and adds nothing is a finding. Angle: simplification. Paths: `src/adapters/`.
 ```
 
-A check that should also shape the build goes in a rule in `docs/skillworks/rules/` instead. A rule loads into every session, and this file is read only by the Simplify check.
+A check that should also shape the build goes in a rule in `docs/skillworks/rules/` instead. A rule with no `paths:` loads into every session, and one with `paths:` loads when Claude touches a file it names. This file is read only by the Simplify check.
 
 This list holds no check yet.
 

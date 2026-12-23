@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 
 from dotnet.build_helpers import build_helper_changes
+from session.loop_session import LOOP_SESSION_VARIABLE
 
 PARENT_KEY = "skillworks.parent.session.id"
 
@@ -13,16 +14,13 @@ BASH_LIMIT_MS = str(45 * 60 * 1000)
 # The Plugin's commit hook reads it, and adds its value to each commit as the Ticket trailer.
 TICKET_VARIABLE = "SKILLWORKS_TICKET"
 
-# The Plugin's SessionStart hook reads it, and pulls no Steering, because the run holds one commit to its end.
-LOOP_SESSION_VARIABLE = "SKILLWORKS_LOOP_SESSION"
-
 PLUGIN_FOLDER = Path(__file__).resolve().parents[2]
 
 # The allow rule matches steering-file alone, so a status check written after it is a Denial.
 GIVEN_EVERY_SESSION = [
     "--append-system-prompt",
     "Run `steering-file` on its own, with no `echo`, no `$?` and no `$LASTEXITCODE` after it. "
-    "It says when a file is missing.",
+    "It says when a file is missing, and what to do then.",
 ]
 
 SIDECAR_SETTINGS = ".claude/settings.json"

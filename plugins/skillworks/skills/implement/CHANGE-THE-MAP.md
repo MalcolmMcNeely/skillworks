@@ -84,7 +84,3 @@ Write every change the ticket owes to `.spec-loop/reuse-map-changes.json` in you
 A Reusable an earlier ticket of this spec made may have no row yet, because its own change is still waiting. When this ticket moves, renames or removes such a Reusable, and the ticket's `## Reusables` section names it, write the change all the same, with the name and the path that line gives as the old ones.
 
 The file holds this ticket's changes and no others, so write it whole, over any file an earlier ticket left there. Write no file when the ticket owes the map nothing. When a file is there all the same, such as after a fix took the Reusable out again, write it with an empty `changes` list, because what it holds goes on the waiting list as this ticket's.
-
-## When the index is missing
-
-If `steering-file docs/skillworks/reuse.md` says the file is missing, stop. Tell the user that it is missing, that `/skillworks:skillworks-setup` writes it, and that the map was not changed. Begin that report with the `BLOCKED` line, as Blocked in `SKILL.md` says.

@@ -17,7 +17,7 @@ Sidecar Steering is on when the Steering sits in the Sidecar, the folder beside 
 
 ## Before you start
 
-If `steering-file docs/skillworks/rules/`, `steering-file docs/skillworks/suite.json` or `steering-file docs/skillworks/placement-checks.md` says the file is missing, stop, and tell the user to run `/skillworks:skillworks-setup` first, because this skill wires its tests into the files setup writes.
+Run `steering-file docs/skillworks/rules/`, `steering-file docs/skillworks/suite.json` and `steering-file docs/skillworks/placement-checks.md` before you write anything, because this skill wires its tests into the files setup writes. When one is missing, `steering-file` says what to do.
 
 ## 1. Read the rules and find the languages
 

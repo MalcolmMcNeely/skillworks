@@ -73,39 +73,25 @@ on. The list at the end of the run shows every Departure first. A question the t
 person does not stop Finishing either: it closes the ticket, with the question and the build's
 answer in the Closing note, as [Sessions](sessions.md#nobody-answers-in-the-loop) says.
 
+**A step whose Steering file is missing.** Every step reads its Steering with `steering-file`. When a
+file that setup writes is missing, that command says so, tells the Session to stop, and gives it the
+`BLOCKED` line to begin with. The line names the file. So it is the same for every step. It can happen
+only when the file goes missing after the run starts, because the script checks for it before any
+ticket, as "A missing Steering file" below says.
+
 The Cut answers Blocked when `issue-tracker.md` holds no section "The ticket shape", which the
-script does not check for. It answers Blocked for a missing `issue-tracker.md` or `domain.md` as
-well. It answers Blocked too when `tracker-publish tickets` stopped twice on the same fault, and its
-line names the command. So the run stops before it builds a spec that is half cut. A spec that holds
+script does not check for. It answers Blocked too when `tracker-publish tickets` stopped twice on the
+same fault, and its line names the command. So the run stops before it builds a spec that is half cut. A spec that holds
 a ticket skips the Cut, so publish the missing tickets before you run the loop again, with the same
 `tracker-publish tickets` command. The ticket files are in the Cut's worktree, at
 `.claude/worktrees/spec-<spec>/cut/.spec-loop/<spec>/tickets/`.
 
-A review answers Blocked when its review file is missing, and its line names the file. The sweep
-does the same when `comments.md` is missing. That can happen only when the file goes missing after
-the run starts, because the script checks for it before any ticket, as "A missing Steering file"
-below says.
+A build answers Blocked for a ticket that has an open blocker. The script picks only a ticket with no
+open blocker, so that can happen only when a blocker opens after the pick.
 
-A build answers Blocked for a missing file too, when it is `loop.json`, `issue-tracker.md` or
-`suite.json`, and for a ticket that has an open blocker. The script picks only a ticket with no open
-blocker, so that can happen only when a blocker opens after the pick.
-
-The Deepening check answers Blocked for a missing file as well, when it is `loop.json`,
-`issue-tracker.md`, `domain.md` or `deepening-check.md`. It answers Blocked too when `spec-commits`
-or `tracker-publish deepening-check` refused twice, and its line names the command.
-
-The Simplify check answers Blocked for a missing file as well, when it is `loop.json`,
-`issue-tracker.md` or `simplify-check.md`. It answers Blocked too when `spec-commits` or
-`tracker-publish simplify-check` refused twice, and its line names the command.
-
-The drift check answers Blocked for a missing file as well, when it is `loop.json`,
-`issue-tracker.md`, `surfaces.md` or `domain.md`. It answers Blocked too when `spec-commits` or
-`tracker-publish drift-check` refused twice, and its line names the command.
-
-The Name check answers Blocked for a missing file as well, when it is `loop.json`,
-`issue-tracker.md` or `domain.md`. It answers Blocked too when `spec-commits` or
-`tracker-publish name-check` refused twice, and its line names the command. The Name re-check does the
-same for a missing file and for `tracker-publish name-check`.
+The Deepening check, the Simplify check, the drift check and the Name check each answer Blocked when
+`spec-commits` refused twice, or when the `tracker-publish` command that records their report did, and
+the line names the command. The Name re-check does the same for `tracker-publish name-check`.
 
 **A stop.** Every other failure stops the run where it stands. The one rescue is the round a red Suite
 goes, in [the Suite](steps.md#the-suite). The script reopens the ticket, because `finish` may have closed it before its work

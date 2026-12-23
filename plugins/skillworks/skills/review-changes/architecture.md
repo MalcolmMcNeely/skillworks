@@ -40,7 +40,7 @@ Three kinds, and each outranks the one before it.
 
 **Documented.** Anything that says how the code is *arranged* rather than how it is written: `CONTEXT-MAP.md`, each context's `CONTEXT.md`, and the ADRs in the folder `adr-folder` names. `steering-file docs/skillworks/domain.md` says where this repo's decisions live. Read that first and follow it.
 
-**Written as rules.** `steering-file docs/skillworks/rules/file-placement.md` holds the placement rules the code was written under. Read the context map beside it, where the repo has one, because a rule reaches only the code the map gives it. Cite a breach by the name of the check that catches it, from the table in `steering-file docs/skillworks/placement-checks.md`. Read that file: it maps each check back to the rule it runs, and it names the two places the arrangement baseline bends where the repo has written the rule down.
+**Written as rules.** The team's file placement rule holds the placement rules the code was written under. It loads at the start of the session, so read it with `steering-file docs/skillworks/rules/file-placement.md` only when you do not hold its full text. Read the context map beside it, where the repo has one, because a rule reaches only the code the map gives it. Cite a breach by the name of the check that catches it, from the table in `steering-file docs/skillworks/placement-checks.md`. Read that file: it maps each check back to the rule it runs, and it names the two places the arrangement baseline bends where the repo has written the rule down.
 
 **Executable.** A boundary rule the repo can run. This ranks highest, because it is enforced rather than hoped for. **Run it, do not reason about it.**
 
@@ -55,8 +55,6 @@ Quote a breach as the command printed it. Say which commands you ran and what ea
 On top of what the repo has, this axis always reads its review file, `steering-file docs/skillworks/review-architecture.md`. Read it yourself. It holds the arrangement baseline and its weighting, the team's own checks, and a "Do not report" list. Read the two bends that sit beneath the check table in `steering-file docs/skillworks/placement-checks.md` with it. It is the only review file this axis reads.
 
 Apply each team check only to the paths it names. A check that names no paths covers the whole change. A team check is a hard breach or a judgement call, as the check says. Skip every path and every kind of finding that "Do not report" names.
-
-If `steering-file docs/skillworks/review-architecture.md` says the file is missing, stop. Review nothing and edit nothing. Tell the user that the review file is missing, that `/skillworks:skillworks-setup` writes it, and that nothing was reviewed. In loop mode this is work you cannot do, so begin the report with a line that starts with `BLOCKED` and holds that message: the driver reads that line and stops the loop at once. In report-only mode, that message is the whole report.
 
 ## The three binding rules
 

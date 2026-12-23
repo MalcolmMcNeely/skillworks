@@ -8,6 +8,8 @@ from stop import Stop
 # Every script builds its Steering paths from this one name, so the folder moves in one line.
 STEERING_FOLDER = "docs/skillworks"
 
+RULES_FOLDER = STEERING_FOLDER + "/rules"
+
 LOOP_FILE = STEERING_FOLDER + "/loop.json"
 
 REPO = "repo"
