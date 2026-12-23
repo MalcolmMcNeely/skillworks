@@ -2577,7 +2577,6 @@ REVIEW_FILE_OF = {
     "review-spec": "review-spec.md",
 }
 
-# Each of these does something other than stop, so what steering-file says does not fit it.
 SAYS_WHAT_TO_DO_WITHOUT_A_FILE = ["codebase-design/DESIGN-IT-TWICE.md", "grill/REUSE-MAP.md", "grill/SKILL.md",
                                   "skillworks-setup/SKILL.md", "to-spec/SKILL.md"]
 
