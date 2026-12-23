@@ -54,7 +54,7 @@ Where the rule held, the item for the part that lost gets **Contradicts**, and t
 
    Build no search of your own, such as a `git log` over the range. The command is how the loop, the re-check and a hand run all read the same commits.
 
-   If `spec-commits` refuses, mend what the refusal names and run it again once. If it refuses again, stop, quote the refusal, and say that nothing was judged. Under the spec loop, begin your last message with a line that starts with `BLOCKED` and names the command, as for a missing file.
+   If `spec-commits` refuses, mend what the refusal names and run it again once. If it refuses again, stop, quote the refusal, and say that nothing was judged. Under the spec loop, begin your last message with a line that starts with `BLOCKED` and names the command.
 
 3. Give every user story and implementation decision in the spec one Verdict. A story is `S<n>` and a decision is `D<n>`, by its number in the spec's list:
 
@@ -130,6 +130,6 @@ Where the rule held, the item for the part that lost gets **Contradicts**, and t
    - **GitHub**: the command posts the report as a new comment on the spec issue, and prints the comment's URL. A second run adds a second comment, and the loop reads the last one, so post nothing on the spec after the report.
    - **Files**: the command writes the report to the end of the spec's `spec.md` in the Sidecar, and takes the place of any earlier report. The Sidecar sits outside the checkout, so the checkout stays clean. The loop turns down a drift check that leaves the checkout changed.
 
-   The report is recorded when the command prints the comment's URL, or the path of `spec.md`. A report you only say in this Session is lost, because the loop reads the Tracker. If `tracker-publish` refuses, mend what the refusal names and run it again once. If it refuses again, stop, quote the refusal, and say that the report is not recorded. Under the spec loop, begin your last message with a line that starts with `BLOCKED` and names the command, as for a missing file.
+   The report is recorded when the command prints the comment's URL, or the path of `spec.md`. A report you only say in this Session is lost, because the loop reads the Tracker. If `tracker-publish` refuses, mend what the refusal names and run it again once. If it refuses again, stop, quote the refusal, and say that the report is not recorded. Under the spec loop, begin your last message with a line that starts with `BLOCKED` and names the command.
 
 9. **Report only. Fix nothing.** A fix is new work and needs its own ticket. The loop files the Gaps you find as a ticket of its own. Do not close the spec, and do not tell the user to close it. Under the spec loop, more checks come after this report, the Name check and the full run of the Suite among them, and the loop or a person settles the close after those.

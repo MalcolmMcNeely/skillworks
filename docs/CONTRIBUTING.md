@@ -231,8 +231,9 @@ habit of this repo.
 - Where the glossary and the ADRs live: `docs/skillworks/domain.md`. A bare `CONTEXT.md` is the wrong
   file in a repo with more than one context.
 - How to read and write a ticket: `docs/skillworks/issue-tracker.md`, in words that fit either Tracker.
-- A Steering file that is missing gets the stop that `tdd` has: stop, name the file, say that
-  `/skillworks:skillworks-setup` writes it, and say that nothing was done.
+- A missing Steering file needs no words in the skill. `steering-file` says to stop, names the file, says
+  that `/skillworks:skillworks-setup` writes it, and gives a loop Session its `BLOCKED` line. A skill says
+  what to do only when it goes on without the file, and its words win.
 
 The seeds under `skillworks-setup/seeds/` become each team's own files. An edit to a seed shows as a
 diff in every team's next setup run, so do not edit one for style.

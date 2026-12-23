@@ -20,7 +20,8 @@ SETUP_WRITES = ("{0} is missing, and /skillworks:skillworks-setup writes it. Whe
                 "missing, that /skillworks:skillworks-setup writes it, and what was not done.")
 
 # The driver reads BLOCKED only on the first line, and a Session that goes on without the file never writes it.
-IN_THE_LOOP = (" The spec loop started this session, so when you stop, begin your last message with this line:\n"
+IN_THE_LOOP = (" The spec loop started this session, and work with no such file is work you cannot do. So when you stop, "
+               "begin your last message with this line:\n"
                "BLOCKED {0} is missing. Run /skillworks:skillworks-setup to write it.")
 
 

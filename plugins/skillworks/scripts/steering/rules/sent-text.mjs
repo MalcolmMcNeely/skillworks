@@ -1,6 +1,6 @@
 // The one place that says what fits, so a rule that brings no warning can always be sent on its own.
 
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { textOf } from "./imports.mjs";
 import { RULES_FOLDER } from "./rule-files.mjs";
 
@@ -45,15 +45,36 @@ function packed(parts) {
 
 const fitsAlone = ({ text }) => text.length <= MOST_CHARACTERS;
 
+const namesToRead = (why) => (rules) => linesThatFit(
+  [`These rules of the team are about the file you touched, and ${why}. ` +
+    "Read each of these files now, before you do anything else:"],
+  rules.map(({ path }) => `- ${path}`),
+  (count) => `- And ${count} more in ${dirname(rules[0].path)}, each with paths: that name the file you touched.`,
+);
+
+const nameTooBig = namesToRead("each is too big to send here");
+
+const nameLeftOver = namesToRead("the other rules left no room for them here");
+
+function partOf(given, rules, write) {
+  return rules.length === 0 ? [] : [{ given, rules, write, text: write(rules) }];
+}
+
+function textsWithout(leftOver, rules) {
+  const sent = rules.filter((rule) => fitsAlone(rule) && !leftOver.includes(rule));
+  return packed([
+    ...sent.flatMap((rule) => partOf("sent", [rule], ([{ text }]) => text)),
+    ...partOf("named", rules.filter((rule) => !fitsAlone(rule)), nameTooBig),
+    ...partOf("named", leftOver, nameLeftOver),
+  ]);
+}
+
 // Each hook works this out for itself, so the same rules always give the same texts.
-export function shareOut(rules, { nameTooBig, nameTooMany }) {
-  const partOf = (given, of, write) => (of.length === 0 ? [] : [{ given, rules: of, write, text: write(of) }]);
+export function shareOut(rules) {
   const fitting = rules.filter(fitsAlone).toSorted(longestFirst);
-  const tooBig = partOf("named", rules.filter((rule) => !fitsAlone(rule)), nameTooBig);
   for (let out = 0; ; out += 1) {
-    const sent = fitting.slice(out).flatMap((rule) => partOf("sent", [rule], ([{ text }]) => text));
-    const texts = packed([...sent, ...tooBig, ...partOf("named", fitting.slice(0, out), nameTooMany)]);
-    if (texts.length <= MOST_TEXTS) return texts;
+    const texts = textsWithout(fitting.slice(0, out), rules);
+    if (texts.length <= MOST_TEXTS) return { texts, leavesOut: out > 0 };
   }
 }
 
@@ -69,10 +90,11 @@ export function sizeWarning(root, { name, kind }) {
 
 // One diff can touch a file of every rule, so the rules are judged as if all of them came at once.
 export function tooManyWarning(root, rules) {
-  const sent = rules.filter(({ kind }) => kind === "path")
-    .map(({ name }) => ({ text: ruleAsSent(name, textOf(join(root, RULES_FOLDER, name))) }))
-    .filter(fitsAlone);
-  const { length } = packed(sent);
+  const pathRules = rules.filter(({ kind }) => kind === "path").map(({ name }) => {
+    const path = join(root, RULES_FOLDER, name);
+    return { path, text: ruleAsSent(name, textOf(path)) };
+  });
+  const { length } = textsWithout([], pathRules);
   if (length <= MOST_TEXTS) return undefined;
   return `${RULES_FOLDER}/ holds more Path rules than fit together: they need ${length} texts of ${MOST_CHARACTERS} ` +
     `characters, and at most ${MOST_TEXTS} are sent at once. When one change touches files of all of them, Claude gets ` +

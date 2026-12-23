@@ -38,7 +38,7 @@ Read each Steering file with `steering-file <path>`, and never by another route.
 
    Do not read the range from the base commit, and build no search of your own over it. Other loops and hand commits Land on the same Target branch, and their work is not this spec's.
 
-   If `spec-commits` refuses, mend what the refusal names and run it again once. If it refuses again, stop, quote the refusal, and say that nothing was judged. Under the spec loop, begin your last message with a line that starts with `BLOCKED` and names the command, as for a missing file.
+   If `spec-commits` refuses, mend what the refusal names and run it again once. If it refuses again, stop, quote the refusal, and say that nothing was judged. Under the spec loop, begin your last message with a line that starts with `BLOCKED` and names the command.
 
 2. **The code around the spec's commits** on `origin/<target>`, as far as a finding needs: what the codebase already offers for reuse, and the callers of what the spec changed. Under the spec loop, this checkout was just cut from `origin/<target>`, so read it with the Read tool. In a hand run the checkout may be behind, so read a file with `git -C . show origin/<target>:<path>`.
 
@@ -88,4 +88,4 @@ Git ignores `.spec-loop/`, so the file leaves the checkout clean. Write nowhere 
 - **GitHub**: the command posts the report as a new comment on the spec issue, and prints the comment's URL. Post nothing on the spec after it, because the loop reads the last comment.
 - **Files**: the command writes the report to the end of the spec's `spec.md` in the Sidecar, below any Deepening report and above any drift report, and takes the place of any earlier Simplify report. The Sidecar sits outside the checkout, so the checkout stays clean.
 
-The report is recorded when the command prints the comment's URL, or the path of `spec.md`. If `tracker-publish` refuses, mend what the refusal names and run it again once. If it refuses again, stop, quote the refusal, and say that the report is not recorded. Under the spec loop, begin your last message with a line that starts with `BLOCKED` and names the command, as for a missing file.
+The report is recorded when the command prints the comment's URL, or the path of `spec.md`. If `tracker-publish` refuses, mend what the refusal names and run it again once. If it refuses again, stop, quote the refusal, and say that the report is not recorded. Under the spec loop, begin your last message with a line that starts with `BLOCKED` and names the command.

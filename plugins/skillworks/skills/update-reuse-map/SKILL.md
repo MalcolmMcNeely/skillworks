@@ -15,6 +15,7 @@ The map belongs to the team. Change only the lines a section below tells you to 
 ## Before you start
 
 Read `steering-file docs/skillworks/reuse.md`, the index of the map.
+
 The index is `docs/skillworks/reuse.md`, and the area files go in `docs/skillworks/reuse/`. Both paths start at the repo root, unless Sidecar Steering is on. It is on when the Steering sits in the Sidecar, the folder beside the repo's main checkout with `-skillworks` on the end of its name. The Session's start then says so, and gives the Sidecar's full path. Under Sidecar Steering, write every file of the map in the Sidecar, and never in the repo. Both paths then start at the Sidecar's root. The paths inside the map stay the same: the index still names an area's file with no Sidecar in its path, and a Reusable's path still starts at the root of the repo that holds the code.
 
 `steering-file` is how you read the map. The edit tool may ask you to open a file with the read tool before it changes it. Open the same file at the place this section names, just before the edit.

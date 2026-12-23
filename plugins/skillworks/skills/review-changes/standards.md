@@ -73,4 +73,4 @@ No findings on this change.
 
 Under the heading, write one entry for each finding: the file and line, the standard, smell or check it breaches, the line or hunk quoted, hard breach or judgement call, and in loop mode whether you fixed it or left it, with the reason. Write every finding. This last message is the whole report: the loop pastes it, and no earlier message of this session, into the next step's prompt, and in report-only mode it is all the caller gets. So keep each entry short, and never drop a finding to make the report shorter.
 
-A turn that ends without that heading fails the step and stops the loop. The one turn that may end without it is the `BLOCKED` turn for a missing review file.
+A turn that ends without that heading fails the step and stops the loop. The one turn that may end without it is the `BLOCKED` turn for a missing Steering file.

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { mkdir, readFile, realpath, rm, symlink } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
@@ -62,6 +63,7 @@ function started({ marks, ...asked } = {}) {
 function payloadOf(tool, input, { cwd = work, session = SESSION, agent } = {}) {
   return JSON.stringify({
     session_id: session,
+    tool_use_id: randomUUID(),
     cwd,
     hook_event_name: "PostToolUse",
     tool_name: tool,
@@ -785,6 +787,16 @@ test("a rule the Session already has is not sent again beside the others", async
   assert.deepEqual(["a.md", "b.md", "c.md"].map((name) => context.split(`# ${name}\n`).length - 1), [0, 1, 1]);
 });
 
+test("the rules a Session already has take no room from a new one", async () => {
+  for (const name of ["a.md", "b.md", "c.md", "d.md"]) await ruleOfSize(work, name, 9000, '["src/*.cs", "lib/*.ts"]');
+  await ruleOfSize(work, "e.md", 9300);
+  await contextFor(await write(work, "lib/b.ts"));
+
+  const context = await contextFor(await write(work, "src/a.cs"));
+
+  assert.deepEqual([isWhole(context, "e.md"), await namedIn(context)], [true, []]);
+});
+
 test("a rule too big that a big diff brings is named for Claude to read, and no piece of it is sent", async () => {
   await ruleOfSize(work, "a.md", 12_000, "src/*.cs");
   await ruleOfSize(work, "b.md", 6000, "lib/*.ts");
@@ -1199,7 +1211,7 @@ for (const [said, inputFor] of [
     const rule = await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
     const input = await inputFor(rule);
 
-    assert.equal(contextOf(await ranUnableToSend(input,await openStore())), "");
+    assert.equal(contextOf(await ranUnableToSend(input, await openStore())), "");
   });
 }
 

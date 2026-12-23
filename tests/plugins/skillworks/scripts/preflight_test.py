@@ -758,6 +758,18 @@ def test_path_rules_that_do_not_all_fit_in_four_texts_are_warned_of_once_and_sto
     assert (ran.status, len(warnings_about_rules(ran)), len(warned)) == (0, warnings, warnings), said(ran)
 
 
+def test_a_rule_too_big_to_send_takes_room_for_its_path_in_the_count_of_texts(work):
+    for number in range(4):
+        path_rule_of_size(work.repo, "rule-{}.md".format(number), "src/*.cs", 9850)
+    path_rule_of_size(work.repo, "big.md", "src/*.cs", 12000)
+    tracked_file(work, "src/a.cs")
+
+    warned = warnings_about_rules(preflight(work))
+
+    assert ["too big to send" in line for line in warned] == [True, False], warned
+    assert "holds more Path rules than fit together: they need 5 texts" in warned[1]
+
+
 def test_a_path_rule_too_big_to_send_that_matches_no_file_brings_both_warnings(work):
     path_rule_of_size(work.repo, "api.md", "src/*.cs", 12000)
 

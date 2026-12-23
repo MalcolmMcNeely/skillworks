@@ -106,7 +106,7 @@ Before it writes anything, it turns down a set the loop could not follow: a file
 - **`files`**: it pushes the files into the spec's `tickets/` folder, on the spec's branch in PR mode. The folder is the parent relationship, so nothing more links a ticket to its spec. It turns down a spec that already has tickets, so a second run adds nothing.
 - **`github`**: it files each ticket blockers first as an issue with the `ready-for-agent` label, makes it a sub-issue of the spec, turns its `blocked-by` into blocking links, and prints each issue number. `/skillworks:spec-loop` reads a spec's sub-issues to find its own work, so the link is what keeps two people's loops off each other's tickets. It is safe to run again: a rerun files only the tickets still missing and adds only the missing links, and after a full success it changes nothing and says so. When it stops on a failed `gh` call, run it again.
 
-If the command stops a second time on the same fault, stop. Quote what it printed, and say which tickets were made and which were not. Under the spec loop, begin your last message with a line that starts with `BLOCKED` and names the command, as for a missing file, so the loop does not build a spec that is half cut.
+If the command stops a second time on the same fault, stop. Quote what it printed, and say which tickets were made and which were not. Under the spec loop, begin your last message with a line that starts with `BLOCKED` and names the command, so the loop does not build a spec that is half cut.
 
 The work is done when the command has printed one line for each ticket: an issue number with `github`, a file path with `files`. The tickets are then the loop's to pick and build.
 

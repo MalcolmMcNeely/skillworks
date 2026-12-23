@@ -1,13 +1,13 @@
 import { readFileSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import { text } from "node:stream/consumers";
 import { checkoutOf } from "../checkouts/checkout.mjs";
 import { withDrive } from "../checkouts/drive-path.mjs";
 import { realPath } from "../checkouts/real-path.mjs";
 import { matches } from "../steering/rules/rule-files.mjs";
-import { joinParts, linesThatFit, ruleAsSent, shareOut } from "../steering/rules/sent-text.mjs";
+import { joinParts, ruleAsSent, shareOut } from "../steering/rules/sent-text.mjs";
 import { gitShownFiles } from "./git-output/git-shown-files.mjs";
-import { claimRule } from "./given-rules.mjs";
+import { claimRule, givenEarlier } from "./given-rules.mjs";
 import { sendRuleRecords } from "./records/rule-records.mjs";
 import { sessionPathRules } from "./session-rules.mjs";
 import { fileReadBy, steeringFileReadBy } from "./shell-read.mjs";
@@ -65,24 +65,16 @@ function matchedRules(payload) {
     .map(({ rule, by }) => ({ ...rule, triggerFilePath: by.path, text: ruleAsSent(rule.name, readFileSync(rule.path, "utf8")) }));
 }
 
-function namesToRead(rules, why) {
-  return linesThatFit(
-    [`These rules of the team are about the file you touched, and ${why}. ` +
-      "Read each of these files now, before you do anything else:"],
-    rules.map(({ path }) => `- ${path}`),
-    (count) => `- And ${count} more in ${dirname(rules[0].path)}, each with paths: that name the file you touched.`,
-  );
+// The hooks running beside this one must share out the same set, so a rule this same call claimed stays in it.
+function textsFor(payload) {
+  const matched = matchedRules(payload);
+  const all = shareOut(matched);
+  // Another call can claim a rule between two of these hooks, so the set shrinks only where it has to.
+  return all.leavesOut ? shareOut(matched.filter(({ name }) => !givenEarlier(payload, name))).texts : all.texts;
 }
 
-const NAMING = {
-  nameTooBig: (rules) => namesToRead(rules, "each is too big to send here"),
-  nameTooMany: (rules) => namesToRead(rules, "the other rules left no room for them here"),
-};
-
-// The rules are shared out before any is claimed, or the hooks running beside this one would share out other sets.
 function claimShare(payload, number) {
-  const parts = shareOut(matchedRules(payload), NAMING)[number - 1] ?? [];
-  return parts
+  return (textsFor(payload)[number - 1] ?? [])
     .map((part) => ({ ...part, rules: part.rules.filter(({ name }) => claimRule(payload, name)) }))
     .filter(({ rules }) => rules.length > 0);
 }

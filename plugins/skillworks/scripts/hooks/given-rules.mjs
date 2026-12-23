@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, rmSync, statSync, utimesSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -24,12 +24,19 @@ export function claimRule(context, name) {
   mkdirSync(folder, { recursive: true });
   try {
     // Tool calls run at the same time, and only a create that fails on an old file lets just one of them win.
-    closeSync(openSync(join(folder, name), "wx"));
+    writeFileSync(join(folder, name), context.tool_use_id ?? "", { flag: "wx" });
     return true;
   } catch (fault) {
     if (fault.code === "EEXIST") return false;
     throw fault;
   }
+}
+
+// A claim with no id may be one that a hook beside this one is still writing, so it never counts as earlier.
+export function givenEarlier(context, name) {
+  const claim = join(contextFolder(context), name);
+  const claimedBy = existsSync(claim) ? readFileSync(claim, "utf8") : "";
+  return claimedBy !== "" && claimedBy !== context.tool_use_id;
 }
 
 export function forgetGivenRules(context) {

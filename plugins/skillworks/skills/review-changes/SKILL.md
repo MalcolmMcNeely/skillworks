@@ -31,6 +31,7 @@ Each axis keeps its steps in an axis file in this skill's folder, `${CLAUDE_SKIL
 Read each Steering file with `steering-file <path>`, and never by another route. It prints the file from disk. When the file is missing, it says so.
 
 `steering-file docs/skillworks/issue-tracker.md` says how this repo names and reads a ticket.
+
 ## Pin the fixed point
 
 Whatever the user said is the fixed point — a commit SHA, branch name, tag, `main`, `HEAD~5`, etc. If they didn't specify one, ask for it, unless the review is of an uncommitted change.
