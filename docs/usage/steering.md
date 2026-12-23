@@ -121,10 +121,11 @@ not read.
 
 A shell command that changes a file, such as `sed -i`, does not bring a rule.
 
-Claude Code cuts a hook's text above 10,000 characters, so a rule is sent whole or not at all. When the rules
-that match are too big together, Claude gets the ones that fit. It gets the path of each other one, and is
-told to read that file now. A rule too big on its own comes as a path too. A rule Claude got as a path counts
-as given, so it does not come again on the next match.
+Claude Code cuts a hook's text above 10,000 characters, so a rule is sent whole or not at all. The Plugin runs
+the hook four times on each match, so the rules that match can fill up to four texts. The hook works out how
+many texts the rules need, and you set nothing. Claude gets the path of a rule that is too big on its own, or
+that finds no room in the four texts, and is told to read that file now. A rule Claude got as a path counts as
+given, so it does not come again on the next match.
 
 A list of Path rules too long to send at the start gives the lines that fit. Its last line says how many
 rules are missing and which folder holds them.
@@ -146,6 +147,7 @@ send also brings a line that starts with `WARNING` at the start of each Session,
 | `has both paths: and an import` | The import loads the rule at the start of every Session, so its `paths:` does nothing. | Delete the import line to make it a Path rule. Delete `paths:` to keep it always loaded. |
 | `matches no file that git tracks in the repo` | The globs name no file in the repo, so no file there loads the rule. Under Sidecar Steering too, the files are the repo's and not the Sidecar's. | Change its `paths:`. When the files do not exist yet, the warning goes away once git tracks one. |
 | `is too big to send` | The rule has more characters than fit in one hook's text. The warning gives its size and the most that fit. Claude gets its path to read, and not its text. | Split it into smaller rules, each with its own `paths:`. Or make it always load: delete its `paths:` and add the import line the warning gives. |
+| `holds more Path rules than fit together` | All the Path rules together need more than the four texts the hook can send. Nothing is lost while a change touches files of only some of them. When it touches files of them all, Claude gets the paths of the rules left over. | Shorten the longest rules, or join rules that say the same. |
 
 A rule whose frontmatter cannot be read counts as a rule with no `paths:`. So does one whose `paths:` is
 empty or names every file, such as `**`. With no import it stops the preflight and the loop, so a typing

@@ -1,9 +1,10 @@
 # One check, so setup's preflight and the loop can never disagree on which rules load.
 
+from pathlib import Path
 from typing import NamedTuple
 
 from layers.layers import STEERING_FOLDER
-from steering.rules.loads import ALWAYS, BOTH, PATH_RULE, steering_rules
+from steering.rules.loads import ALWAYS, BOTH, PATH_RULE, steering_loads
 from stop import refusal
 
 RULES_FOLDER = STEERING_FOLDER + "/rules"
@@ -21,9 +22,11 @@ def check_rules(runner, repo_steering):
         return CheckedRules(None, [], False)
     # Under Sidecar Steering the rules sit in the Sidecar, and the files they name are still the repo's.
     tracked = tracked_files(runner, repo_steering.repo.root)
-    rules = steering_rules(runner, root, tracked, in_sidecar=repo_steering.sidecar is not None)
-    return CheckedRules(missing_import(rules), [said for rule in rules for said in warnings_about(rule)],
-                        any(rule.kind == PATH_RULE for rule in rules))
+    loads = steering_loads(runner, root, Path.home(), tracked, in_sidecar=repo_steering.sidecar is not None)
+    warnings = [said for rule in loads.rules for said in warnings_about(rule)]
+    if loads.too_many_warning:
+        warnings.append(loads.too_many_warning)
+    return CheckedRules(missing_import(loads.rules), warnings, any(rule.kind == PATH_RULE for rule in loads.rules))
 
 
 def tracked_files(runner, top):

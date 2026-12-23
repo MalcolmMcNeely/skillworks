@@ -37,6 +37,7 @@ class LoadedFile:
 class Loads(NamedTuple):
     files: list
     rules: list
+    too_many_warning: str | None
 
 
 def loads_from_node(runner, files, whose, folder, claude_md, home):
@@ -46,7 +47,8 @@ def loads_from_node(runner, files, whose, folder, claude_md, home):
     if ran.status != 0:
         raise refusal("node could not read the rules: {}".format(ran.err.strip()))
     held = json.loads(ran.out)
-    return Loads([LoadedFile(**file) for file in held["files"]], [RuleFile(**rule) for rule in held["rules"]])
+    return Loads([LoadedFile(**file) for file in held["files"]], [RuleFile(**rule) for rule in held["rules"]],
+                 held["too_many_warning"])
 
 
 def steering_loads(runner, root, home, files=(), in_sidecar=False):

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { mkdir, readFile, realpath, rm, symlink } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
@@ -8,6 +9,10 @@ import { git, repoAt, repoWithWorktree, startHook, write } from "./hook-runs.mjs
 const PLUGIN = join(import.meta.dirname, "..", "..", "..", "..", "..", "plugins", "skillworks");
 
 const SCRIPT = join(PLUGIN, "scripts", "hooks", "path-rules.mjs");
+
+const RULE_HOOKS = JSON.parse(readFileSync(join(PLUGIN, "hooks", "hooks.json"), "utf8")).hooks.PostToolUse
+  .flatMap(({ matcher, hooks }) => hooks.map((hook) => ({ matcher, ...hook })))
+  .filter(({ args }) => args[0] === "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/path-rules.mjs");
 
 const RULES = "docs/skillworks/rules";
 
@@ -69,18 +74,31 @@ function inputOf(file, { tool = "Read", ...asked } = {}) {
   return payloadOf(tool, { file_path: file }, asked);
 }
 
-function run(input, marks) {
-  const { child, ended } = started({ marks });
+function runHook(input, { marks, ...asked } = {}) {
+  const { child, ended } = started({ given: ["1"], marks, ...asked });
   child.stdin.end(input);
   return ended;
 }
 
-function contextIn(ran) {
+// Claude Code runs every matching hook at the same time.
+function run(input, marks) {
+  return Promise.all(RULE_HOOKS.map(({ args }) => runHook(input, { marks, given: args.slice(1) })));
+}
+
+function contextOf(ran) {
   assert.deepEqual([ran.status, ran.err], [0, ""]);
   if (ran.out === "") return "";
   const answer = JSON.parse(ran.out).hookSpecificOutput;
   assert.equal(answer.hookEventName, "PostToolUse");
   return answer.additionalContext;
+}
+
+function contextsIn(rans) {
+  return rans.map(contextOf).filter(Boolean);
+}
+
+function contextIn(rans) {
+  return contextsIn(rans).join("\n\n");
 }
 
 async function contextFor(file, { marks, ...asked } = {}) {
@@ -91,12 +109,12 @@ async function contextAfter(tool, command, { marks, ...asked } = {}) {
   return contextIn(await run(payloadOf(tool, { command }, asked), marks));
 }
 
-test("the Plugin runs this script with node after each file tool and each shell", async () => {
-  const { PostToolUse } = JSON.parse(await readFile(join(PLUGIN, "hooks", "hooks.json"), "utf8")).hooks;
+// Claude Code runs hooks with the same command and arguments once, so each has a number of its own.
+test("the Plugin runs this script four times, for four texts, after each file tool and each shell", () => {
+  const matcher = "Read|Edit|Write|Bash|PowerShell";
 
-  const entry = PostToolUse.find((group) => group.hooks.some((hook) => hook.command === "node" &&
-    hook.args.join(" ") === "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/path-rules.mjs"));
-  assert.equal(entry?.matcher, "Read|Edit|Write|Bash|PowerShell");
+  assert.deepEqual(RULE_HOOKS.map((hook) => [hook.command, hook.matcher, hook.args.slice(1)]),
+    ["1", "2", "3", "4"].map((number) => ["node", matcher, [number]]));
 });
 
 for (const tool of ["Read", "Edit", "Write"]) {
@@ -726,23 +744,48 @@ test("a rule that makes a text of 10,001 characters is named for Claude to read 
 
 for (const [said, sizes, named] of [
   ["two rules that fit together are both sent", { "a.md": 4900, "b.md": 4900 }, []],
-  ["of three rules too big together, the ones that fit are sent whole and the other is named",
-    { "a.md": 4000, "b.md": 5000, "c.md": 4000 }, ["b.md"]],
+  ["rules too big for one text are all sent whole", { "a.md": 1669, "b.md": 2820, "c.md": 5714 }, []],
+  ["rules that fill all four texts are all sent whole", { "a.md": 9000, "b.md": 9000, "c.md": 9000, "d.md": 9000 }, []],
+  ["of rules that need more than four texts, the longest is named",
+    { "a.md": 9000, "b.md": 9000, "c.md": 9300, "d.md": 9000, "e.md": 9000 }, ["c.md"]],
   ["a rule too big on its own does not hold back one that fits", { "a.md": 12_000, "b.md": 9000 }, ["a.md"]],
   ["rules that are each too big are all named", { "a.md": 12_000, "b.md": 11_000 }, ["a.md", "b.md"]],
 ]) {
   test(said, async () => {
     for (const [name, size] of Object.entries(sizes)) await ruleOfSize(work, name, size);
 
-    const context = await contextFor(await write(work, "src/a.cs"));
+    const contexts = contextsIn(await run(inputOf(await write(work, "src/a.cs"))));
 
-    assert.ok(context.length <= 10_000);
+    const context = contexts.join("\n\n");
+    assert.ok(contexts.every(({ length }) => length <= 10_000));
     assert.deepEqual([Object.keys(sizes).filter((name) => isWhole(context, name)), await namedIn(context)],
       [Object.keys(sizes).filter((name) => !named.includes(name)), named]);
   });
 }
 
-test("rules a big diff brings that do not fit are named for Claude to read, and no piece of one is sent", async () => {
+test("a rule is called too big only when it does not fit on its own", async () => {
+  await ruleOfSize(work, "big.md", 12_000, "lib/*.ts");
+  for (const name of ["a.md", "b.md", "c.md", "d.md", "e.md"]) await ruleOfSize(work, name, 9000);
+
+  const alone = await contextFor(await write(work, "lib/b.ts"));
+  const together = await contextFor(await write(work, "src/a.cs"));
+
+  assert.deepEqual([alone, together].map((context) => [READ_NOW.test(context), context.includes("too big to send")]),
+    [[true, true], [true, false]]);
+});
+
+test("a rule the Session already has is not sent again beside the others", async () => {
+  await ruleOfSize(work, "a.md", 6000, '["src/*.cs", "lib/*.ts"]');
+  await ruleOfSize(work, "b.md", 6000);
+  await ruleOfSize(work, "c.md", 3000);
+  await contextFor(await write(work, "lib/b.ts"));
+
+  const context = await contextFor(await write(work, "src/a.cs"));
+
+  assert.deepEqual(["a.md", "b.md", "c.md"].map((name) => context.split(`# ${name}\n`).length - 1), [0, 1, 1]);
+});
+
+test("a rule too big that a big diff brings is named for Claude to read, and no piece of it is sent", async () => {
   await ruleOfSize(work, "a.md", 12_000, "src/*.cs");
   await ruleOfSize(work, "b.md", 6000, "lib/*.ts");
   await ruleOfSize(work, "c.md", 6000, "docs/*.md");
@@ -756,12 +799,11 @@ test("rules a big diff brings that do not fit are named for Claude to read, and 
     const anyPiece = context.includes(`# ${name}`) || context.includes(`${name}: ${END}`);
     return named.includes(name) && !anyPiece ? "named" : "piece";
   });
-  assert.deepEqual([context.length <= 10_000, given.sort()], [true, ["named", "named", "whole"]]);
+  assert.deepEqual(given, ["named", "whole", "whole"]);
 });
 
 test("a rule the hook named is not named again, and not sent, on the next match", async () => {
-  await ruleOfSize(work, "a.md", 6000);
-  await ruleOfSize(work, "b.md", 6000);
+  await ruleOfSize(work, "a.md", 12_000);
   await contextFor(await write(work, "src/a.cs"));
 
   assert.equal(await contextFor(await write(work, "src/b.cs")), "");
@@ -865,11 +907,12 @@ const SAYS_IT_IS_UP = ["--import", "data:text/javascript,process.send('up')"];
 test("tool calls at the same time bring the rule once", async () => {
   await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
   const file = await write(work, "src/a.cs");
-  const hooks = Array.from({ length: 6 }, () => started({ args: SAYS_IT_IS_UP, stdio: ["pipe", "pipe", "pipe", "ipc"] }));
+  const hooks = Array.from({ length: 3 }, () => RULE_HOOKS).flat().map(({ args }) =>
+    started({ args: SAYS_IT_IS_UP, given: args.slice(1), stdio: ["pipe", "pipe", "pipe", "ipc"] }));
   await Promise.all(hooks.map(({ child }) => new Promise((up) => child.once("message", up))));
 
   for (const { child } of hooks) child.stdin.end(inputOf(file));
-  const contexts = (await Promise.all(hooks.map(({ ended }) => ended))).map(contextIn);
+  const contexts = contextsIn(await Promise.all(hooks.map(({ ended }) => ended)));
 
   assert.equal(contexts.filter((context) => context.includes(CLOCKS)).length, 1);
 });
@@ -1062,7 +1105,7 @@ test("each rule a match brings leaves one record, which says whether its text wa
   const records = await recordsOf(inputOf(await write(work, "src/a.cs")));
 
   const given = records.map(attributes).map((got) => [basename(got.file_path), got.given]);
-  assert.deepEqual(given, [["a.md", "sent"], ["b.md", "named"], ["c.md", "sent"]]);
+  assert.deepEqual(given.sort(), [["a.md", "sent"], ["b.md", "named"], ["c.md", "sent"]]);
 });
 
 test("each record of a rule a diff brought names the first file in the diff that matched that rule", FAILS_AFTER, async () => {
@@ -1121,10 +1164,8 @@ test("a record carries the Repository when the team asks for it", FAILS_AFTER, a
 // Node refuses to start a process under these, so a hook that tries to send a record says so in the debug log.
 const MAY_NOT_SEND = ["--permission", "--allow-fs-read=*", "--allow-fs-write=*"];
 
-async function ranUnableToSend(input, marks) {
-  const { child, ended } = started({ args: MAY_NOT_SEND, marks });
-  child.stdin.end(input);
-  return ended;
+function ranUnableToSend(input, marks) {
+  return runHook(input, { args: MAY_NOT_SEND, marks });
 }
 
 test("a rule still comes when its record cannot be sent, and the debug log says why", async () => {
@@ -1139,7 +1180,7 @@ test("a rule still comes when its record cannot be sent, and the debug log says 
 test("with no telemetry endpoint a rule comes and the hook sends no record", async () => {
   await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
 
-  assert.ok(contextIn(await ranUnableToSend(inputOf(await write(work, "src/a.cs")))).includes(CLOCKS));
+  assert.ok(contextOf(await ranUnableToSend(inputOf(await write(work, "src/a.cs")))).includes(CLOCKS));
 });
 
 for (const [said, inputFor] of [
@@ -1155,7 +1196,7 @@ for (const [said, inputFor] of [
     const rule = await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
     const input = await inputFor(rule);
 
-    assert.equal(contextIn(await ranUnableToSend(input, await openStore())), "");
+    assert.equal(contextOf(await ranUnableToSend(input,await openStore())), "");
   });
 }
 
@@ -1184,7 +1225,7 @@ for (const [said, inputFor, marks] of [
   test(`a hook with ${said} lets the tool call go on, with no context and the reason in the debug log`, async () => {
     await pathRule(work, "clocks.md", "src/*.cs", CLOCKS);
 
-    const ran = await run(inputFor(await write(work, "src/a.cs")), marks);
+    const ran = await runHook(inputFor(await write(work, "src/a.cs")), { marks });
 
     assert.deepEqual([ran.status, ran.out], [0, ""]);
     assert.match(ran.err, /^The Path rules did not load: .+\n$/);

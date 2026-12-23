@@ -31,17 +31,31 @@ Claude read the rule. The list is kept as the first half of this one.
 every write sent in the same batch has to be refused too. Claude Code's own rules with `paths:` also arrive
 after the write. The rule files would not change if we add it later.
 
+**Send every rule of a match in one text.** This was the first design. Three rules that each fit went over the
+limit together, so the longest came only as a path on about half of the matches in one repo, and Claude did
+not always read it.
+
+**Let each team set how many texts the hook sends.** Rejected. Claude Code starts one process for each entry
+in the Plugin's `hooks.json`, and one process can send only one text. So a setting could turn entries off,
+and never add one. The rules themselves say how many texts they need.
+
 ## Consequences
 
 A rule can arrive after the first write to a new file, so a rule Claude needs before it makes a file, such
 as where the file goes, stays a rule that always loads.
 
-Claude Code cuts a hook's text at 10,000 characters. The hook sends whole rules up to that size and tells
-Claude to read the files of the rest, so a Session never holds a piece of a rule.
+Claude Code cuts a hook's text at 10,000 characters, and it measures the text of each hook alone. So
+`hooks.json` starts the hook four times, and each one sends its own share of the rules that match. Each works
+out the same shares from the same rules, so they need no word from each other, and one with no share ends. A
+rule too big for one text, or left over when all four are full, comes as a path that Claude is told to read,
+so a Session never holds a piece of a rule. The preflight and the loop warn when all the Path rules together
+need more than four texts. ADR 0079 turned down several hooks for the rules that always load, because rules
+can outgrow a fixed number. Here the path still catches a rule that does.
 
 A shell command that changes a file, such as `sed -i`, does not bring the rule.
 
-Each file tool call starts one more process. On Windows that took about 80 ms in a prototype.
+Each call of a file tool or a shell starts four more processes, at the same time. On Windows one took about
+80 ms in a prototype.
 
 If Claude Code comes to apply `paths:` to a rule outside the repo, the hook can go and the rule files stay
 as they are.

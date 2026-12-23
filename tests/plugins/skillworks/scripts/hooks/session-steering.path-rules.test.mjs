@@ -45,9 +45,10 @@ async function sidecarSteering() {
   await write(sidecar, "docs/skillworks/loop.json", JSON.stringify({ tracker: "files", "target-branch": "pr" }));
 }
 
-function run(script, payload, marks = {}) {
+function run(script, payload, marks = {}, given = []) {
   const { child, ended } = startHook(script, {
     cwd: temp,
+    given,
     marks: {
       CLAUDE_PROJECT_DIR: "",
       SKILLWORKS_LOOP_SESSION: "",
@@ -90,7 +91,7 @@ async function bringsTheRule(who) {
   const payload = {
     ...identity(who), hook_event_name: "PostToolUse", tool_name: "Edit", tool_input: { file_path: file },
   };
-  return contextIn(await run(TOUCH, payload), "PostToolUse").includes(CLOCKS);
+  return contextIn(await run(TOUCH, payload, {}, ["1"]), "PostToolUse").includes(CLOCKS);
 }
 
 // The path a rule's line gives is followed and read, because a spelling of it proves nothing.

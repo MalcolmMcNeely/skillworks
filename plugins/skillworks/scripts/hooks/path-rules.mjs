@@ -5,7 +5,7 @@ import { checkoutOf } from "../checkouts/checkout.mjs";
 import { withDrive } from "../checkouts/drive-path.mjs";
 import { realPath } from "../checkouts/real-path.mjs";
 import { matches } from "../steering/rules/rule-files.mjs";
-import { fitText, linesThatFit, ruleAsSent } from "../steering/rules/sent-text.mjs";
+import { joinParts, linesThatFit, ruleAsSent, shareOut } from "../steering/rules/sent-text.mjs";
 import { gitShownFiles } from "./git-output/git-shown-files.mjs";
 import { claimRule } from "./given-rules.mjs";
 import { sendRuleRecords } from "./records/rule-records.mjs";
@@ -44,7 +44,7 @@ function showsAllOf(path, { tool_response: response }) {
   return lines.length === whole.length && whole.every((line, at) => lines[at].endsWith(line));
 }
 
-function claimRulesToSend(payload) {
+function matchedRules(payload) {
   const { cwd } = payload;
   const touched = touchedFiles(payload);
   if (touched.length === 0) return [];
@@ -57,37 +57,44 @@ function claimRulesToSend(payload) {
     if (touchedRule !== undefined && showsAllOf(path, payload)) claimRule(payload, touchedRule.name);
   }
   const files = touched.map((touch) => ({ path: touch.path, file: fileInRepo(touch, repo) })).filter(({ file }) => file !== undefined);
-  const matched = rules
+  return rules
     .map((rule) => ({ rule, by: files.find(({ file }) => matches(rule.globs, file)) }))
-    .filter(({ by }) => by !== undefined);
-  return matched
-    .map(({ rule, by }) => ({ ...rule, triggerFilePath: by.path, text: ruleAsSent(rule.name, readFileSync(rule.path, "utf8")) }))
-    .filter(({ name }) => claimRule(payload, name));
+    .filter(({ by }) => by !== undefined)
+    .map(({ rule, by }) => ({ ...rule, triggerFilePath: by.path, text: ruleAsSent(rule.name, readFileSync(rule.path, "utf8")) }));
 }
 
-function namesToRead(rules) {
+function namesToRead(rules, why) {
   return linesThatFit(
-    ["These rules of the team are about the file you touched, and they are too big to send here. " +
+    [`These rules of the team are about the file you touched, and ${why}. ` +
       "Read each of these files now, before you do anything else:"],
     rules.map(({ path }) => `- ${path}`),
     (count) => `- And ${count} more in ${dirname(rules[0].path)}, each with paths: that name the file you touched.`,
   );
 }
 
-function fitRules(rules) {
-  return fitText(rules, (kept, left) =>
-    [...kept.map(({ text: said }) => said), ...(left.length === 0 ? [] : [namesToRead(left)])].join("\n\n"));
+const NAMING = {
+  nameTooBig: (rules) => namesToRead(rules, "each is too big to send here"),
+  nameTooMany: (rules) => namesToRead(rules, "the other rules left no room for them here"),
+};
+
+// The rules are shared out before any is claimed, or the hooks running beside this one would share out other sets.
+function claimShare(payload, number) {
+  const parts = shareOut(matchedRules(payload), NAMING)[number - 1] ?? [];
+  return parts
+    .map((part) => ({ ...part, rules: part.rules.filter(({ name }) => claimRule(payload, name)) }))
+    .filter(({ rules }) => rules.length > 0);
 }
 
 try {
   const payload = JSON.parse(await text(process.stdin));
-  const rules = claimRulesToSend(payload);
-  if (rules.length > 0) {
-    const { written, left } = fitRules(rules);
+  const parts = claimShare(payload, Number(process.argv[2]));
+  if (parts.length > 0) {
     process.stdout.write(JSON.stringify({
-      hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: written },
+      hookSpecificOutput: {
+        hookEventName: "PostToolUse", additionalContext: joinParts(parts.map(({ rules, write }) => write(rules))),
+      },
     }));
-    sendRuleRecords(payload, rules.map((rule) => ({ ...rule, given: left.includes(rule) ? "named" : "sent" })));
+    sendRuleRecords(payload, parts.flatMap(({ rules, given }) => rules.map((rule) => ({ ...rule, given }))));
   }
 } catch (fault) {
   // Claude Code writes stderr to its debug log, and any exit code but zero would show the person an error.

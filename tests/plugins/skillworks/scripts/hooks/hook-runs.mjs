@@ -29,8 +29,8 @@ export async function write(root, name, text = "x\n") {
   return path;
 }
 
-export function startHook(script, { cwd, marks, args = [], stdio = "pipe" }) {
-  const child = spawn(process.execPath, [...args, script], { cwd, env: { ...process.env, ...marks }, stdio });
+export function startHook(script, { cwd, marks, args = [], given = [], stdio = "pipe" }) {
+  const child = spawn(process.execPath, [...args, script, ...given], { cwd, env: { ...process.env, ...marks }, stdio });
   let out = "";
   let err = "";
   child.stdout.on("data", (chunk) => (out += chunk));

@@ -746,6 +746,18 @@ def test_a_path_rule_too_big_to_send_is_warned_of_with_its_size_and_its_fix_and_
                               "CLAUDE.md: @docs/skillworks/rules/api.md")
 
 
+@pytest.mark.parametrize("fitting, warnings", [(4, 0), (5, 1)])
+def test_path_rules_that_do_not_all_fit_in_four_texts_are_warned_of_once_and_stop_nothing(work, fitting, warnings):
+    for number in range(fitting):
+        path_rule_of_size(work.repo, "rule-{}.md".format(number), "src/*.cs", 9000)
+    tracked_file(work, "src/a.cs")
+
+    ran = preflight(work)
+
+    warned = [line for line in warnings_about_rules(ran) if "holds more Path rules than fit together: they need 5 texts" in line]
+    assert (ran.status, len(warnings_about_rules(ran)), len(warned)) == (0, warnings, warnings), said(ran)
+
+
 def test_a_path_rule_too_big_to_send_that_matches_no_file_brings_both_warnings(work):
     path_rule_of_size(work.repo, "api.md", "src/*.cs", 12000)
 
